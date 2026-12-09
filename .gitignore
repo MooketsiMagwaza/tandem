@@ -1,0 +1,10 @@
+target/
+node_modules/
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.log
+.idea/
+dist/
