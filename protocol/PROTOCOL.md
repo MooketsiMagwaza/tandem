@@ -21,7 +21,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"hello","token","protocol":1,"client":"phone|desktop","can_approve":true}`
 - `{"type":"subscribe","topics":["stats","procs","agents","phone"]}` replaces the previous set. Agents are always sent.
 - `{"type":"phone_stats","phone":Phone}` from phones, at most every 5 s
-- `{"type":"phone_notification","notification":{"id","app","title","text","at"}}` and `{"type":"phone_notification_removed","id"}`
+- `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
 - `{"type":"get_history","hours":24}`
 - *local* `{"type":"ring_phone"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
@@ -47,3 +47,39 @@ From the CLI: `blocked` or status `waiting` → needs; `working`/`busy` → work
 A `needs` agent without `approval` must be answered at the laptop; clients say so and show no buttons.
 Approval: `{"id","tool","summary","command","expires_at"}`. `command` is what will run, up to 4000 characters, plus `"truncated":true` if cut; clients refuse remote approval of a truncated command.
 Phone: `{"at","name","model","android","battery":{"level","charging","temp"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
+
+## Tandem features
+The phone lists what it can do now, on connect and on change: `{"type":"capabilities","features":{"notifications":"on|off|needs_permission|unsupported","messages":..,"calls":..,"photos":..,"clipboard":..,"files":..,"media":..,"volume":..,"dnd":..}}`.
+The service sends the phone the laptop's own in the same form (`clipboard`, `files`, `media`, `volume`, `lock`). Clients hide or explain anything not `on`.
+
+Requests carry a client-made `req` id, and the answer is `{"type":"result","req","ok":true,"data"}` or `{"type":"result","req","ok":false,"code","message"}`;
+codes add `needs_permission`, `not_found`, `timeout` (15 s), `too_large`. The service forwards *phone* requests to the phone and routes the
+result back; only the local token may send them. *laptop* requests come from phones and are carried out by the service.
+
+*phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
+- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
+- `threads` `{"before","limit"}` → `[{"id","name","address","photo":Blob|null,"snippet","at","unread"}]`; `messages` `{"thread_id","before","limit"}` → `[{"id","from_me","text","at","status":"sent|sending|failed|received"}]`; `send_message` `{"address","text"}`
+- `call_log` `{"before","limit"}` → `[{"name","number","kind":"in|out|missed","at","seconds"}]`; `call` `{"do":"answer|decline|silence|hang_up"}`; `dial` `{"number"}`
+- `photos` `{"before","limit"}` → `[{"id","at","width","height","thumb":Blob}]`; `photo` `{"id"}` → `{"blob":Blob,"name"}`
+- `media` `{"do":"play|pause|next|previous|seek","position_ms"}`; `volume` `{"stream":"media|ring","level":0-100}`; `dnd` `{"on"}`; `ring` `{"on"}`
+- `clipboard` `{"text"|"image":Blob}`; `offer_file` `{"transfer_id","name","size","mime"}`
+
+*laptop* requests (phone → service), `{"type":"laptop_do","req","action",...}`: `lock`, `media`, `volume` `{"level"}`, `clipboard`, `offer_file`, same fields.
+
+Events, relayed to the other side: `{"type":"call","call":{"state":"ringing|active|ended","name","number","photo":Blob|null,"since"}|null}`,
+`{"type":"media","source":"phone|laptop","media":{"app","title","artist","art":Blob|null,"playing","position_ms","duration_ms","at"}|null}`,
+`{"type":"message","thread_id","message":{...}}`, `{"type":"controls","source","volume_media","volume_ring","dnd"}`,
+`{"type":"transfer","id","name","sent","size","state":"offered|active|done|failed|cancelled","direction"}`, `{"type":"transfer_cancel","id"}`.
+
+### Blobs and files
+Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSocket.
+- `PUT /v1/blob/<hash>` and `GET /v1/blob/<hash>`, bearer token. Checked against the hash, 20 MiB each, held in memory only (128 MiB, least recently used out,
+  gone after 1 h). `HEAD` lets a sender skip what is already there. Only image types are accepted. An evicted blob is 404 and the client asks again.
+- `PUT /v1/file/<transfer_id>` with `Content-Range`, and `GET` with `Range`, bearer token, streamed, 4 GiB limit. A transfer id is random, belongs to one
+  offer and one pair of devices, and expires after 1 h. The size must match before the partial file is renamed into place.
+Desktop pages load blobs through a Tauri command, so the token never enters a URL.
+
+### Limits
+Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
+Notification, message, call and clipboard contents are never logged or saved by the service.
