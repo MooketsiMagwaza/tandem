@@ -45,7 +45,7 @@ pub fn update(path: &Path, install: bool) -> Result<()> {
     let dir = path.parent().unwrap();
     std::fs::create_dir_all(dir)?;
     let lock = std::fs::File::open(dir)?;
-    lock.try_lock()?;
+    lock.lock()?;
     ensure!(!path.is_symlink(), "Settings is a symbolic link");
     let old = if path.exists() {
         Some(std::fs::read(path)?)

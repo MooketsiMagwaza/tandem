@@ -35,7 +35,12 @@ fn parse(data: &str) -> Option<Detail> {
     let mut agents = 0;
     let mut tokens = 0u64;
     for line in data.lines() {
-        let row: Value = serde_json::from_str(line).ok()?;
+        let Ok(row) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if row["type"] != "assistant" {
+            continue;
+        }
         match row["type"].as_str()? {
             "user" | "system" | "progress" | "file-history-snapshot" | "queue-operation" => {
                 continue;
@@ -96,4 +101,11 @@ fn garbage() {
     ] {
         assert!(parse(data).is_none())
     }
+}
+#[test]
+fn mixed() {
+    let d=parse(r#"{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"id":"a","usage":{"input_tokens":2,"output_tokens":4},"content":[{"type":"text","text":"invented"}]}}
+{"type":"metadata","sessionId":"a","modelUsage":{}}"#).unwrap();
+    assert_eq!(d.tokens, Some(6));
+    assert!(d.activity.is_some() && d.log.is_some());
 }
