@@ -57,7 +57,14 @@ fn app(comm: &str, args: &[u8]) -> String {
         }
     };
     if name.contains(['/', ' ', '\n', '\t']) {
-        return "Other".to_owned();
+        return name
+            .split_whitespace()
+            .next()
+            .unwrap_or("Kernel")
+            .rsplit('/')
+            .next()
+            .unwrap_or("Kernel")
+            .into();
     }
     match name {
         "claude" | "claude-code" => "Claude",
@@ -81,6 +88,8 @@ fn parse(line: &str) -> Option<(&str, u64, u64)> {
 }
 #[derive(Default)]
 pub struct Table {
+    memory: HashMap<(u32, u64), u64>,
+    last: Option<std::time::Instant>,
     total: Option<u64>,
     ticks: HashMap<(u32, u64), u64>,
 }
@@ -90,6 +99,11 @@ impl Table {
             read(root.join("stat")).and_then(|s| Some(crate::metrics::ticks(s.lines().next()?)?.0));
         let delta = total.zip(self.total).and_then(|(a, b)| a.checked_sub(b));
         self.total = total;
+        let refresh = self.last.is_none_or(|t| t.elapsed().as_secs() >= 60);
+        if refresh {
+            self.last = Some(std::time::Instant::now());
+            self.memory.clear();
+        }
         let mut next = HashMap::new();
         let mut groups = BTreeMap::new();
         for dir in fs::read_dir(root).into_iter().flatten().flatten() {
@@ -105,10 +119,26 @@ impl Table {
             };
             let key = (pid, start);
             next.insert(key, time);
-            let name = app(comm, &fs::read(p.join("cmdline")).unwrap_or_default());
-            let mem = read(p.join("smaps_rollup"))
-                .and_then(|s| kb(&s, "Pss:"))
+            let args = fs::read(p.join("cmdline")).unwrap_or_default();
+            let name = if args.is_empty() && fs::read_link(p.join("exe")).is_err() {
+                "Kernel".into()
+            } else {
+                app(comm, &args)
+            };
+            let mem = self
+                .memory
+                .get(&key)
+                .copied()
+                .or_else(|| {
+                    refresh
+                        .then(|| read(p.join("smaps_rollup")))
+                        .flatten()
+                        .and_then(|s| kb(&s, "Pss:"))
+                })
                 .or_else(|| kb(&read(p.join("status"))?, "VmRSS:"));
+            if refresh && let Some(m) = mem {
+                self.memory.insert(key, m);
+            }
             let cpu = self
                 .ticks
                 .get(&key)
