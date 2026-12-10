@@ -5,6 +5,37 @@ use crate::{
 use proto::{Agent, Battery, Stats};
 use serde_json::json;
 pub fn update(s: &mut State, tick: u64) {
+    if tick == 0 {
+        let mut image = std::io::Cursor::new(Vec::new());
+        let pixels = image::RgbImage::from_fn(96, 96, |x, y| {
+            image::Rgb([239, (x * 2) as u8, (y * 2) as u8])
+        });
+        if pixels.write_to(&mut image, image::ImageFormat::Png).is_ok() {
+            use sha2::{Digest, Sha256};
+            let data = image.into_inner();
+            let key = Sha256::digest(&data)
+                .iter()
+                .map(|x| format!("{x:02x}"))
+                .collect::<String>();
+            let blob = json!({"hash":key,"size":data.len(),"mime":"image/png"});
+            if s.link
+                .blobs
+                .put(key, data.into(), "image/png".into())
+                .is_ok()
+            {
+                let p = s.phones.entry("demo".into()).or_default();
+                p.seen = Some(now());
+                p.phone=serde_json::from_value(json!({"at":now(),"name":"Demo phone","model":"Demo","battery":{"level":87,"charging":true,"temp":28},"network":"wifi","mem_used":3000000000u64,"mem_total":8000000000u64,"disk_used":54000000000u64,"disk_total":128000000000u64})).ok();
+                if let Ok(n) = serde_json::from_value(
+                    json!({"id":"day","app":"Messages","package":"demo","title":"Rae","text":"See you at the park","at":now(),"app_icon":blob,"picture":blob,"actions":[{"id":"r","label":"Reply","reply":true}]}),
+                ) {
+                    p.notes.insert("day".into(), n);
+                }
+                s.link.events.insert("media".into(),json!({"type":"media","source":"phone","media":{"title":"Morning trail","artist":"Rae","app":"Demo","art":blob,"playing":true,"position_ms":1200,"duration_ms":180000,"at":now()}}));
+                s.link.events.insert("call".into(),json!({"type":"call","call":{"name":"Rae","number":null,"state":"ringing","photo":blob,"since":now()}}));
+            }
+        }
+    }
     let phase = tick as f64 / 10.;
     let cpu = 28. + 18. * phase.sin();
     s.stats = Stats {

@@ -127,3 +127,13 @@ fn session_hints() {
     assert!(!hints(b"LockedHint=no\nIdleHint=no"));
     assert!(!hints(b"garbage"));
 }
+pub async fn locked() -> bool {
+    let session = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
+    output(
+        "loginctl",
+        &["show-session", &session, "-p", "LockedHint", "--value"],
+        1,
+    )
+    .await
+    .is_none_or(|v| v.trim_ascii() != b"no")
+}

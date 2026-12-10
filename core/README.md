@@ -56,3 +56,27 @@ CPU and network rates need two observations. Process CPU is a share of the entir
 Keep the state directory private. Notifications, approval commands and transcript-derived details stay in memory. The local credential is the protocol-required 0600 file.
 
 `tandemd service print` prints a systemd user unit expecting the binary at ~/.local/bin/tandemd. Ensure the unit PATH includes Claude Code. Printing the unit leaves installation to the operator.
+
+## Phone Link
+
+Run the service in the graphical user's session. It uses the session bus for freedesktop notifications, the StatusNotifierItem tray and MPRIS. The tray opens tandem-desktop from PATH. The desktop session needs a tray host, an active notification daemon, loginctl, wpctl and Wayland wl-clipboard. The loopback-only flag also suppresses tray startup, popup delivery, automatic clipboard observation and background media polling for isolated tests. An authenticated laptop request can still invoke a laptop control. The integration suite supplies fake executables, a private bus and a fake MPRIS player.
+
+- `tandemd bar --json` prints one status object with text, tooltip, class, charging, network and online fields. Refresh it from a status bar timer.
+- `tandemd send FILE` offers a regular file to the connected phone. Keep the source in place until the receiver finishes. Acceptance means the phone accepted the offer. It still needs to download the bytes.
+- The tray menu opens the window, rings the phone or sends the clipboard. Auto clipboard sending needs an online phone advertising clipboard on and a compositor supporting wl-paste --watch. The watcher accepts data events and checks advertised types for sensitive and password manager hints. The service supports plain text and image blobs.
+- The phone advertises current feature states. Desktop requests use phone_do. The router rewrites the request ID for transit, binds it to the target device, restores the original ID on return and expires unanswered requests after 15 seconds. The first connected phone in the connection map is the fallback target for requests without a device selector. Use one connected phone for unambiguous routing.
+- The laptop accepts laptop_do from paired phones for lock, volume, MPRIS actions, clipboard and file offers. Volume uses the default audio sink. Seek uses the current MPRIS track ID. Local file artwork is cached as an image blob. The laptop sends null for unavailable readings.
+- Empty marker files in the service state directory disable individual features. Names are clipboard.off, files.off, media.off, volume.off, lock.off, notifications.off and battery.off. Remove a marker to re-enable the feature. The disconnect.on marker enables the ten-minute disconnect alert. Low battery and full alerts trigger on crossings of 20% and 100%.
+- Notification snapshots replace the set. Subsequent updates replace by ID and removals close the related popup. Silent notifications stay in the window. A locked or unknown logind session gets the app name alone. Inline reply needs inline-reply support in the notification daemon. The fallback opens the desktop window.
+
+## Binary transport
+
+Use an Authorization bearer header on the blob and file endpoints. A blob key is the lowercase SHA-256 digest. PUT requires the image Content-Type and matching bytes. HEAD checks availability. The memory cache allows 20 MiB per image and 128 MiB total. It evicts least recently used images and forgets entries after an hour of inactivity.
+
+Offer a file before transferring bytes. Generate a fresh random transfer_id per offer. Repeating the same offer during the one-hour window returns the committed offset. Upload with Content-Range, starting at that offset. Download a completed upload with Range. The maximum is 4 GiB. Transfer records and resume offsets are scoped to the service process. Incoming files are published without overwriting in ~/Downloads/Tandem. The service strips paths and control characters, checks length and never opens the file.
+
+## Sampling and privacy
+
+With no clients, system sampling follows the 30-second history cadence. A procs subscription starts the two-second process sampler. It refreshes PSS at most once a minute and uses RSS for processes without an available PSS. Agent totals describe identifiable assistant messages in the bounded transcript tail. Generic activity labels keep transcript content out of logs and history. Notifications, call data, messages, clipboard data and pending requests stay in memory.
+
+The integration tests need dbus-daemon. They scope the runtime directory, HOME, downloads, PATH, socket and settings to test locations. Run the suite with Cargo build jobs capped at three.

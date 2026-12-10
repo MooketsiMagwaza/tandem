@@ -3,12 +3,16 @@ mod approval;
 mod auth;
 mod cli;
 mod demo;
+mod files;
 mod history;
 mod hooks;
+mod link;
 mod metrics;
+mod popup;
 mod process;
 mod server;
 mod state;
+mod system;
 mod transcript;
 
 fn now() -> i64 {

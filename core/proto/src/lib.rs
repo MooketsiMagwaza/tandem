@@ -20,6 +20,9 @@ pub enum Client {
     PhoneStats {
         phone: Phone,
     },
+    PhoneNotifications {
+        notifications: Vec<Notification>,
+    },
     PhoneNotification {
         notification: Notification,
     },
@@ -44,6 +47,57 @@ pub enum Client {
         mode: Mode,
     },
     Ping,
+    PhoneDo {
+        req: Value,
+        action: String,
+        #[serde(flatten)]
+        fields: serde_json::Map<String, Value>,
+    },
+    LaptopDo {
+        req: Value,
+        action: String,
+        #[serde(flatten)]
+        fields: serde_json::Map<String, Value>,
+    },
+
+    Capabilities {
+        features: Value,
+    },
+    Result {
+        req: Value,
+        ok: bool,
+        data: Option<Value>,
+        code: Option<String>,
+        message: Option<String>,
+    },
+    Transfer {
+        id: String,
+        name: String,
+        sent: u64,
+        size: u64,
+        state: String,
+        direction: String,
+    },
+    TransferCancel {
+        id: String,
+    },
+    Call {
+        call: Option<Value>,
+    },
+    Media {
+        source: String,
+        media: Option<Value>,
+    },
+    Message {
+        thread_id: String,
+        message: Value,
+    },
+    Controls {
+        source: String,
+        volume_media: Option<f64>,
+        volume_ring: Option<f64>,
+        dnd: Option<bool>,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -98,6 +152,8 @@ pub struct PhoneBattery {
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Notification {
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
     pub id: String,
     pub app: String,
     pub title: Option<String>,
@@ -199,6 +255,50 @@ pub struct Run {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Server {
+    Capabilities {
+        features: Value,
+    },
+    Result {
+        req: Value,
+        ok: bool,
+        data: Option<Value>,
+        code: Option<String>,
+        message: Option<String>,
+    },
+    PhoneDo {
+        req: Value,
+        action: String,
+        #[serde(flatten)]
+        fields: serde_json::Map<String, Value>,
+    },
+    Transfer {
+        id: String,
+        name: String,
+        sent: u64,
+        size: u64,
+        state: String,
+        direction: String,
+    },
+    TransferCancel {
+        id: String,
+    },
+    Call {
+        call: Option<Value>,
+    },
+    Media {
+        source: String,
+        media: Option<Value>,
+    },
+    Message {
+        thread_id: String,
+        message: Value,
+    },
+    Controls {
+        source: String,
+        volume_media: Option<f64>,
+        volume_ring: Option<f64>,
+        dnd: Option<bool>,
+    },
     Welcome {
         protocol: u8,
         laptop: Laptop,
@@ -256,4 +356,11 @@ pub enum Server {
     Pong,
     #[serde(other)]
     Unknown,
+}
+impl Notification {
+    pub fn limit(&mut self) {
+        if let Some(a) = self.extra.get_mut("messages").and_then(Value::as_array_mut) {
+            a.drain(..a.len().saturating_sub(25));
+        }
+    }
 }

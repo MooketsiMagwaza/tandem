@@ -27,6 +27,13 @@ enum Command {
         #[arg(long)]
         loopback_only: bool,
     },
+    Bar {
+        #[arg(long, required = true)]
+        json: bool,
+    },
+    Send {
+        file: PathBuf,
+    },
     Pair,
     Devices,
     Forget {
@@ -112,6 +119,17 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
     let hello = json!({"type":"hello","protocol":1,"client":"desktop","token":token.trim()});
     socket.send(Message::Text(hello.to_string().into())).await?;
     let (request, expected) = match cmd {
+        Command::Bar { .. } => (Value::Null, "phone"),
+        Command::Send { file } => {
+            let path = file.canonicalize()?;
+            ensure!(path.is_file(), "Choose a regular file");
+            let size = path.metadata()?.len();
+            ensure!(size <= 4u64 << 30, "File exceeds 4 GiB");
+            (
+                json!({"type":"phone_do","req":crate::auth::secret(),"action":"offer_file","transfer_id":crate::auth::secret(),"size":size,"name":path.file_name().and_then(|n|n.to_str()),"mime":"application/octet-stream","_local_file":path}),
+                "result",
+            )
+        }
         Command::Pair => (json!({"type":"pair_start"}), "pairing"),
         Command::Devices => (json!({"type":"devices"}), "devices"),
         Command::Forget { device_id } => {
@@ -135,6 +153,11 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             continue;
         }
         match expected {
+            "phone" => println!("{}", crate::system::bar(&v)),
+            "result" => {
+                ensure!(v["ok"] == true, "File offer rejected");
+                println!("Phone accepted the offer")
+            }
             "pairing" => {
                 let qr = qrcode::QrCode::new(v["uri"].as_str().context("No pairing URI")?)?;
                 println!(
@@ -193,7 +216,7 @@ UMask=0077
 WantedBy=default.target",
             args.port
         ),
-        cmd => timeout(Duration::from_secs(5), query(&dir?, args.port, cmd))
+        cmd => timeout(Duration::from_secs(18), query(&dir?, args.port, cmd))
             .await
             .context("Service timed out")??,
     }

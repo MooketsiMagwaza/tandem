@@ -17,6 +17,9 @@ use tokio::sync::{Notify, broadcast};
 
 #[derive(Clone)]
 pub enum Event {
+    Laptop(Value),
+    Direct(u64, Value),
+    Desktop(Value),
     Agents,
     Phone,
     All(Value),
@@ -33,6 +36,8 @@ pub struct SharedPhone {
     pub seen: Option<i64>,
 }
 pub struct State {
+    pub link: crate::link::Link,
+    pub watchers: usize,
     pub dir: PathBuf,
     pub port: u16,
     pub demo: bool,
@@ -105,14 +110,18 @@ impl State {
             .iter()
             .max_by_key(|(id, p)| (self.online(id), p.seen))
             .map(|(_, v)| v);
-        let notes: Vec<_> = p.into_iter().flat_map(|v| v.notes.values().rev()).collect();
-        let mut msg = json!({"type":"phone","online":self.connections.keys().any(|id|id!="local"),"seen_at":p.and_then(|v|v.seen),"phone":p.and_then(|v|v.phone.as_ref()),"notifications":notes});
-        while msg.to_string().len() > proto::LIMIT
+        let mut notes: Vec<_> = p.into_iter().flat_map(|v| v.notes.values()).collect();
+        notes.sort_by_key(|n| std::cmp::Reverse(n.at));
+        let mut msg = json!({"type":"phone","online":self.demo||self.connections.keys().any(|id|id!="local"),"seen_at":p.and_then(|v|v.seen),"phone":p.and_then(|v|v.phone.as_ref()),"notifications":notes});
+        let mut bytes = msg.to_string().len();
+        while bytes > proto::LIMIT
             && msg["notifications"]
                 .as_array()
                 .is_some_and(|v| !v.is_empty())
         {
-            msg["notifications"].as_array_mut().unwrap().pop();
+            if let Some(note) = msg["notifications"].as_array_mut().unwrap().pop() {
+                bytes = bytes.saturating_sub(note.to_string().len());
+            }
         }
         msg
     }
@@ -197,16 +206,21 @@ impl State {
                 p.seen = Some(now());
                 self.emit(Event::Phone)
             }
-            PhoneNotification { notification } if !local => {
+            PhoneNotifications { notifications } if !local => {
                 let p = self.phones.entry(id.into()).or_default();
-                if serde_json::to_vec(&notification).ok()?.len() > 16384 {
-                    return bad();
+                p.notes.clear();
+                for mut n in notifications {
+                    n.limit();
+                    p.notes.insert(n.id.clone(), n);
                 }
+                p.trim();
+                self.emit(Event::Phone)
+            }
+            PhoneNotification { mut notification } if !local => {
+                notification.limit();
+                let p = self.phones.entry(id.into()).or_default();
                 p.notes.insert(notification.id.clone(), notification);
-                while p.notes.len() > 64 {
-                    let key = p.notes.values().min_by_key(|n| n.at)?.id.clone();
-                    p.notes.remove(&key);
-                }
+                p.trim();
                 p.seen = Some(now());
                 self.emit(Event::Phone)
             }
@@ -283,5 +297,13 @@ pub async fn watch(state: Shared) {
             if s.connections.is_empty() { 30 } else { 5 }
         };
         tokio::select! {_=signal.notified()=>(),_=tokio::time::sleep_until(start+std::time::Duration::from_secs(seconds))=>()}
+    }
+}
+impl SharedPhone {
+    fn trim(&mut self) {
+        while self.notes.len() > 200 {
+            let key = self.notes.values().min_by_key(|n| n.at).unwrap().id.clone();
+            self.notes.remove(&key);
+        }
     }
 }
