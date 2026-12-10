@@ -1,0 +1,247 @@
+use crate::metrics::{kb, read, share};
+use proto::Process;
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    fs,
+    path::Path,
+};
+
+fn app(comm: &str, args: &[u8]) -> String {
+    let mut argv = args
+        .split(|b| *b == 0)
+        .map(|s| std::str::from_utf8(s).unwrap_or(""));
+    let exe = argv.next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    let name = if matches!(exe, "node" | "nodejs" | "bun") {
+        // Only skip flags known to consume no following argument.
+        let script = argv
+            .find(|v| {
+                !matches!(
+                    *v,
+                    "--no-warnings"
+                        | "--enable-source-maps"
+                        | "--experimental-modules"
+                        | "--trace-warnings"
+                )
+            })
+            .unwrap_or("");
+        if script.starts_with('-') {
+            return "Node".into();
+        }
+        let base = script.rsplit('/').next().unwrap_or("");
+        let tool = if matches!(
+            base,
+            "cli.js" | "index.js" | "main.js" | "bin.js" | "cli.mjs"
+        ) {
+            script
+                .rsplit('/')
+                .skip(1)
+                .find(|s| !matches!(*s, "bin" | "dist" | "lib" | "src"))
+                .unwrap_or("")
+        } else {
+            base.trim_end_matches(".js").trim_end_matches(".mjs")
+        };
+        if matches!(tool, "." | "..")
+            || tool.is_empty()
+            || tool.len() > 64
+            || !tool
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+        {
+            return "Node".into();
+        }
+        tool
+    } else {
+        match exe {
+            "claude" | "claude-code" | "codex" | "codex-linux-x64" => exe,
+            _ => comm,
+        }
+    };
+    if name.contains(['/', ' ', '\n', '\t']) {
+        return name
+            .split_whitespace()
+            .next()
+            .unwrap_or("Kernel")
+            .rsplit('/')
+            .next()
+            .unwrap_or("Kernel")
+            .into();
+    }
+    match name {
+        "claude" | "claude-code" => "Claude",
+        "codex" | "codex-linux-x64" => "Codex",
+        "node" | "nodejs" => "Node",
+        "chromium" | "chrome" => "Chromium",
+        v => v,
+    }
+    .into()
+}
+fn parse(line: &str) -> Option<(&str, u64, u64)> {
+    let (head, tail) = line.rsplit_once(')')?;
+    let name = head.split_once('(')?.1;
+    let mut f = tail.split_whitespace();
+    let ticks = f
+        .nth(11)?
+        .parse::<u64>()
+        .ok()?
+        .checked_add(f.next()?.parse().ok()?)?;
+    Some((name, ticks, f.nth(6)?.parse().ok()?))
+}
+#[derive(Default)]
+pub struct Table {
+    memory: HashMap<(u32, u64), u64>,
+    last: Option<std::time::Instant>,
+    total: Option<u64>,
+    ticks: HashMap<(u32, u64), u64>,
+}
+impl Table {
+    pub fn sample(&mut self, root: &Path) -> Vec<Process> {
+        let total =
+            read(root.join("stat")).and_then(|s| Some(crate::metrics::ticks(s.lines().next()?)?.0));
+        let delta = total.zip(self.total).and_then(|(a, b)| a.checked_sub(b));
+        self.total = total;
+        let refresh = self.last.is_none_or(|t| t.elapsed().as_secs() >= 60);
+        if refresh {
+            self.last = Some(std::time::Instant::now());
+            self.memory.clear();
+        }
+        let mut next = HashMap::new();
+        let mut groups = BTreeMap::new();
+        for dir in fs::read_dir(root).into_iter().flatten().flatten() {
+            let Ok(pid) = dir.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let p = dir.path();
+            let Some(stat) = read(p.join("stat")) else {
+                continue;
+            };
+            let Some((comm, time, start)) = parse(&stat) else {
+                continue;
+            };
+            let key = (pid, start);
+            next.insert(key, time);
+            let args = fs::read(p.join("cmdline")).unwrap_or_default();
+            let name = if args.is_empty() && fs::read_link(p.join("exe")).is_err() {
+                "Kernel".into()
+            } else {
+                app(comm, &args)
+            };
+            let mem = self
+                .memory
+                .get(&key)
+                .copied()
+                .or_else(|| {
+                    refresh
+                        .then(|| read(p.join("smaps_rollup")))
+                        .flatten()
+                        .and_then(|s| kb(&s, "Pss:"))
+                })
+                .or_else(|| kb(&read(p.join("status"))?, "VmRSS:"));
+            if refresh && let Some(m) = mem {
+                self.memory.insert(key, m);
+            }
+            let cpu = self
+                .ticks
+                .get(&key)
+                .and_then(|old| share(time.checked_sub(*old)?, delta?));
+            let g = groups.entry(name.clone()).or_insert_with(|| Process {
+                name,
+                ..Default::default()
+            });
+            g.mem = if g.count == 0 {
+                mem
+            } else {
+                g.mem.zip(mem).map(|(a, b)| a + b)
+            };
+            g.cpu = if g.count == 0 {
+                cpu
+            } else {
+                g.cpu.zip(cpu).map(|(a, b)| (a + b).min(100.))
+            };
+            g.count += 1;
+            let unit = if matches!(g.name.as_str(), "Claude" | "Codex") {
+                "session"
+            } else {
+                "process"
+            };
+            g.detail = format!(
+                "{} {unit}{}",
+                g.count,
+                if g.count == 1 {
+                    ""
+                } else if unit == "process" {
+                    "es"
+                } else {
+                    "s"
+                }
+            );
+        }
+        self.ticks = next;
+        let mut list: Vec<_> = groups.into_values().collect();
+        list.sort_by_key(|p| std::cmp::Reverse(p.mem));
+        let names: BTreeSet<_> = list
+            .iter()
+            .filter(|p| p.mem.is_some())
+            .take(20)
+            .map(|p| p.name.clone())
+            .collect();
+        list.sort_by(|a, b| b.cpu.partial_cmp(&a.cpu).unwrap());
+        let mut rank = 0;
+        list.retain(|p| {
+            rank += 1;
+            (rank <= 20 && p.cpu.is_some()) || names.contains(&p.name)
+        });
+        list
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn privacy() {
+        for (args, name) in [
+            (
+                "node\0/private/node_modules/@anthropic-ai/claude-code/cli.js\0secret",
+                "Claude",
+            ),
+            ("node\0/dir/codex/bin/codex.js\0secret", "Codex"),
+            ("node\0-e\0secret", "Node"),
+            ("node\0/bin/vite.js\0secret", "vite"),
+            ("bash\0claude\0secret", "bash"),
+        ] {
+            assert_eq!(app("bash", args.as_bytes()), name)
+        }
+    }
+    #[test]
+    fn grouped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let mut t = Table::default();
+        for i in 1..=2 {
+            fs::write(root.join("stat"), format!("cpu  {} 0 0 100 0", i * 100)).unwrap();
+            for id in ["1", "2"] {
+                let p = root.join(id);
+                fs::create_dir_all(&p).unwrap();
+                fs::write(
+                    p.join("stat"),
+                    format!(
+                        "{id} (node ) x) S 1 2 3 4 5 6 7 8 9 10 {} 0 1 2 3 4 5 6 44",
+                        i * 10
+                    ),
+                )
+                .unwrap();
+                fs::write(p.join("cmdline"), "node\0/bin/vite\0secret").unwrap();
+                fs::write(p.join("status"), "VmRSS: 5 kB").unwrap();
+                if id == "1" {
+                    fs::write(p.join("smaps_rollup"), "Pss: 3 kB").unwrap()
+                }
+            }
+            let v = t.sample(root);
+            assert_eq!(v.len(), 1);
+            assert_eq!(v[0].mem, Some(8192));
+            assert!(!serde_json::to_string(&v).unwrap().contains("secret"));
+            if i == 2 {
+                assert_eq!(v[0].cpu, Some(20.))
+            }
+        }
+    }
+}

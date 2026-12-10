@@ -1,0 +1,415 @@
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    net::TcpListener,
+    process::{Child, Command, Stdio},
+    time::Duration,
+};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest},
+};
+const BIN: &str = env!("CARGO_BIN_EXE_tandemd");
+struct Server(Child);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+async fn send(s: &mut Socket, v: Value) {
+    s.send(Message::Text(v.to_string().into())).await.unwrap()
+}
+async fn read(s: &mut Socket, kind: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(8),async{
+ while let Some(Ok(Message::Text(text)))=s.next().await{
+ let v:Value=serde_json::from_str(&text).unwrap();
+ assert!(matches!(serde_json::from_str::<proto::Server>(&text),Ok(msg) if !matches!(msg,proto::Server::Unknown)),"Invalid response type {}",v["type"]);
+ if v["type"]==kind{return v}
+ }
+ panic!("Disconnected before {kind}")
+ }).await.unwrap()
+}
+fn hook(dir: &std::path::Path, port: u16) -> Child {
+    let mut c = Command::new(BIN)
+        .env("XDG_STATE_HOME", dir)
+        .env("TANDEM_PORT", port.to_string())
+        .args(["hook", "PermissionRequest"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"session_id":"test","tool_name":"Bash","tool_input":{"command":"sample"}}"#)
+        .unwrap();
+    c
+}
+#[test]
+fn down() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    fs::create_dir(dir.path().join("tandem")).unwrap();
+    fs::write(dir.path().join("tandem/local.token"), "x").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let out = hook(dir.path(), port).wait_with_output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty())
+}
+struct Player;
+#[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
+impl Player {
+    async fn pause(&self) {}
+    async fn play(&self) {}
+    async fn next(&self) {}
+    async fn previous(&self) {}
+    async fn set_position(&self, _track: zbus::zvariant::OwnedObjectPath, position: i64) {
+        assert_eq!(position, 5000)
+    }
+    #[zbus(property)]
+    fn metadata(&self) -> std::collections::HashMap<String, zbus::zvariant::OwnedValue> {
+        let path = zbus::zvariant::ObjectPath::try_from("/track").unwrap();
+        [(
+            "mpris:trackid".to_string(),
+            zbus::zvariant::OwnedValue::from(path),
+        )]
+        .into()
+    }
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn protocol() {
+    let temp = tempfile::tempdir().unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    for bin in ["wpctl", "loginctl", "wl-copy", "wl-paste"] {
+        let path = temp.path().join(bin);
+        fs::write(
+            &path,
+            if bin == "wl-copy" {
+                "#!/bin/sh\n/bin/cat >/dev/null"
+            } else {
+                "#!/bin/sh\nexit 0"
+            },
+        )
+        .unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let mut bus = Server(
+        Command::new("dbus-daemon")
+            .env("XDG_RUNTIME_DIR", temp.path())
+            .args(["--session", "--nofork", "--print-address=1"])
+            .arg(format!("--address=unix:path={}/bus", temp.path().display()))
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut address = String::new();
+    BufReader::new(bus.0.stdout.take().unwrap())
+        .read_line(&mut address)
+        .unwrap();
+    let _fake = zbus::connection::Builder::address(address.trim())
+        .unwrap()
+        .name("org.mpris.MediaPlayer2.Test")
+        .unwrap()
+        .serve_at("/org/mpris/MediaPlayer2", Player)
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let mut server = Server(
+        Command::new(BIN)
+            .env("HOME", temp.path())
+            .env("TMPDIR", temp.path())
+            .env("PATH", temp.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", address.trim())
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["run", "--port", "0", "--loopback-only"])
+            .env("XDG_STATE_HOME", temp.path())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut line = String::new();
+    BufReader::new(server.0.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port: u16 = line.trim().rsplit(':').next().unwrap().parse().unwrap();
+    let endpoint = format!("ws://127.0.0.1:{port}/v1/ws");
+    let mut bad = endpoint.as_str().into_client_request().unwrap();
+    bad.headers_mut()
+        .insert("Origin", "https://evil.invalid".parse().unwrap());
+    assert!(connect_async(bad).await.is_err());
+    let mut desk = connect_async(&endpoint).await.unwrap().0;
+    let dir = temp.path().join("tandem");
+    let token = fs::read_to_string(dir.join("local.token")).unwrap();
+    send(
+        &mut desk,
+        json!({"type":"hello","protocol":1,"client":"desktop","token":token}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "welcome").await["demo"], false);
+    read(&mut desk, "agents").await;
+    send(
+        &mut desk,
+        json!({"type":"subscribe","topics":["phone","stats","procs"]}),
+    )
+    .await;
+    read(&mut desk, "stats").await;
+    read(&mut desk, "procs").await;
+    send(&mut desk, json!({"type":"get_history","hours":24})).await;
+    assert_eq!(
+        read(&mut desk, "history").await["cpu"]
+            .as_array()
+            .unwrap()
+            .len(),
+        48
+    );
+    send(&mut desk, json!({"type":"pair_start"})).await;
+    let pairing = read(&mut desk, "pairing").await;
+    let body = json!({"code":pairing["code"],"name":"test","kind":"phone"}).to_string();
+    let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    tcp.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    write!(tcp,"POST /v1/pair HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+    let mut response = String::new();
+    std::io::Read::read_to_string(&mut tcp, &mut response).unwrap();
+    let pair: Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert!(pair["token"].is_string());
+    assert!(
+        !fs::read_to_string(dir.join("devices.json"))
+            .unwrap()
+            .contains(pair["token"].as_str().unwrap())
+    );
+    let http = |method: &str, path: &str, fields: &str, bytes: &[u8]| {
+        let mut socket = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        write!(socket,"{method} /v1/{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n{fields}\r\n",token.trim(),bytes.len()).unwrap();
+        socket.write_all(bytes).unwrap();
+        let mut data = vec![];
+        std::io::Read::read_to_end(&mut socket, &mut data).unwrap();
+        data
+    };
+    use sha2::{Digest, Sha256};
+    let image = image::DynamicImage::new_rgba8(2, 2);
+    let mut bytes = std::io::Cursor::new(vec![]);
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    let bytes = bytes.into_inner();
+    let hash = Sha256::digest(&bytes)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect::<String>();
+    let url = format!("blob/{hash}");
+    assert!(http("HEAD", &url, "", &[]).starts_with(b"HTTP/1.1 404"));
+    assert!(http("PUT", &url, "Content-Type: image/png\r\n", &bytes).starts_with(b"HTTP/1.1 200"));
+    assert!(http("HEAD", &url, "", &[]).starts_with(b"HTTP/1.1 200"));
+    assert!(http("GET", &url, "", &[]).ends_with(&bytes));
+    let mut phone = connect_async(&endpoint).await.unwrap().0;
+    send(&mut phone,json!({"type":"hello","client":"phone","token":pair["token"],"protocol":1,"can_approve":true})).await;
+    read(&mut phone, "welcome").await;
+    send(&mut phone, json!({"type":"devices"})).await;
+    assert_eq!(read(&mut phone, "error").await["code"], "not_allowed");
+    send(
+        &mut phone,
+        json!({"type":"phone_do","req":"invalid","action":"threads"}),
+    )
+    .await;
+    assert_eq!(read(&mut phone, "error").await["code"], "not_allowed");
+    send(
+        &mut desk,
+        json!({"type":"laptop_do","req":"invalid","action":"lock"}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "error").await["code"], "not_allowed");
+    send(
+        &mut phone,
+        json!({"type":"capabilities","features":{"photos":"needs_permission"}}),
+    )
+    .await;
+    read(&mut desk, "capabilities").await;
+    send(
+        &mut desk,
+        json!({"type":"phone_do","req":"permission","action":"photos"}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "result").await["code"], "needs_permission");
+    send(
+        &mut phone,
+        json!({"type":"capabilities","features":{"photos":"on"}}),
+    )
+    .await;
+    read(&mut desk, "capabilities").await;
+    for typ in ["media", "controls", "message", "call"] {
+        send(&mut phone,json!({"type":typ,"source":"phone","thread_id":"x","message":{},"call":null,"media":null})).await;
+        read(&mut desk, typ).await;
+    }
+    send(
+        &mut desk,
+        json!({"type":"phone_do","req":"expire","action":"threads"}),
+    )
+    .await;
+    read(&mut phone, "phone_do").await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(18), async {
+            loop {
+                let Some(Ok(Message::Text(t))) = desk.next().await else {
+                    panic!("lost desktop")
+                };
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if v["req"] == "expire" {
+                    break v["code"].clone();
+                }
+            }
+        })
+        .await
+        .unwrap(),
+        "timeout"
+    );
+    for action in [
+        "notification_action",
+        "notification_dismiss",
+        "threads",
+        "messages",
+        "send_message",
+        "call_log",
+        "call",
+        "dial",
+        "photos",
+        "photo",
+        "media",
+        "volume",
+        "dnd",
+        "ring",
+        "clipboard",
+        "offer_file",
+    ] {
+        send(&mut desk,json!({"type":"phone_do","req":"test","action":action,"transfer_id":"qwertyuio12345","size":8,"name":"file"})).await;
+        let request = read(&mut phone, "phone_do").await;
+        assert_eq!(request["action"], action);
+        send(
+            &mut phone,
+            json!({"type":"result","req":request["req"],"ok":true,"data":[]}),
+        )
+        .await;
+        assert_eq!(read(&mut desk, "result").await["req"], "test");
+    }
+    for op in ["play", "pause", "next", "previous", "seek"] {
+        send(&mut phone,json!({"type":"laptop_do","req":"fake-player","action":"media","do":op,"position_ms":5})).await;
+        assert_eq!(read(&mut phone, "result").await["ok"], true, "{op}");
+    }
+    send(
+        &mut phone,
+        json!({"type":"laptop_do","req":"s","action":"clipboard","sensitive":true,"text":"fake"}),
+    )
+    .await;
+    assert_eq!(read(&mut phone, "result").await["ok"], false);
+    send(&mut phone,json!({"type":"laptop_do","req":"i","action":"clipboard","image":{"hash":hash,"mime":"image/png","size":bytes.len()}})).await;
+    assert_eq!(read(&mut phone, "result").await["ok"], true);
+    for action in ["lock", "volume", "media", "clipboard", "offer_file"] {
+        send(&mut phone,json!({"type":"laptop_do","req":"l","action":action,"level":40,"do":"pause","text":"fixture","size":6,"transfer_id":"incoming-example","name":"../test.dat"})).await;
+        let res = read(&mut phone, "result").await;
+        assert_eq!(res["ok"], true, "{action}");
+    }
+    let request = |range: &str, data: &str| {
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(c,"PUT /v1/file/incoming-example HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nContent-Range: bytes {range}/6\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",pair["token"].as_str().unwrap(),data.len()).unwrap();
+        let mut response = String::new();
+        std::io::Read::read_to_string(&mut c, &mut response).unwrap();
+        response.starts_with("HTTP/1.1 200")
+    };
+    assert!(request("0-2", "abc"));
+    assert!(!request("0-2", "abc"));
+    assert!(request("3-5", "def"));
+    assert_eq!(
+        fs::read(temp.path().join("Downloads/Tandem/test.dat")).unwrap(),
+        b"abcdef"
+    );
+    send(&mut phone,json!({"type":"phone_notifications","notifications":[{"id":"one","app":"Test","at":10,"title":"First"}]})).await;
+    while read(&mut desk, "phone").await["notifications"]
+        .as_array()
+        .unwrap()
+        .is_empty()
+    {}
+    send(&mut phone,json!({"type":"phone_notification","notification":{"id":"one","app":"Test","at":11,"title":"Second"}})).await;
+    let updated = read(&mut desk, "phone").await;
+    assert_eq!(updated["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(updated["notifications"][0]["title"], "Second");
+    send(
+        &mut phone,
+        json!({"type":"phone_notification_removed","id":"one"}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "phone").await["notifications"], json!([]));
+    let range = http("GET", "file/incoming-example", "Range: bytes=2-4\r\n", &[]);
+    assert!(range.starts_with(b"HTTP/1.1 206") && range.ends_with(b"cde"));
+    send(
+        &mut phone,
+        json!({"type":"transfer_cancel","id":"incoming-example"}),
+    )
+    .await;
+    read(&mut desk, "transfer_cancel").await;
+    assert!(http("GET", "file/incoming-example", "", &[]).starts_with(b"HTTP/1.1 404"));
+    send(&mut desk, json!({"type":"ring_phone"})).await;
+    read(&mut phone, "ring").await;
+    send(
+        &mut phone,
+        json!({"type":"phone_stats","phone":{"at":100,"model":"unit","network":"wifi","cpu":null}}),
+    )
+    .await;
+    while read(&mut desk, "phone").await["phone"].is_null() {}
+    send(&mut desk, json!({"type":"set_away","mode":"off"})).await;
+    read(&mut desk, "away").await;
+    assert!(
+        hook(temp.path(), port)
+            .wait_with_output()
+            .unwrap()
+            .stdout
+            .is_empty()
+    );
+    send(&mut desk, json!({"type":"set_away","mode":"on"})).await;
+    read(&mut desk, "away").await;
+    let request = hook(temp.path(), port);
+    let id = loop {
+        let v = read(&mut phone, "agents").await;
+        if let Some(a) = v["agents"]
+            .as_array()
+            .and_then(|list| list.iter().find(|a| a["id"] == "test"))
+        {
+            break a["approval"]["id"].clone();
+        }
+    };
+    assert!(id.is_string());
+    let decide = json!({"type":"decide","approval_id":id,"decision":"deny"});
+    send(&mut phone, decide.clone()).await;
+    assert_eq!(read(&mut phone, "decided").await["decision"], "deny");
+    let out = request.wait_with_output().unwrap();
+    let decision: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        decision["hookSpecificOutput"]["decision"]["behavior"],
+        "deny"
+    );
+    send(&mut phone, decide).await;
+    assert_eq!(read(&mut phone, "error").await["code"], "gone");
+    send(
+        &mut desk,
+        json!({"type":"forget","device_id":pair["device_id"]}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "devices").await["devices"], json!([]));
+    let closed = tokio::time::timeout(Duration::from_secs(3), async {
+        while let Some(Ok(frame)) = phone.next().await {
+            if let Message::Close(Some(frame)) = frame {
+                return u16::from(frame.code);
+            }
+        }
+        0
+    })
+    .await
+    .unwrap();
+    assert_eq!(closed, 4403)
+}

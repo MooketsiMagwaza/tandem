@@ -1,0 +1,595 @@
+use crate::{
+    agents, auth,
+    history::History,
+    metrics, now, process,
+    state::{Event, Shared, State, error},
+};
+use anyhow::Result;
+use axum::{
+    Json, Router,
+    extract::{
+        ConnectInfo, DefaultBodyLimit, State as App,
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use proto::{Client, LIMIT, Pair};
+use serde_json::{Value, json};
+use std::{
+    net::{IpAddr, SocketAddr},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    net::TcpListener,
+    sync::{Notify, broadcast},
+    time::{Instant, sleep_until, timeout},
+};
+
+async fn pair(
+    App(shared): App<Shared>,
+    Json(input): Json<Pair>,
+) -> Result<Json<Value>, StatusCode> {
+    let mut s = shared.lock().unwrap();
+    if input.kind != "phone" || input.name.trim().is_empty() || input.name.len() > 256 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    s.pairing
+        .as_mut()
+        .ok_or(StatusCode::FORBIDDEN)?
+        .check(&input.code)?;
+    let id = auth::secret();
+    let token = auth::secret();
+    s.devices.push(auth::Device {
+        id: id.clone(),
+        name: input.name,
+        hash: auth::hash(&token),
+        seen_at: None,
+    });
+    if s.save().is_err() {
+        s.devices.pop();
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    s.pairing = None;
+    Ok(Json(
+        json!({"device_id":id,"token":token,"laptop_name":metrics::hostname()}),
+    ))
+}
+async fn upgrade(
+    ws: WebSocketUpgrade,
+    App(shared): App<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
+    if !auth::origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    ws.max_frame_size(LIMIT)
+        .max_message_size(LIMIT)
+        .on_upgrade(move |socket| async move {
+            session(socket, shared, peer.ip().is_loopback()).await;
+        })
+}
+async fn send(ws: &mut WebSocket, v: Value) -> Option<()> {
+    let data = v.to_string();
+    let text = if data.len() > LIMIT {
+        error("bad_request").to_string()
+    } else {
+        data
+    };
+    timeout(Duration::from_secs(4), ws.send(Message::Text(text.into())))
+        .await
+        .ok()?
+        .ok()
+}
+async fn close(ws: &mut WebSocket, code: u16) {
+    let _ = timeout(
+        Duration::from_secs(1),
+        ws.send(Message::Close(Some(CloseFrame {
+            code,
+            reason: "".into(),
+        }))),
+    )
+    .await;
+}
+async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
+    let hello = timeout(Duration::from_secs(5), ws.recv())
+        .await
+        .ok()
+        .flatten()
+        .and_then(Result::ok)
+        .and_then(|frame| {
+            let Message::Text(data) = frame else {
+                return None;
+            };
+            let Client::Hello {
+                token,
+                client,
+                protocol: 1,
+                can_approve,
+            } = serde_json::from_str(&data).ok()?
+            else {
+                return None;
+            };
+            let s = shared.lock().unwrap();
+            Some((
+                auth::identify(&s.local, &s.devices, &token, local, &client)?,
+                can_approve,
+            ))
+        });
+    let Some((id, can)) = hello else {
+        close(&mut ws, 4401).await;
+        return None;
+    };
+    let key = rand::random::<u64>();
+    let _registration = Registration(shared.clone(), key);
+    let (mut events, welcome, agents, phone) = {
+        let mut s = shared.lock().unwrap();
+        if s.name(&id).is_none() && id != "local" {
+            return None;
+        }
+        if s.connections.is_empty() {
+            s.refresh.notify_one()
+        }
+        s.link.routes.insert(key, id.clone());
+        *s.connections.entry(id.clone()).or_default() += 1;
+        s.approvers += usize::from(can);
+        if id != "local" {
+            s.phones.entry(id.clone()).or_default().seen = Some(now());
+            s.emit(Event::Phone)
+        }
+        (
+            s.events.subscribe(),
+            s.welcome(),
+            s.agents(),
+            (id == "local").then(|| s.phone()),
+        )
+    };
+    let _guard = Connection {
+        shared: shared.clone(),
+        id: id.clone(),
+        can,
+    };
+    send(&mut ws, welcome).await?;
+    send(&mut ws, agents).await?;
+    if id != "local" {
+        let features = {
+            let s = shared.lock().unwrap();
+            crate::system::caps(&s.dir, s.demo)
+        };
+        send(&mut ws, features).await?
+    } else {
+        let msgs = {
+            let s = shared.lock().unwrap();
+            s.link
+                .caps
+                .values()
+                .map(|f| json!({"type":"capabilities","features":f}))
+                .chain(s.link.events.values().cloned())
+                .collect::<Vec<_>>()
+        };
+        for msg in msgs {
+            send(&mut ws, msg).await?
+        }
+    }
+    if let Some(msg) = phone {
+        send(&mut ws, msg).await?
+    }
+    let mut heartbeat = tokio::time::interval_at(
+        Instant::now() + Duration::from_secs(20),
+        Duration::from_secs(20),
+    );
+    let mut topics: Vec<String> = Vec::new();
+    let mut watching = Watching(shared.clone(), false);
+    let mut deadline = Instant::now() + Duration::from_secs(45);
+    loop {
+        let response = tokio::select! {
+                          _ = heartbeat.tick() => {
+                              timeout(Duration::from_secs(4),ws.send(Message::Ping(Default::default()))).await.ok()?.ok()?;
+                              None
+                          }
+                          _ = sleep_until(deadline) => {
+                              close(&mut ws,1001).await;
+                              return None
+                          }
+                          frame = ws.recv() => {
+                              deadline=Instant::now()+Duration::from_secs(45);
+                              match frame?.ok()? {
+                                  Message::Text(t) => {
+               let value=serde_json::from_str::<Value>(&t).unwrap_or_default();
+               if !crate::link::valid(&value){Some(if value["req"].is_null(){error("bad_request")}else{crate::link::fail(&value["req"],"too_large")})}else{match serde_json::from_str::<Client>(&t) {
+               Ok(Client::Unknown)=>None,
+        Ok(Client::PhoneDo{..}|Client::LaptopDo{..}|Client::Capabilities{..}|Client::Result{..}|Client::Transfer{..}|Client::TransferCancel{..}|Client::Call{..}|Client::Media{..}|Client::Message{..}|Client::Controls{..})=>shared.lock().unwrap().route(key,&id,value,shared.clone()),
+                                      Ok(Client::Subscribe{topics:new}) => {
+                                          let mut s=shared.lock().unwrap();
+               if topics.iter().any(|t|t=="procs"){s.watchers-=1}
+               topics=new;
+               if topics.iter().any(|t|t=="procs"){s.watchers+=1}watching.1=topics.iter().any(|t|t=="procs");
+               drop(s);
+                                          (id=="local"&&topics.iter().any(|t|t=="phone")).then(||shared.lock().unwrap().phone())
+                                      }
+                                      Ok(msg) => shared.lock().unwrap().handle(&id,can,msg),
+                                      Err(_) => Some(error("bad_request"))
+                                  }
+                                  }}Message::Close(_) => return None,
+                                  Message::Binary(_) => Some(error("bad_request")),
+                                  _ => None
+                              }
+                          }
+                          event = events.recv() => {
+                              let Ok(event)=event else {
+                                  let code=if shared.lock().unwrap().online(&id){1013}else{4403};
+                                  close(&mut ws,code).await;
+                                  return None
+                              };
+                              let subscribed=|key:&str|topics.iter().any(|t|t==key);
+                              let s=shared.lock().unwrap();
+                              match event {Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
+                                  Event::Revoke(key) if key==id => None,
+                                  Event::Agents => Some(s.agents()),
+                                  Event::All(v) => Some(v),
+                                  Event::Stats if subscribed("stats") => Some(json!({"type":"stats","stats":s.stats})),
+                                  Event::Procs if subscribed("procs") => Some(json!({"type":"procs","procs":s.procs})),
+                                  Event::Ring if id!="local" => Some(json!({"type":"ring"})),
+                                  Event::Phone if id=="local"&&subscribed("phone") => Some(s.phone()),
+                                  _ => None
+                              }
+                          }
+                      };
+        if !shared.lock().unwrap().online(&id) {
+            close(&mut ws, 4403).await;
+            return None;
+        }
+        if let Some(v) = response {
+            send(&mut ws, v).await?
+        }
+    }
+}
+struct Watching(Shared, bool);
+impl Drop for Watching {
+    fn drop(&mut self) {
+        if self.1 {
+            self.0.lock().unwrap().watchers -= 1
+        }
+    }
+}
+struct Connection {
+    shared: Shared,
+    id: String,
+    can: bool,
+}
+impl Drop for Connection {
+    fn drop(&mut self) {
+        let mut s = self.shared.lock().unwrap();
+        s.approvers -= usize::from(self.can);
+        if let Some(count) = s.connections.get_mut(&self.id) {
+            *count -= 1;
+            if *count == 0 {
+                s.connections.remove(&self.id);
+                if self.id != "local" {
+                    s.link.caps.remove(&self.id);
+                    s.link.events.clear();
+                    s.expire_routes();
+                }
+                if let Some(d) = s.devices.iter_mut().find(|d| d.id == self.id) {
+                    d.seen_at = Some(now());
+                    let _ = s.save();
+                }
+                if let Some(p) = s.phones.get_mut(&self.id) {
+                    p.seen = Some(now());
+                    p.notes.clear();
+                    s.emit(Event::Phone)
+                }
+            }
+        }
+        s.expire()
+    }
+}
+async fn hook(
+    App(shared): App<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(input): Json<Value>,
+) -> Result<Response, StatusCode> {
+    use subtle::ConstantTimeEq;
+    let token = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let auto = {
+        let s = shared.lock().unwrap();
+        if !peer.ip().is_loopback()
+            || !bool::from(s.local.ct_eq(&auth::hash(token)))
+            || headers.contains_key("origin")
+            || s.demo
+        {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        s.refresh.notify_one();
+        if input["hook_event_name"] != "PermissionRequest" {
+            return Ok(Json(Value::Null).into_response());
+        }
+        s.mode == proto::Mode::Auto && s.approvers > 0
+    };
+    // Recheck the lock before disclosing tool input, even between scheduled samples.
+    let idle = if auto {
+        Some(agents::away().await)
+    } else {
+        None
+    };
+    let pending = {
+        let mut s = shared.lock().unwrap();
+        if let Some(idle) = idle
+            && s.idle != idle
+        {
+            s.idle = idle;
+            s.expire();
+            s.emit(Event::All(s.away()));
+        }
+        let active = s.active();
+        let count = s.approvers;
+        let pair = s.pending.begin(&input, active, count);
+        if pair.is_some() {
+            s.emit(Event::Agents)
+        }
+        pair
+    };
+    let Some((id, rx)) = pending else {
+        return Ok(Json(Value::Null).into_response());
+    };
+    // Sending headers now lets the CLI distinguish a real hold from an unresponsive service.
+    let guard = Held(shared, id);
+    let body = axum::body::Body::from_stream(futures_util::stream::once(async move {
+        let _guard = guard;
+        let result = timeout(Duration::from_secs(120), rx)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or("expired");
+        Ok::<_, std::convert::Infallible>(crate::hooks::response(result).to_string())
+    }));
+    Ok((
+        [("x-tandem-held", "1"), ("content-type", "application/json")],
+        body,
+    )
+        .into_response())
+}
+struct Held(Shared, String);
+impl Drop for Held {
+    fn drop(&mut self) {
+        let mut s = self.0.lock().unwrap();
+        if s.pending.0.remove(&self.1).is_some() {
+            s.emit(Event::Agents);
+            s.emit(Event::All(
+                json!({"type":"decided","approval_id":self.1,"decision":"expired","by":null}),
+            ))
+        }
+    }
+}
+fn serve(listener: TcpListener, router: Router) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        if axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .is_err()
+        {
+            eprintln!("Listener stopped")
+        }
+    })
+}
+async fn interfaces(router: Router, port: u16) {
+    let mut active = std::collections::HashMap::<IpAddr, tokio::task::JoinHandle<()>>::new();
+    loop {
+        let addresses = auth::tails();
+        active.retain(|ip, job| {
+            if addresses.contains(ip) && !job.is_finished() {
+                true
+            } else {
+                job.abort();
+                false
+            }
+        });
+        for ip in addresses {
+            if !active.contains_key(&ip)
+                && let Ok(l) = TcpListener::bind((ip, port)).await
+            {
+                active.insert(ip, serve(l, router.clone()));
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    anyhow::ensure!(!dir.is_symlink(), "State directory is a symbolic link");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    let lock = std::fs::File::open(&dir)?;
+    lock.try_lock()?;
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let port = listener.local_addr()?.port();
+    let local = auth::hash(&auth::local(&dir)?);
+    let load = |key: &str| -> Result<Value> {
+        let path = dir.join(key);
+        Ok(if path.exists() {
+            serde_json::from_slice(&std::fs::read(path)?)?
+        } else {
+            Value::Null
+        })
+    };
+    let devices = serde_json::from_value::<Option<Vec<auth::Device>>>(load("devices.json")?)?
+        .unwrap_or_default();
+    let mode =
+        serde_json::from_value::<Option<proto::Mode>>(load("away.json")?)?.unwrap_or_default();
+    let mut monitor = metrics::Monitor::default();
+    let stats = monitor.sample("/proc".as_ref(), "/sys".as_ref());
+    let laptop = metrics::laptop(&stats);
+    let history = if demo {
+        History::default()
+    } else {
+        History::load(&dir)?
+    };
+    let s = Arc::new(Mutex::new(State {
+        port,
+        dir,
+        local,
+        devices,
+        mode,
+        demo,
+        history,
+        stats,
+        laptop,
+        idle: false,
+        pairing: None,
+        link: Default::default(),
+        watchers: 0,
+        connections: Default::default(),
+        approvers: 0,
+        phones: Default::default(),
+        pending: Default::default(),
+        agents: None,
+        procs: Value::Null,
+        events: broadcast::channel(128).0,
+        refresh: Arc::new(Notify::new()),
+    }));
+    if demo {
+        let mut state = s.lock().unwrap();
+        crate::demo::update(&mut state, 0);
+    }
+    let router = Router::new()
+        .route(
+            "/v1/health",
+            get(|| async { Json(json!({"ok":true,"protocol":1})) }),
+        )
+        .route(
+            "/v1/blob/{id}",
+            get(crate::files::blob).put(crate::files::blob),
+        )
+        .route(
+            "/v1/file/{id}",
+            get(crate::files::file).put(crate::files::file),
+        )
+        .route("/v1/ws", get(upgrade))
+        .route("/v1/pair", post(pair))
+        .route("/internal/hook", post(hook))
+        .layer(DefaultBodyLimit::max(LIMIT))
+        .with_state(s.clone());
+    if !loopback {
+        if !demo {
+            tokio::spawn(crate::system::start(s.clone()));
+        }
+        tokio::spawn(interfaces(router.clone(), port));
+    }
+    if let Ok(ipv6) = TcpListener::bind(("::1", port)).await {
+        serve(ipv6, router.clone());
+    }
+    let server = serve(listener, router);
+    println!("Listening on 127.0.0.1:{port}");
+    if !demo {
+        tokio::spawn(crate::state::watch(s.clone()));
+    }
+    tokio::spawn(collect(s.clone(), monitor));
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        interval.tick().await;
+        if server.is_finished() {
+            anyhow::bail!("Listener stopped")
+        }
+        let mut state = s.lock().unwrap();
+        state.expire();
+        state.expire_routes();
+    }
+}
+async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut tick = 0u64;
+    if !shared.lock().unwrap().demo {
+        tokio::spawn(processes(shared.clone()));
+    }
+    loop {
+        interval.tick().await;
+        if !tick.is_multiple_of(30) && shared.lock().unwrap().connections.is_empty() {
+            tick += 1;
+            continue;
+        }
+        let (demo, auto) = {
+            let s = shared.lock().unwrap();
+            (s.demo, s.mode == proto::Mode::Auto)
+        };
+        if auto && tick.is_multiple_of(5) {
+            let target = shared.clone();
+            tokio::spawn(async move {
+                let idle = agents::away().await;
+                let mut s = target.lock().unwrap();
+                if idle != s.idle {
+                    s.idle = idle;
+                    s.expire();
+                    s.emit(Event::All(s.away()))
+                }
+            });
+        }
+        let save = {
+            let mut s = shared.lock().unwrap();
+            if demo {
+                crate::demo::update(&mut s, tick)
+            } else {
+                s.stats = monitor.sample("/proc".as_ref(), "/sys".as_ref())
+            }
+            s.emit(Event::Stats);
+            if tick.is_multiple_of(30) {
+                let stats = s.stats.clone();
+                s.history.sample(&stats);
+                (!demo).then(|| (s.dir.join("history.json"), serde_json::to_vec(&s.history)))
+            } else {
+                None
+            }
+        };
+        if let Some((path, Ok(bytes))) = save
+            && auth::save(&path, &bytes).is_err()
+        {
+            eprintln!("Could not save history")
+        }
+        tick += 1;
+    }
+}
+
+// PSS collection can take longer than the stats interval on a busy host.
+async fn processes(shared: Shared) {
+    let mut interval = tokio::time::interval(Duration::from_secs(2));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut table = process::Table::default();
+    loop {
+        interval.tick().await;
+        if shared.lock().unwrap().watchers == 0 {
+            continue;
+        }
+        let Ok((next, procs)) = tokio::task::spawn_blocking(move || {
+            let list = table.sample("/proc".as_ref());
+            (table, json!(list))
+        })
+        .await
+        else {
+            return;
+        };
+        table = next;
+        let mut s = shared.lock().unwrap();
+        s.procs = procs;
+        s.emit(Event::Procs);
+    }
+}
+struct Registration(Shared, u64);
+impl Drop for Registration {
+    fn drop(&mut self) {
+        let mut s = self.0.lock().unwrap();
+        s.link.routes.remove(&self.1);
+        s.link.pending.retain(|_, (_, dest, _, _)| *dest != self.1);
+        s.expire_routes();
+    }
+}
