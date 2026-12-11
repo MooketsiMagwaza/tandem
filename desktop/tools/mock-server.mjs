@@ -1,3 +1,4 @@
+import { binaryStore } from './binary.mjs'
 import { samplePhone } from '../ui/sample.mjs'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -22,10 +23,12 @@ export async function serve(port = 8788) {
     seen
   const notifications = new Map()
   const fixture = samplePhone()
+  const binary = binaryStore((value) => value === token || value === pairToken)
   function changed() {
     for (const client of clients) client.sync()
   }
   function forget() {
+    binary.clear()
     paired = false
     session = null
     pairToken = null
@@ -46,6 +49,11 @@ export async function serve(port = 8788) {
         req.headers.host +
         "; frame-ancestors 'none'",
     )
+    if (/^\/v1\/(file|blob)\/[^/]+$/.test(path)) {
+      if (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)
+        return res.writeHead(403).end()
+      return binary.handle(req, res, path).catch(() => res.destroy())
+    }
     if (path === '/dev' && req.headers['sec-fetch-site'] !== 'cross-site') {
       res.writeHead(302, { Location: '/#token=' + token })
       return res.end()
@@ -320,8 +328,12 @@ export async function serve(port = 8788) {
         if (m.type.startsWith('phone_')) return changed()
       }
       switch (m.type) {
+        case 'transfer_cancel':
+          return binary.remove(m.id)
         case 'phone_do': {
           if (!paired) return send('result', { req: m.req, ok: false, code: 'offline' })
+          if (m.action === 'offer_file' && !binary.offer(m))
+            return send('result', { req: m.req, ok: false, code: 'bad_request' })
           const data = fixture.act(m, (e) => send(e.type, e))
           if (m.action.startsWith('notification_')) changed()
           return send('result', { req: m.req, ok: true, data })
