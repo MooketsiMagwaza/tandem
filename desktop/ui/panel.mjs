@@ -69,7 +69,9 @@ export function panel(root, { M, H, S }, phone = false) {
     return d > 0.33 && d < 0.52 ? (a < f ? 0.8 : 0.22) : 0.08
   }
   function hero(t, snap) {
-    const F = fit(get('#dots'))
+    const display = get('#dots')
+    if (display.getBoundingClientRect().bottom <= 0) return
+    const F = fit(display)
     if (!F) return
     const [g, W, Hh] = F,
       cols = +L.cols,
@@ -81,6 +83,7 @@ export function panel(root, { M, H, S }, phone = false) {
       key = txt + cols + rows
     if (key != maskKey) {
       maskKey = key
+      grid.signature = null
       off.width = cols
       off.height = rows
       const o = off.getContext('2d', { willReadFrequently: true })
@@ -90,11 +93,7 @@ export function panel(root, { M, H, S }, phone = false) {
       o.font = `800 ${z}px Inter,sans-serif`
       o.textAlign = 'center'
       o.textBaseline = 'middle'
-      if (txt === '—') {
-        o.beginPath()
-        o.roundRect(cols * 0.22, rows * 0.44, cols * 0.56, rows * 0.12, rows * 0.06)
-        o.fill()
-      } else o.fillText(txt, cols / 2, rows * 0.51)
+      o.fillText(txt, cols / 2, rows * 0.51)
       mask = o.getImageData(0, 0, cols, rows).data
     }
     if (!grid.m || grid.m.length != n) grid.m = new Float32Array(n)
@@ -103,10 +102,23 @@ export function panel(root, { M, H, S }, phone = false) {
     const k = snap ? 1 : 0.13,
       R = s * 0.5,
       ink = getComputedStyle(root).getPropertyValue('--fink').trim()
-    const big = new Path2D(),
+    // WebKit rasterises every segment in a path, even when the field has
+    // converged. Cache the stationary foreground separately after the blend.
+    const signature = key + ':' + L.shape + ':' + s
+    if (signature !== grid.signature) {
+      grid.signature = signature
+      grid.frames = 0
+    }
+    const moving = grid.frames < 80
+    if (moving) grid.figures = new Path2D()
+    grid.frames = snap ? 80 : grid.frames + 1
+    const big = grid.figures,
       sm = new Path2D()
+    // Once stable, the covered points only need updates during a ripple.
+    const settled = !moving && !rip.length
     for (let j = 0, i = 0; j < rows; j++)
       for (let c = 0; c < cols; c++, i++) {
+        if (settled && mask[i * 4 + 3] > 30) continue
         let v = field((c + 0.5) / cols, (j + 0.5) / rows, t, rows)
         for (const q of rip) {
           const a = now - q.t,
@@ -119,8 +131,9 @@ export function panel(root, { M, H, S }, phone = false) {
         const a = grid.m[i],
           x = (c + 0.5) * s,
           y = (j + 0.5) * s
-        if (a > 0.12) dot(big, x, y, R * (0.35 + 0.68 * a))
-        else dot(sm, x, y, R * 0.78 * grid[i])
+        if (a > 0.12) {
+          if (moving) dot(big, x, y, R * (0.35 + 0.68 * a))
+        } else dot(sm, x, y, R * 0.78 * grid[i])
       }
     g.fillStyle = ink
     g.globalAlpha = L.theme == 'ember' ? 0.36 : 0.34
@@ -346,7 +359,7 @@ export function panel(root, { M, H, S }, phone = false) {
     if (Array.isArray(saved) && saved.every(([k]) => Object.hasOwn(M, k))) tiles = saved
   } catch {}
   function paint(t, snap) {
-    if (!get('#dots').offsetWidth || get('#dots').getBoundingClientRect().bottom <= 0) return
+    if (!get('#dots').offsetWidth) return
     for (const k in M) {
       const next = M[k].f()
       lev[k] = snap || next == null || lev[k] == null ? next : lev[k] + (next - lev[k]) * 0.06
