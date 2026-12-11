@@ -1,14 +1,16 @@
 import { backoff, receive } from './store.mjs'
 
 const invoke = window.__TAURI__?.core.invoke
+let mockCredentials
 export const local = async () => {
   if (invoke) return invoke('local')
   if (location.hostname !== '127.0.0.1') return null
   const token = new URLSearchParams(location.hash.slice(1)).get('token')
   if (token) {
     history.replaceState(null, '', location.pathname + location.search)
-    return ['ws://127.0.0.1:' + location.port + '/v1/ws', token]
+    mockCredentials = ['ws://127.0.0.1:' + location.port + '/v1/ws', token]
   }
+  return mockCredentials
 }
 
 export function connect(state, update) {

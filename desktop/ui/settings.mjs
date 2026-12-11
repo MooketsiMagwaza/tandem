@@ -191,7 +191,7 @@ export function settings(state, demo, send, look, home) {
           : ', offline')
     $('#ring').disabled = !phone?.online || !state.online
     $('#ring').hidden = demo
-    $('#ring').closest('.chips').hidden = demo
+    $('#ringholder').hidden = true
     if (state.demo && !demo) $('#status').textContent += ' · Demo'
     if (type === 'phone' && state.pairing && phone?.online) send('devices')
     if (type === 'phone' || type === 'devices' || type === 'offline') {

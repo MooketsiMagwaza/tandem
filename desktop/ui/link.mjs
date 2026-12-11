@@ -1,3 +1,6 @@
+import { retryQueue, checkpoint } from './transfer.mjs'
+import { local } from './socket.mjs'
+import { views, icon } from './phone-view.mjs'
 import { $, say, flip, an } from './common.mjs'
 import { samplePhone } from './sample.mjs'
 import { ago } from './store.mjs'
@@ -56,7 +59,15 @@ export function phoneLink(state, demo, send, go) {
   }
   function request(action, args = {}) {
     const req = crypto.randomUUID()
-    if (sim) return Promise.resolve(sim.act({ action, ...args }, update))
+    if (sim) {
+      const data = sim.act({ action, ...args }, update)
+      if (action.startsWith('notification_'))
+        queueMicrotask(() => {
+          if (page === 'notifications' && action === 'notification_action') show()
+          home()
+        })
+      return Promise.resolve(data)
+    }
     return new Promise((resolve, reject) => {
       if (!send('phone_do', { req, action, ...args })) return reject(Error('Phone offline'))
       const timer = setTimeout(() => {
@@ -78,6 +89,17 @@ export function phoneLink(state, demo, send, go) {
       say(e.message)
       return false
     }
+  }
+  async function mockBytes(path, opts = {}) {
+    if (!state.demo || location.hostname !== '127.0.0.1' || window.__TAURI__)
+      throw Error('Desktop required')
+    const [_, token] = await local()
+    const res = await fetch('/v1/' + path, {
+      ...opts,
+      headers: { ...opts.headers, Authorization: 'Bearer ' + token },
+    })
+    if (!res.ok) throw Error('Transfer failed')
+    return res.arrayBuffer()
   }
   function image(blob) {
     if (!blob) return []
@@ -101,11 +123,10 @@ export function phoneLink(state, demo, send, go) {
     }
     const img = el('img', '')
     img.alt = 'Image unavailable'
-    if (!window.__TAURI__) return [img]
+    if (!window.__TAURI__ && !state.demo) return [img]
     img.loading = 'lazy'
     const load = () =>
-      window.__TAURI__.core
-        .invoke('blob', { hash: blob.hash })
+      (invoke ? invoke('blob', { hash: blob.hash }) : mockBytes('blob/' + blob.hash))
         .then((bytes) => {
           const reader = new FileReader()
           reader.onload = () => (img.src = reader.result)
@@ -125,6 +146,16 @@ export function phoneLink(state, demo, send, go) {
     observer.observe(img)
     return [img]
   }
+  const { player, dots, calls, chat, avatar, round } = views({
+    el,
+    button,
+    image,
+    run,
+    request,
+    say,
+    ago,
+  })
+  let opened
   function notices(box, max) {
     box.hidden = false
     const notes = [...(sim?.notes ?? state.phone?.notifications ?? [])]
@@ -136,37 +167,112 @@ export function phoneLink(state, demo, send, go) {
         box.append(el('p', reason('notifications') || 'No notifications'))
         return
       }
-      for (const n of notes) {
-        const row = card(
-          ...image(n.app_icon),
-          el('small', n.app + ' · ' + ago(n.at)),
-          el('h3', n.title),
-          el('p', n.text),
-        )
-        row.dataset.id = n.id
-        if (max === 3) {
-          const b = button('Open', () => {
-            page = 'notifications'
-            go('link')
-          })
-          row.append(b)
-        } else {
-          if (n.conversation) row.prepend(el('strong', n.conversation))
-          row.append(...image(n.large_icon), ...image(n.picture))
-          for (const m of n.messages ?? [])
-            row.append(el('p', m.sender + ' · ' + m.text + ' · ' + ago(m.at)), ...image(m.image))
-          if (n.progress) {
-            const p = el('progress', '')
-            p.max = n.progress.max
-            if (!n.progress.indeterminate) p.value = n.progress.value
-            row.append(p)
+      if (max > 3) {
+        const clear = button('Clear all', async () => {
+          for (const n of notes.filter((n) => n.dismissable)) {
+            if (await run('notification_dismiss', { id: n.id }))
+              box.querySelectorAll('.notice').forEach((r) => {
+                if (r.dataset.id === String(n.id)) r.remove()
+              })
           }
-          for (const a of n.actions ?? []) {
-            const input = el('input', '')
-            input.placeholder = 'Reply'
-            if (a.reply) row.append(input)
-            row.append(
-              button(a.label, async () => {
+          home()
+          if (sim && page === 'notifications') show()
+        })
+        if (notes.some((n) => n.dismissable)) box.append(clear)
+      }
+      const groups = new Map()
+      for (const n of notes) {
+        if (!groups.has(n.app)) groups.set(n.app, [])
+        groups.get(n.app).push(n)
+      }
+      for (const group of max === 3 ? [notes] : groups.values()) {
+        if (max > 3 && group.length > 1)
+          box.append(el('small', group[0].app + ' · ' + group.length, 'group'))
+        for (const n of group) {
+          const row = card(
+            ...image(n.app_icon),
+            el('small', n.app + ' · ' + ago(n.at)),
+            el('h3', n.title),
+            el('p', n.text),
+          )
+          row.dataset.id = n.id
+          row.classList.add('notice')
+          row.tabIndex = 0
+          const detail = el('div', '', 'expanded')
+          detail.hidden = opened !== n.id || max === 3
+          row.classList.toggle('expandedNote', !detail.hidden)
+          const toggle = () => {
+            if (max === 3) {
+              page = 'notifications'
+              opened = n.id
+              go('link')
+              return
+            }
+            const from = row.getBoundingClientRect().height
+            detail.hidden = !detail.hidden
+            opened = detail.hidden ? null : n.id
+            row.classList.toggle('expandedNote', !detail.hidden)
+            row.setAttribute('aria-expanded', !detail.hidden)
+            an(row, [{ height: from + 'px' }, { height: row.offsetHeight + 'px' }], {
+              duration: 480,
+              easing: 'cubic-bezier(.2,.9,.25,1)',
+            })
+          }
+          row.onclick = (e) => {
+            if (!e.target.closest('input,button')) {
+              row.dataset.height = row.offsetHeight
+              toggle()
+            }
+          }
+          row.onkeydown = (e) => {
+            if (e.target === row && ['Enter', ' '].includes(e.key)) {
+              e.preventDefault()
+              row.click()
+            }
+          }
+          if (n.dismissable) {
+            const dismiss = async () => {
+              if (await run('notification_dismiss', { id: n.id })) {
+                const a = an(row, [{ translate: '0 0' }, { translate: '110% 0', opacity: 0 }])
+                const done = () => {
+                  row.remove()
+                  home()
+                }
+                if (a) a.onfinish = done
+                else done()
+              }
+            }
+            row.append(round('close', 'Dismiss', dismiss))
+            let x
+            row.onpointerdown = (e) => {
+              if (!e.target.closest('button,input')) x = e.clientX
+            }
+            row.onpointerup = (e) => {
+              if (x != null && Math.abs(e.clientX - x) > 86) dismiss()
+              x = null
+            }
+          }
+          if (max === 3) {
+            row.setAttribute('aria-label', n.title ?? n.app)
+          } else {
+            if (n.conversation) detail.append(el('strong', n.conversation))
+            detail.append(...image(n.large_icon), ...image(n.picture))
+            for (const m of n.messages ?? [])
+              detail.append(
+                el('p', m.sender + ' · ' + m.text + ' · ' + ago(m.at)),
+                ...image(m.image),
+              )
+            if (n.progress && n.progress.max > 0) {
+              const p = el('progress', '')
+              p.max = n.progress.max
+              if (!n.progress.indeterminate && n.progress.value != null) p.value = n.progress.value
+              detail.append(p)
+            }
+            for (const a of n.actions ?? []) {
+              const input = el('input', '')
+              input.placeholder = 'Reply'
+
+              const actionButton = button(a.label, async () => {
                 if (a.reply && !input.value.trim()) return
                 if (
                   await run('notification_action', {
@@ -176,22 +282,33 @@ export function phoneLink(state, demo, send, go) {
                   })
                 ) {
                   input.value = ''
+                  if (a.reply) actionButton.hidden = true
                   say('Action sent')
                 }
-              }),
-            )
-          }
-          if (n.dismissable)
-            row.append(
-              button('Dismiss', async () => {
-                if (await run('notification_dismiss', { id: n.id })) {
-                  row.remove()
-                  home()
+              })
+              if (a.reply) {
+                const line = el('div', '', 'replyLine')
+                line.append(input, actionButton)
+                detail.append(line)
+                actionButton.hidden = true
+                input.oninput = () => (actionButton.hidden = !input.value.trim())
+                input.onkeydown = (e) => {
+                  if (e.key === 'Enter' && !e.isComposing) actionButton.click()
                 }
-              }),
-            )
+              } else detail.append(actionButton)
+            }
+            if (n.messages?.length || n.picture) {
+              const more = el('small', n.messages?.length ? 'Conversation' : 'Photo', 'more')
+              more.hidden = !detail.hidden
+              row.append(more)
+              row.addEventListener('click', () => {
+                more.hidden = !detail.hidden
+              })
+            }
+            row.append(detail)
+          }
+          box.append(row)
         }
-        box.append(row)
       }
     })
   }
@@ -200,6 +317,7 @@ export function phoneLink(state, demo, send, go) {
   }
   async function show(origin) {
     const id = ++version
+    list.onkeydown = null
     const bounds = origin?.getBoundingClientRect()
     function expand() {
       if (!bounds) return
@@ -239,59 +357,37 @@ export function phoneLink(state, demo, send, go) {
 
     list.textContent = 'Loading…'
     try {
-      const action =
-        page === 'messages'
-          ? thread
-            ? 'messages'
-            : 'threads'
-          : page === 'calls'
-            ? 'call_log'
-            : 'photos'
-      const rows =
-        thread && !thread.id
-          ? []
-          : await request(action, {
-              before: null,
-              limit: page === 'photos' ? 200 : 50,
-              ...(thread ? { thread_id: thread.id } : {}),
-            })
+      const action = page === 'messages' ? 'threads' : page === 'calls' ? 'call_log' : 'photos'
+      const rows = await request(action, {
+        before: null,
+        limit: page === 'photos' ? 200 : 50,
+      })
       if (id !== version) return
       list.replaceChildren()
       if (!Array.isArray(rows)) throw Error('Phone returned no list')
-      if (page === 'calls') list.append(el('p', 'Audio stays on your phone.'))
-      if (page === 'messages' && !thread) {
-        const address = el('input', '')
-        address.type = 'tel'
-        address.placeholder = 'Phone number'
-        list.append(
-          address,
-          button('New message', () => {
-            if (!address.value.trim()) return say('Enter a number')
-            thread = { address: address.value.trim() }
-            show()
-          }),
+      if (page === 'messages') {
+        if (!thread && innerWidth >= 1050 && rows.length) thread = rows[0]
+        await chat(
+          list,
+          rows,
+          thread,
+          (t, b) => {
+            thread = t
+            show(b)
+          },
+          () => id === version,
         )
+        if (innerWidth < 760 && id === version) {
+          const screen = $('#link')
+          screen.scrollTop += $('#feed').getBoundingClientRect().top - screen.getBoundingClientRect().top
+        }
+        expand()
+        return
       }
-      if (thread) {
-        const input = el('textarea', '')
-        input.placeholder = 'Write a message'
-        list.append(
-          button('Back', () => {
-            thread = null
-            show()
-          }),
-          el('h2', thread.name ?? thread.address),
-          input,
-          button('Send', async () => {
-            if (
-              input.value.trim() &&
-              (await run('send_message', { address: thread.address, text: input.value }))
-            ) {
-              if (!thread?.id) thread = null
-              show()
-            } else say('Send failed')
-          }),
-        )
+      if (page === 'calls' && rows.length) {
+        list.append(calls(rows))
+        expand()
+        return
       }
       queueMicrotask(expand)
       if (!rows.length) list.append(card(el('p', 'No ' + page + ' yet')))
@@ -307,7 +403,9 @@ export function phoneLink(state, demo, send, go) {
             try {
               const data = await request('photo', { id: r.id })
               if (id !== version) return
+              const start = b.getBoundingClientRect()
               const [pic] = image(data.blob)
+              if (!pic) throw Error('Photo unavailable')
               pic.draggable = true
               pic.ondragstart = (e) => {
                 if (!pic.src && pic.tagName !== 'CANVAS') return e.preventDefault()
@@ -349,37 +447,46 @@ export function phoneLink(state, demo, send, go) {
                   say(copy ? 'Copy unavailable' : 'Save unavailable')
                 }
               }
-              list.append(
-                button('Save', () => exportPhoto(false)),
-                button('Copy', () => exportPhoto(true)),
+              const close = round('close', 'Close', () => show())
+              list.replaceChildren(
+                card(
+                  round('save', 'Save', () => exportPhoto(false)),
+                  round('copy', 'Copy', () => exportPhoto(true)),
+                  close,
+                ),
+                pic,
               )
-              an(list, [
-                { opacity: 0, scale: 0.8 },
-                { opacity: 1, scale: 1 },
-              ])
+              close.focus()
+              list.onkeydown = (e) => {
+                if (!list.contains(pic)) return
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  show()
+                }
+                const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+                if (step) grid.children[rows.indexOf(r) + step]?.click()
+              }
+              const dest = list.getBoundingClientRect()
+              const inset = [
+                start.top - dest.top,
+                dest.right - start.right,
+                dest.bottom - start.bottom,
+                start.left - dest.left,
+              ]
+                .map((v) => Math.max(0, v) + 'px')
+                .join(' ')
+              an(
+                list,
+                [
+                  { clipPath: 'inset(' + inset + ' round 24px)' },
+                  { clipPath: 'inset(0 round 0px)' },
+                ],
+                { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1)' },
+              )
             } catch (e) {
               say(e.message)
             }
           }
-        } else if (thread)
-          list.append(card(el('p', r.text), el('small', r.status + ' · ' + ago(r.at))))
-        else {
-          const b = el('button', '', 'sheet')
-          b.dataset.id = r.id ?? r.at
-          b.append(
-            ...image(r.photo),
-            el('strong', r.name ?? r.address ?? r.number),
-            el('small', ago(r.at)),
-            el('p', r.snippet ?? r.kind + ' · ' + r.number),
-          )
-          b.onclick = () => {
-            if (page === 'calls') run('dial', { number: r.number })
-            else {
-              thread = r
-              show(b)
-            }
-          }
-          list.append(b)
         }
       }
     } catch (e) {
@@ -415,6 +522,7 @@ export function phoneLink(state, demo, send, go) {
       span.textContent = features[k] + (reason(k) ? ' · ' + reason(k) : '')
     }
     home()
+    $('#ringholder').append($('#ring'))
     quick.replaceChildren()
     const incoming = $('#incoming')
     incoming.hidden = !call || call.state === 'ended' || !!reason('calls')
@@ -422,36 +530,39 @@ export function phoneLink(state, demo, send, go) {
       incoming.replaceChildren(
         ...image(call.photo),
         el('strong', call.name ?? '—'),
-        el('p', call.number + ' · Audio stays on your phone'),
+        el('p', (call.number ?? '—') + ' · Audio stays on your phone'),
       )
       if (call.quiet && (demo || state.demo)) incoming.append(el('small', 'Ringer silenced'))
       for (const op of call.state === 'ringing' ? ['answer', 'decline', 'silence'] : ['hang_up'])
-        incoming.append(button(op.replace('_', ' '), () => run('call', { do: op })))
-    }
-    if (media && !reason('media')) {
-      const m = card(...image(media.art), el('strong', media.title), el('p', media.artist))
-      for (const op of ['previous', media.playing ? 'pause' : 'play', 'next'])
-        m.append(button(op, () => run('media', { do: op })))
-      if (media.duration_ms && media.position_ms != null)
-        m.append(
-          slider('Position', media.position_ms, media.duration_ms, (position_ms) =>
-            run('media', { do: 'seek', position_ms }),
+        incoming.append(
+          round(
+            op === 'answer' ? 'answer' : op === 'silence' ? 'ring' : 'decline',
+            op[0].toUpperCase() + op.slice(1).replace('_', ' '),
+            () => run('call', { do: op }),
           ),
         )
-      quick.append(m)
+      const face = avatar(call)
+      face.classList.add('halo')
+      incoming.prepend(face)
+      incoming.querySelectorAll(':scope>img,:scope>canvas').forEach((e) => e.remove())
+      incoming.querySelectorAll('button').forEach((b) => b.append(el('span', b.title)))
+    }
+    if (media && !reason('media')) {
+      quick.append(player(media, run))
     }
     if (!reason('volume'))
       for (const stream of ['media', 'ring']) {
         const level = controls['volume_' + stream]
         if (level != null)
           quick.append(
-            slider(stream === 'ring' ? 'Ring' : 'Media', level, 100, (level) =>
+            dots(stream === 'ring' ? 'Ring' : 'Media', level, 100, (level) =>
               run('volume', { stream, level }),
             ),
           )
       }
     if (!reason('dnd')) {
       const b = button('Do not disturb', () => run('dnd', { on: !controls.dnd }))
+      b.id = 'do-not-disturb'
       b.setAttribute('aria-pressed', controls.dnd)
       quick.append(b)
     }
@@ -466,29 +577,47 @@ export function phoneLink(state, demo, send, go) {
       input.onchange = () => upload(input.files[0])
       quick.append(button('Send file', () => input.click()))
     }
-    $('#ring').hidden = $('#ring').disabled = $('#ring').closest('.chips').hidden = false
+    $('#ring').hidden = $('#ring').disabled = !demo && (!state.online || !state.phone?.online)
     $('#ring').onclick = async () => {
       if (await run('ring', { on: !ring })) {
         ring = !ring
-        $('#ring').textContent = ring ? 'Stop ringing' : 'Ring phone'
+        refresh()
       }
     }
+    const tiles = el('div', '', 'actions')
+    for (const [k, b] of [
+      ['ring', $('#ring')],
+      ['dnd', quick.querySelector('[aria-pressed]')],
+      ['clip', $('#send-clip')],
+      ['file', [...quick.children].find((e) => e.textContent === 'Send file')],
+    ]) {
+      if (!b) continue
+      if (k === 'ring' && !demo && (!state.online || !state.phone?.online)) continue
+      const label =
+        k === 'ring'
+          ? ring
+            ? 'Stop ringing'
+            : 'Ring phone'
+          : k === 'dnd'
+            ? 'Do not disturb'
+            : b.textContent
+      icon(b, k, label)
+      b.append(el('span', label))
+      if (k === 'ring') b.setAttribute('aria-pressed', ring)
+      tiles.append(b)
+    }
+    const mix = el('div', '', 'mix')
+    mix.append(...quick.querySelectorAll('.rail'))
+    if (mix.children.length) quick.append(mix)
+    quick.append(tiles)
+    $('#ringholder').hidden = true
     if (
       $('#link').classList.contains('on') &&
       (reason(page) || (page === 'notifications' && !list.contains(document.activeElement)))
     )
       show()
   }
-  function slider(name, value, max, change) {
-    const label = el('label', name),
-      input = el('input', '')
-    input.type = 'range'
-    input.max = max
-    input.value = value
-    input.onchange = () => change(+input.value)
-    label.append(input)
-    return label
-  }
+  const waiting = retryQueue()
   async function upload(file) {
     if (file && (!file.size || file.size > 4294967296))
       return say('Choose a nonempty file up to 4 GiB')
@@ -499,12 +628,17 @@ export function phoneLink(state, demo, send, go) {
       row = card(el('strong', file.name), p)
     $('#transfers').append(row)
     p.max = file.size
+    let active = false
     let stopped = false,
       offered = false
     async function resume() {
-      row.querySelector('button')?.remove()
+      if (active || stopped) return
+      active = true
+      row.querySelector('small')?.remove()
+      for (const control of row.querySelectorAll('button')) control.remove()
       row.append(
         button('Cancel', () => {
+          waiting.forget(transfer_id)
           stopped = true
           send('transfer_cancel', { id: transfer_id })
           row.remove()
@@ -524,24 +658,41 @@ export function phoneLink(state, demo, send, go) {
         offered = true
         while (p.value < file.size && !stopped) {
           const end = Math.min(file.size, p.value + 1048576)
+          if (!demo && !state.online) throw Error('Offline')
           if (demo) await new Promise((r) => setTimeout(r, 250))
-          else
-            await window.__TAURI__.core.invoke('upload', {
+          else if (window.__TAURI__)
+            await invoke('upload', {
               id: transfer_id,
               start: p.value,
               size: file.size,
               bytes: Array.from(new Uint8Array(await file.slice(p.value, end).arrayBuffer())),
+            })
+          else
+            await mockBytes('file/' + transfer_id, {
+              method: 'PUT',
+              headers: { 'Content-Range': 'bytes ' + p.value + '-' + (end - 1) + '/' + file.size },
+              body: file.slice(p.value, end),
             })
           p.value = end
         }
         if (!stopped) row.replaceChildren(el('strong', file.name + ' · Uploaded'))
       } catch {
         if (stopped) return
+        waiting.pause(transfer_id, (offset) => {
+          p.value = checkpoint(p.value, offset, file.size)
+          retry.remove()
+          waiting.forget(transfer_id)
+          resume()
+        })
         const retry = button('Resume', () => {
+          waiting.forget(transfer_id)
           retry.remove()
           resume()
         })
         row.append(retry)
+        row.append(el('small', 'Transfer interrupted'))
+      } finally {
+        active = false
       }
     }
     resume()
@@ -560,18 +711,9 @@ export function phoneLink(state, demo, send, go) {
   document.addEventListener('alerts', home)
 
   const invoke = window.__TAURI__?.core.invoke
-  let hidden = false,
-    lastDigest,
+  let lastDigest,
     busy = false,
-    previous,
-    disconnectTimer
-  const sent = new Set()
-  window.addEventListener('background', () => {
-    hidden = true
-  })
-  window.addEventListener('foreground', () => {
-    hidden = false
-  })
+    queued = false
   function option(name, label, initial = false) {
     const input = el('input', '')
     input.type = 'checkbox'
@@ -585,12 +727,12 @@ export function phoneLink(state, demo, send, go) {
     return input
   }
   const auto = option('autoClip', 'Send clipboard on copy')
-  const pop = option('popups', 'Desktop notifications', true)
-  const low = option('lowAlert', 'Phone at 20%', true)
-  const full = option('fullAlert', 'Phone fully charged', true)
-  const lost = option('lostAlert', 'Phone offline for 10 minutes')
   async function sync(automatic) {
-    if (busy || reason('clipboard')) return
+    if (busy) {
+      queued = automatic
+      return
+    }
+    if (reason('clipboard')) return
     busy = true
     try {
       const payload = demo ? { text: 'A walk at six' } : await invoke('clipboard')
@@ -599,7 +741,7 @@ export function phoneLink(state, demo, send, go) {
         new TextEncoder().encode(JSON.stringify(payload)),
       )
       const key = Array.from(new Uint8Array(digest)).join('-')
-      if (automatic && (!lastDigest || lastDigest === key)) {
+      if (automatic && lastDigest === key) {
         lastDigest = key
         return
       }
@@ -611,60 +753,16 @@ export function phoneLink(state, demo, send, go) {
       if (!automatic) say(typeof e === 'string' ? e : 'Clipboard unavailable')
     } finally {
       busy = false
+      if (queued) {
+        queued = false
+        sync(true)
+      }
     }
   }
   if (invoke && !demo)
-    setInterval(() => {
+    window.addEventListener('clipboard-change', () => {
       if (auto.checked && !reason('clipboard')) sync(true)
-      else lastDigest = null
-    }, 1400)
-  function notify(app, title, body = '', silent = false) {
-    if (!invoke || demo || state.demo) return say(title)
-    invoke('popup', { app, title, body, silent }).catch(() =>
-      say('Desktop notifications unavailable'),
-    )
-  }
-  function status() {
-    const phone = state.phone
-    const battery = phone?.phone?.battery
-    const label = phone?.online
-      ? 'Phone · ' +
-        (battery?.level == null ? '—' : battery.level + '%') +
-        (battery?.charging ? ' · Charging' : '') +
-        ' · ' +
-        (phone.phone?.network ?? '—')
-      : 'Phone offline'
-    if (invoke && !demo) invoke('status', { label }).catch(() => say('Tray unavailable'))
-    if (phone?.online) {
-      clearTimeout(disconnectTimer)
-      disconnectTimer = null
-      if (previous != null && battery?.level != null) {
-        if (low.checked && previous > 20 && battery.level <= 20)
-          notify('Tandem', 'Phone battery low')
-        if (full.checked && previous < 100 && battery.level === 100)
-          notify('Tandem', 'Phone fully charged')
-      }
-      previous = battery?.level
-    } else if (previous != null && !disconnectTimer) {
-      disconnectTimer = setTimeout(() => {
-        if (lost.checked && !state.phone?.online) notify('Tandem', 'Phone disconnected')
-      }, 600000)
-    }
-    const current = new Set()
-    for (const n of phone?.notifications ?? []) {
-      const key = JSON.stringify(n)
-      current.add(key)
-      if (hidden && pop.checked && !reason('notifications') && !sent.has(key))
-        notify(
-          n.app ?? '—',
-          (phone.phone?.model ?? '—') + ' · ' + (n.title ?? '—'),
-          n.text ?? '',
-          !!n.silent,
-        )
-    }
-    sent.clear()
-    for (const key of current) sent.add(key)
-  }
+    })
   const transfers = new Map()
   function progress(m) {
     if (reason('files') || !m.id) return
@@ -689,11 +787,11 @@ export function phoneLink(state, demo, send, go) {
     }
   }
   function update(m) {
+    if (m.type === 'transfer' && m.state === 'active') waiting.retry(m.id, m.sent)
+    if (m.type === 'transfer' && ['cancelled', 'done'].includes(m.state)) waiting.forget(m.id)
     if (m.type === 'transfer') return progress(m)
-    if (['offline', 'phone'].includes(m.type)) status()
+    if (m.type === 'phone' && m.online && !disabled.has('files')) waiting.reconnect()
     if (m.type === 'result') return pending.get(m.req)?.(m)
-    if (m.type === 'call' && m.call?.state === 'ringing' && hidden && !reason('calls'))
-      notify('Tandem', 'Incoming call', m.call.name ?? m.call.number ?? '—')
     if (m.type === 'phone' && !m.online) {
       thread = media = call = null
       controls = {}
@@ -711,7 +809,12 @@ export function phoneLink(state, demo, send, go) {
       list.replaceChildren()
       version++
       for (const [req, finish] of pending) finish({ message: 'Offline' })
-    } else if (m.type === 'message' && thread?.id === m.thread_id) {
+    } else if (
+      m.type === 'message' &&
+      page === 'messages' &&
+      $('#link').classList.contains('on') &&
+      thread?.id === m.thread_id
+    ) {
       const draft = list.querySelector('textarea')?.value
       return show().then(() => {
         if (draft && list.querySelector('textarea')) list.querySelector('textarea').value = draft

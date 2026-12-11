@@ -25,6 +25,10 @@ export function samplePhone() {
       text: 'North coast · 68%',
       progress: { value: 68, max: 100 },
     },
+    { app: 'Chat', title: 'Sam Rivera', text: 'The prints are ready. I saved you a copy.' },
+    { app: 'Weather', title: 'Rain after eight', text: 'A light shower is moving inland.' },
+    { app: 'Calendar', title: 'Studio visit', text: 'Tomorrow · 10:30 · Oak Lane' },
+    { app: 'Mail', title: 'Your rail ticket', text: 'Return journey · Saturday afternoon' },
   ].map((n, i) => ({
     ...n,
     id: String(i),
@@ -37,6 +41,41 @@ export function samplePhone() {
     { id: 'a', text: 'Meet by the old pier at six?', status: 'received', at },
     { id: 'b', from_me: true, text: 'How about a walk tonight?', status: 'sent', at: at - 120000 },
   ]
+  const people = [
+    person,
+    ...['Jon Hall', 'Lina Grey', 'Ben Quinn', 'Sam Rivera', 'Nina Lake'].map((name, i) => ({
+      name,
+      number: '+1 202 555 010' + i,
+    })),
+  ]
+  const logs = people.map((p, i) => [
+    ...(i ? [] : messages),
+    ...[
+      'The light is perfect now.',
+      'I’ll bring the camera.',
+      'See you there!',
+      'Does the pier work for you?',
+      'I’m free after work.',
+      'Coffee tomorrow?',
+      'Are you around?',
+    ].map((text, j) => ({
+      id: i + '-' + j,
+      text:
+        i && j === 0
+          ? [
+              '',
+              'I found the tickets.',
+              'Just outside.',
+              'See you on Monday',
+              'The prints are ready.',
+              'Lunch at one?',
+            ][i]
+          : text,
+      from_me: j % 3 === 1,
+      status: j % 3 === 1 ? 'sent' : 'received',
+      at: at - i * 240000 - j * 160000 - (i ? 0 : 240000) - (j > 3 ? 86400000 : 0),
+    })),
+  ])
   const events = [
     {
       type: 'capabilities',
@@ -63,18 +102,21 @@ export function samplePhone() {
   ]
   function act(m, emit) {
     const data = {
-      threads: [
-        {
-          id: 't',
-          name: person.name,
-          address: person.number,
-          photo: { drawing: 3 },
-          snippet: messages[0].text,
-          at,
-        },
-      ],
-      messages,
-      call_log: [{ ...person, kind: 'missed', at }],
+      threads: people.map((p, i) => ({
+        id: i ? String(i) : 't',
+        name: p.name,
+        address: p.number,
+        photo: i % 2 ? null : { drawing: i + 3 },
+        snippet: logs[i][0].text,
+        at: logs[i][0].at,
+      })),
+      messages: logs[Number(m.thread_id) || 0],
+      call_log: Array.from({ length: 9 }, (_, i) => ({
+        ...people[i % 6],
+        kind: ['missed', 'out', 'in', 'in'][i % 4],
+        seconds: i % 4 ? 61 + i * 33 : null,
+        at: at - i * 3720000,
+      })),
       photos: Array.from({ length: 18 }, (_, i) => ({
         id: String(i),
         thumb: { drawing: i },
@@ -92,7 +134,12 @@ export function samplePhone() {
       emit(events[1])
     }
     if (m.action === 'send_message')
-      messages.unshift({
+      logs[
+        Math.max(
+          0,
+          people.findIndex((p) => p.number === m.address),
+        )
+      ].unshift({
         id: crypto.randomUUID(),
         text: m.text,
         at: Date.now(),
