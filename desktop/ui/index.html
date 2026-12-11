@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tandem</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="prototype.css" />
+    <link rel="stylesheet" href="desktop.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <div class="stage">
+      <main class="phone" id="phone" aria-label="Tandem">
+        <div id="isle" role="status"><span></span></div>
+
+        <section class="screen on" id="home">
+          <div role="status" id="disconnected" hidden>
+            Service isn’t running. Start <code>tandemd run</code>
+            <button class="chip" id="try">Try the demo</button>
+          </div>
+          <div id="panels">
+            <article id="laptop">
+              <div class="hero">
+                <canvas id="dots" role="img" aria-label="Dot display"></canvas>
+                <div class="bar">
+                  <span id="live">Connecting…</span><button id="editb">Edit</button>
+                </div>
+                <div class="cap"><strong id="c1"></strong><span id="c2"></span></div>
+              </div>
+              <div class="pad">
+                <div id="needbox"></div>
+                <div class="tiles" id="tiles"></div>
+                <div class="chips" id="add"></div>
+              </div>
+            </article>
+            <article id="mobile">
+              <div id="paired">
+                <button class="chip" id="laptop-back">Back to laptop</button>
+                <div class="hero">
+                  <canvas id="p-dots" role="img" aria-label="Dot display"></canvas>
+                  <div class="bar">
+                    <span id="p-live">Phone</span><button id="p-editb">Edit</button>
+                  </div>
+                  <div class="cap"><strong id="p-c1"></strong><span id="p-c2"></span></div>
+                </div>
+                <div class="pad">
+                  <div class="chips"><button class="chip" id="ring">Ring phone</button></div>
+                  <div id="alerts"></div>
+                  <div class="tiles" id="p-tiles"></div>
+                  <div class="chips" id="p-add"></div>
+                </div>
+              </div>
+              <section class="pair">
+                <h2>Pair a phone</h2>
+                <p>Scan with Tandem or type the code</p>
+                <canvas id="qr"></canvas><strong id="code"></strong>
+                <p id="expiry"></p>
+                <button class="chip" id="pair">Get a code</button>
+              </section>
+            </article>
+          </div>
+        </section>
+
+        <section class="screen" id="agents">
+          <div class="top">
+            <h2>Agents</h2>
+            <p id="agsum"></p>
+          </div>
+          <div class="pad" id="aglist"></div>
+        </section>
+
+        <section class="screen" id="processes">
+          <div class="top">
+            <h2>Running</h2>
+            <p id="prsum"></p>
+          </div>
+          <div class="pad">
+            <div class="chips" id="sort">
+              <button class="chip" data-s="cpu" aria-pressed="true">By CPU</button
+              ><button class="chip" data-s="mem" aria-pressed="false">By memory</button>
+            </div>
+            <div id="prlist"></div>
+          </div>
+        </section>
+
+        <section class="screen" id="day">
+          <div class="top"><h2>Last 24 hours</h2></div>
+          <div class="pad">
+            <div class="read">
+              <span id="rt"></span><b id="rv"></b>
+              <p id="rw"></p>
+            </div>
+            <div
+              class="plot"
+              id="plot"
+              tabindex="0"
+              role="slider"
+              aria-label="Time of day"
+              aria-valuemin="0"
+              aria-valuemax="47"
+            >
+              <canvas id="hist"></canvas>
+              <div class="hrs" id="hrs"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="look">
+          <div class="top"><h2>Look</h2></div>
+          <div class="pad">
+            <div class="sw" id="themes"></div>
+            <h3>Background</h3>
+            <div class="chips" data-k="ground">
+              <button class="chip" data-v="night">Night</button
+              ><button class="chip" data-v="black">Pure black</button
+              ><button class="chip" data-v="day">Day</button>
+            </div>
+            <h3>Dot shape</h3>
+            <div class="chips" data-k="shape">
+              <button class="chip" data-v="round">Round</button
+              ><button class="chip" data-v="square">Square</button
+              ><button class="chip" data-v="diamond">Diamond</button>
+            </div>
+            <h3>Dot size</h3>
+            <div class="chips" data-k="cols">
+              <button class="chip" data-v="40">Chunky</button
+              ><button class="chip" data-v="54">Classic</button
+              ><button class="chip" data-v="72">Fine</button>
+            </div>
+            <h3>Motion</h3>
+            <div class="chips" data-k="speed">
+              <button class="chip" data-v="0">Still</button
+              ><button class="chip" data-v="0.5">Calm</button
+              ><button class="chip" data-v="1">Lively</button>
+            </div>
+
+            <div id="settings">
+              <h3>Connection</h3>
+              <p id="status"></p>
+              <div class="chips">
+                <button class="chip" id="pairb">Pair a phone</button
+                ><button class="chip" id="demo"></button>
+              </div>
+              <button class="chip" id="show-phone">View phone</button>
+              <div id="devices"></div>
+              <h3>Away mode</h3>
+              <div id="away" class="chips">
+                <button class="chip" data-away="auto">Auto</button
+                ><button class="chip" data-away="on">On</button
+                ><button class="chip" data-away="off">Off</button>
+              </div>
+              <p id="active"></p>
+              <h3>Claude hooks</h3>
+              <p id="hooks">Status unavailable</p>
+              <code>tandemd hooks install</code>
+              <h3>Omarchy</h3>
+              <button id="follow" class="chip">Follow theme accent</button>
+              <h3>Keyboard</h3>
+              <button id="keys" class="chip">Shortcuts</button>
+            </div>
+            <div class="inapp" hidden>
+              <h3>Make something happen</h3>
+              <div class="chips evs"></div>
+            </div>
+          </div>
+        </section>
+
+        <nav aria-label="Main"><div id="pill"></div></nav>
+        <div id="detail" role="dialog" aria-label="Agent"></div>
+
+        <button id="badge" hidden>Demo</button>
+        <dialog>
+          <h2>Shortcuts</h2>
+          <p>1–5 · Home, Agents, Running, Day, Look</p>
+          <p>E · Edit tiles</p>
+          <p>Arrow keys · Move tiles in edit mode or scrub Day</p>
+          <p>Space · Hold to approve</p>
+          <p>Esc · Back</p>
+          <p>? · Shortcuts</p>
+          <p>Q · Quit</p>
+          <button class="chip">Close</button>
+        </dialog>
+      </main>
+    </div>
+  </body>
+</html>
