@@ -1,0 +1,213 @@
+export const dash = '—'
+export const fmt = (v, suffix = '', digits = 0) =>
+  Number.isFinite(v) ? v.toFixed(digits) + suffix : dash
+export const gb = (v) => (v == null ? null : v / 2 ** 30)
+export const ratio = (v, total) => (v == null || !total ? null : v / total)
+export const ago = (time, now = Date.now()) => {
+  if (time == null) return dash
+  const m = Math.max(0, Math.floor((now - time) / 60000))
+  return m < 1 ? 'Now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h'
+}
+export function readings(s = {}, phone = false) {
+  s ??= {}
+  const b = s.battery
+  return {
+    batt: b?.level ?? null,
+    charging: phone ? b?.charging : b?.state === 'charging',
+    state: b?.state,
+    minutes: b?.minutes,
+    cpu: s.cpu ?? null,
+    cores: (s.cores ?? []).map((x) => (x == null ? null : x / 100)),
+    mem: gb(s.mem_used),
+    total: gb(s.mem_total),
+    temp: (phone ? b?.temp : s.temp) ?? null,
+    disk:
+      ratio(s.disk_used, s.disk_total) * 100 || (ratio(s.disk_used, s.disk_total) === 0 ? 0 : null),
+    capacity: gb(s.disk_total),
+    free: s.disk_used == null || !s.disk_total ? null : gb(s.disk_total - s.disk_used),
+    net: s.net_down == null ? null : s.net_down / 1e6,
+    up: s.net_up == null ? null : s.net_up / 1e6,
+  }
+}
+
+export function metrics(s, phone = false) {
+  const percent = (n, get, c) => ({
+    n,
+    u: '%',
+    v: () => fmt(get()),
+    f: () => (get() == null ? null : get() / 100),
+    c,
+  })
+  const m = {
+    batt: percent(
+      'Battery',
+      () => s.batt,
+      () => {
+        if (phone)
+          return ['Battery', s.charging == null ? dash : s.charging ? 'Charging' : 'On battery']
+        const time = s.minutes == null ? dash : s.minutes + ' min'
+        switch (s.state) {
+          case 'charging':
+            return ['Plugged in', time === dash ? dash : time + ' to full']
+          case 'discharging':
+            return ['On battery', time === dash ? dash : time + ' left']
+          case 'idle':
+            return ['Battery', 'Idle']
+          case 'full':
+            return ['Plugged in', 'Full']
+          default:
+            return ['Battery', dash]
+        }
+      },
+    ),
+    cpu: percent(
+      'CPU',
+      () => s.cpu,
+      () => [
+        s.cpu == null ? dash : s.cpu > 70 ? 'Working hard' : s.cpu > 35 ? 'Busy' : 'Taking it easy',
+        fmt(s.threads, ' threads'),
+      ],
+    ),
+    mem: percent(
+      'Memory',
+      () => {
+        const f = ratio(s.mem, s.total)
+        return f == null ? null : f * 100
+      },
+      () => [fmt(s.mem, ' GB used', 1), s.total == null ? dash : 'of ' + fmt(s.total, ' GB', 1)],
+    ),
+    temp: {
+      n: 'Temp',
+      u: '°',
+      v: () => fmt(s.temp),
+      f: () => (s.temp == null ? null : Math.min(1, Math.max(0, (s.temp - 30) / 70))),
+      c: () => [
+        s.temp == null ? dash : s.temp > 80 ? 'Running hot' : 'Comfortable',
+        phone ? 'Battery' : 'CPU package',
+      ],
+    },
+    net: {
+      n: 'Network',
+      u: 'MB/s',
+      v: () => fmt(s.net, '', 1),
+      f: () => (s.net == null ? null : Math.min(1, s.net / 12)),
+      c: () => ['Downloading', fmt(s.up, ' MB/s up', 1)],
+    },
+    disk: percent(
+      phone ? 'Storage' : 'Disk',
+      () => s.disk,
+      () => [fmt(s.free, ' GB free'), s.capacity == null ? dash : 'of ' + fmt(s.capacity, ' GB')],
+    ),
+  }
+  if (phone) {
+    delete m.cpu
+    delete m.net
+  }
+  return m
+}
+
+export function agent(a, now = Date.now()) {
+  const request = a.state === 'needs' ? a.approval : null
+  const duration =
+    a.started_at == null
+      ? null
+      : Math.max(
+          0,
+          ((['done', 'failed'].includes(a.state) ? a.updated_at : now) ?? now) - a.started_at,
+        )
+  return {
+    id: a.id,
+    s: { needs: 'needs', work: 'work', done: 'done', failed: 'failed' }[a.state] ?? 'idle',
+    t: a.title ?? dash,
+    p: a.project ?? dash,
+    d: request?.summary ?? (a.state === 'needs' ? 'Answer at the laptop' : (a.activity ?? dash)),
+    run:
+      duration == null
+        ? dash
+        : duration < 3600000
+          ? Math.floor(duration / 60000) + ' min'
+          : Math.floor(duration / 3600000) + ' h',
+    tok:
+      a.tokens == null
+        ? dash
+        : a.tokens >= 1000
+          ? Math.round(a.tokens / 1000) + 'k'
+          : String(a.tokens),
+    sub: a.subagents ?? dash,
+    log: (a.log ?? []).map((l) => [ago(l.at, now), l.text ?? dash]),
+    request,
+  }
+}
+export function canApprove(a, now = Date.now()) {
+  return !!(
+    a?.id &&
+    typeof a.command === 'string' &&
+    a.command.trim() &&
+    a.command.length <= 4000 &&
+    !a.truncated &&
+    a.expires_at > now
+  )
+}
+export function history(h) {
+  const slot = (t) => (t - h.start) / h.step_ms
+  return {
+    cpu: Array.from({ length: 48 }, (_, i) => (h.cpu?.[i] == null ? null : h.cpu[i] / 100)),
+    runs: (h.runs ?? []).map((r) => [
+      slot(r.start),
+      r.end == null ? 48 : slot(r.end),
+      r.title ?? dash,
+    ]),
+  }
+}
+export function store() {
+  return {
+    online: false,
+    devices: null,
+    stats: null,
+    agents: null,
+    phone: null,
+    away: null,
+    pairing: null,
+    history: null,
+    procs: null,
+  }
+}
+export function receive(state, m) {
+  switch (m?.type) {
+    case 'welcome':
+      if (m.protocol !== 1) return false
+      Object.assign(state, { online: true, laptop: m.laptop, away: m.away, demo: m.demo === true })
+      break
+    case 'stats':
+    case 'agents':
+    case 'procs':
+    case 'devices':
+      state[m.type] = m[m.type]
+      break
+    case 'phone':
+    case 'history':
+    case 'pairing':
+    case 'away':
+      state[m.type] = m
+      break
+    case 'decided':
+      state.agents = state.agents?.map((a) =>
+        a.approval?.id === m.approval_id ? { ...a, approval: null } : a,
+      )
+      break
+    case 'offline':
+      Object.assign(state, {
+        online: false,
+        pairing: null,
+        phone: state.phone && { ...state.phone, online: false, notifications: [] },
+      })
+      break
+    case 'error':
+    case 'pong':
+      break
+    default:
+      return false
+  }
+  return true
+}
+export const backoff = (n) => Math.min(30000, 500 * 2 ** Math.max(0, n))
