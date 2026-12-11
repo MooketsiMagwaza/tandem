@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tandem
+Comment=Watch your laptop, phone and coding agents
+Exec=tandem-desktop
+Icon=dev.tandem.desktop
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
