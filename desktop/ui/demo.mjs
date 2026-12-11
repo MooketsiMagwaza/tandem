@@ -1,0 +1,211 @@
+export function simulation({ clamp, rnd, hash }) {
+  const S = {
+    batt: 87,
+    charging: true,
+    cpu: 24,
+    mem: 12.6,
+    temp: 54,
+    net: 3.2,
+    disk: 75,
+    heavy: 0,
+    watt: 18,
+    cores: Array(16).fill(0.2),
+    core2: Array(16).fill(0.2),
+  }
+  const H = {}
+  const M = {
+    batt: {
+      n: 'Battery',
+      v: () => Math.round(S.batt),
+      u: '%',
+      f: () => S.batt / 100,
+      c: () =>
+        S.charging
+          ? [
+              'Plugged in',
+              S.batt >= 100
+                ? 'Full'
+                : 'Charging, ' + Math.round((100 - S.batt) * 1.4) + ' min to full',
+            ]
+          : ['On battery', left() + ' left'],
+    },
+    cpu: {
+      n: 'CPU',
+      v: () => Math.round(S.cpu),
+      u: '%',
+      f: () => S.cpu / 100,
+      c: () => [S.cpu > 70 ? 'Working hard' : S.cpu > 35 ? 'Busy' : 'Taking it easy', '16 threads'],
+    },
+    mem: {
+      n: 'Memory',
+      v: () => Math.round((S.mem / 15) * 100),
+      u: '%',
+      f: () => S.mem / 15,
+      c: () => [S.mem.toFixed(1) + ' GB used', 'of 15 GB'],
+    },
+    temp: {
+      n: 'Temp',
+      v: () => Math.round(S.temp),
+      u: '°',
+      f: () => clamp((S.temp - 30) / 70),
+      c: () => [S.temp > 80 ? 'Running hot' : 'Comfortable', 'CPU package'],
+    },
+    net: {
+      n: 'Network',
+      v: () => S.net.toFixed(1),
+      u: 'MB/s',
+      f: () => clamp(S.net / 12),
+      c: () => ['Downloading', (S.net / 8).toFixed(1) + ' MB/s up'],
+    },
+    disk: {
+      n: 'Disk',
+      v: () => S.disk,
+      u: '%',
+      f: () => S.disk / 100,
+      c: () => ['118 GB free', 'of 464 GB'],
+    },
+  }
+  const left = () => {
+    const m = Math.round(((55.6 * S.batt) / 100 / S.watt) * 60)
+    return Math.floor(m / 60) + ' h ' + (m % 60) + ' min'
+  }
+  for (const k in M) {
+    const b = M[k].f()
+    H[k] = Array.from({ length: 48 }, (_, i) =>
+      k == 'batt'
+        ? clamp(b - (47 - i) * 0.006)
+        : k == 'disk'
+          ? b
+          : clamp(b + Math.sin(i * 0.7 + k.length) * 0.1 * rnd(0.3, 1.3), 0.05),
+    )
+  }
+  const A = [
+    {
+      id: 0,
+      s: 'needs',
+      t: 'Fix login redirect',
+      p: 'web-shop',
+      d: 'Wants to run a database migration',
+      run: '12 min',
+      tok: '48k',
+      sub: 0,
+      log: [
+        ['Now', 'Asked to run a command'],
+        ['1 min', 'Edited session.ts'],
+        ['4 min', 'Found the redirect loop'],
+        ['12 min', 'Started'],
+      ],
+    },
+    {
+      id: 1,
+      s: 'work',
+      t: 'Write API tests',
+      p: 'web-shop',
+      d: 'Editing auth.test.ts',
+      run: '31 min',
+      tok: '126k',
+      sub: 2,
+      log: [
+        ['Now', 'Editing auth.test.ts'],
+        ['2 min', 'Ran 34 tests, 2 failed'],
+        ['9 min', 'Started 2 subagents'],
+        ['31 min', 'Started'],
+      ],
+    },
+    {
+      id: 2,
+      s: 'work',
+      t: 'Tidy up the docs',
+      p: 'notes-app',
+      d: 'Reading 14 files',
+      run: '6 min',
+      tok: '22k',
+      sub: 0,
+      log: [
+        ['Now', 'Reading 14 files'],
+        ['3 min', 'Listed broken links'],
+        ['6 min', 'Started'],
+      ],
+    },
+    {
+      id: 3,
+      s: 'idle',
+      t: 'Portfolio animations',
+      p: 'portfolio',
+      d: 'Ready for your next message',
+      run: '1 h',
+      tok: '91k',
+      sub: 0,
+      log: [
+        ['20 min', 'Finished its reply'],
+        ['1 h', 'Started'],
+      ],
+    },
+    {
+      id: 4,
+      s: 'done',
+      t: 'Refactor the parser',
+      p: 'compiler',
+      d: 'Finished 14 min ago',
+      run: '52 min',
+      tok: '203k',
+      sub: 0,
+      log: [
+        ['14 min', 'All 212 tests passed'],
+        ['1 h', 'Started'],
+      ],
+    },
+  ]
+  const P = [
+    ['Claude', '4 sessions', 0.27, 2.1],
+    ['Chromium', '31 processes', 0.2, 3.4],
+    ['rust-analyzer', 'argument checks', 0.14, 1.9],
+    ['Node', 'dev server', 0.11, 1.2],
+    ['Docker', '3 containers', 0.08, 1.4],
+    ['Hyprland', 'desktop', 0.06, 0.3],
+    ['Codex', '1 session', 0.05, 0.6],
+    ['Terminal', '6 windows', 0.03, 0.2],
+  ].map(([n, d, w, m]) => ({
+    n,
+    d: n == 'rust-analyzer' ? 'code editor helper' : d,
+    w,
+    m,
+    c: w * 24,
+  }))
+  P.push({ n: 'cargo build', d: 'compiling', w: 0, m: 0.1, c: 0 })
+  const runs = [
+    [3, 9, 'Refactor the parser'],
+    [20, 27, 'Portfolio animations'],
+    [33, 41, 'Write API tests'],
+    [44, 48, 'Fix login redirect'],
+  ]
+  const D = Array.from({ length: 48 }, (_, i) => {
+    const r = runs.find((r) => i >= r[0] && i < r[1])
+    return clamp(
+      (r ? 0.5 : 0.12) + hash(i + 2) * (r ? 0.38 : 0.14) + (i > 10 && i < 19 ? -0.08 : 0),
+      0.03,
+      0.96,
+    )
+  })
+  A[0].request = { command: 'npm run db:migrate', id: 'demo', expires_at: Infinity }
+  let n = 0
+  function tick() {
+    n++
+    const tg = S.heavy ? 91 : 26
+    S.cpu = clamp(S.cpu + (tg - S.cpu) * 0.4 + rnd(-5, 5), 4, 99)
+    S.watt = S.heavy ? 34 : 18
+    S.temp += ((S.heavy ? 88 : 54) - S.temp) * 0.18 + rnd(-0.8, 0.8)
+    S.mem = clamp(S.mem + rnd(-0.12, 0.12) + (S.heavy ? 0.05 : -0.01), 11.8, 14.2)
+    S.net = clamp(S.net + rnd(-1.2, 1.2), 0.3, 11)
+    if (n % 5 == 0) S.batt = clamp(S.batt + (S.charging ? 1 : -1), 5, 100)
+    S.cores = S.cores.map(() => clamp((S.cpu / 100) * rnd(0.45, 1.5), 0.04, 1))
+    const o = S.heavy ? 0.36 : 1
+    P.forEach((p) => (p.c = p.w * S.cpu * (p.n == 'cargo build' ? 1 : o) * rnd(0.75, 1.12)))
+    if (P[8].w) P[8].m = 1.6
+    for (const k in M) {
+      H[k].push(clamp(M[k].f(), 0.03))
+      H[k].shift()
+    }
+  }
+  return { S, H, M, A, P, runs, D, left, tick }
+}
