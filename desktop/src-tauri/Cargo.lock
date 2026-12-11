@@ -2690,9 +2690,10 @@ dependencies = [
 name = "tandem-desktop"
 version = "0.1.0"
 dependencies = [
- "gio",
+ "gtk",
  "serde_json",
  "sha2",
+ "soup3",
  "tauri",
  "tauri-build",
  "toml 0.9.12+spec-1.1.0",

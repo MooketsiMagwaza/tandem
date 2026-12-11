@@ -619,6 +619,10 @@ function sample({ S, M, H }, s, phone = false) {
   }
 }
 function update(m) {
+  if (window.__TAURI__ && (m.type === 'welcome' || m.type === 'offline'))
+    window.__TAURI__.core.invoke('service_tray', {
+      available: m.type === 'welcome' && m.tray === true,
+    })
   switch (m.type) {
     case 'stats':
       sample(laptop, state.stats)
@@ -864,14 +868,28 @@ look()
 go('home')
 refresh()
 if (demo && location.hash === '#measure' && window.__TAURI__) {
+  const surface = $('#phone')
+  const info = () => [
+    surface.clientWidth,
+    surface.clientHeight,
+    $('#dots').clientWidth,
+    $('#p-dots').clientWidth,
+    innerWidth,
+    innerHeight,
+  ]
+  function report(fps) {
+    window.__TAURI__.core.invoke('rate', { fps, info: info() })
+  }
   let start,
     frames = 0
   function measure(t) {
+    if (!start && (info()[0] !== 1180 || info()[1] !== 800 || !info()[3]))
+      return requestAnimationFrame(measure)
     start ??= t
-    if (t - start < 5000) {
-      frames++
-      requestAnimationFrame(measure)
-    } else window.__TAURI__.core.invoke('rate', { fps: (frames * 1000) / (t - start) })
+    frames++
+    if (t - start >= 5000) report(((frames - 1) * 1000) / (t - start))
+    else requestAnimationFrame(measure)
   }
+  report(0)
   requestAnimationFrame(measure)
 }

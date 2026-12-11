@@ -1,4 +1,4 @@
-mod tray;
+mod clipboard;
 use std::{env, fs, path::PathBuf};
 
 fn home() -> Option<PathBuf> {
@@ -59,45 +59,65 @@ fn hooks() -> Option<&'static str> {
     })
 }
 
+static HAS_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn service_tray(window: tauri::WebviewWindow, available: bool) {
+    if HAS_TRAY.swap(available, std::sync::atomic::Ordering::SeqCst) && !available {
+        let _ = window.show();
+    }
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
 fn service(path: String, body: Option<(String, Vec<u8>)>) -> Result<Vec<u8>, String> {
-    use std::io::Write;
     let (_, token) = local().ok_or("Service offline")?;
-    if !token
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return Err("Invalid token".into());
+    let url = format!("http://127.0.0.1:8737/v1/{path}");
+    exchange(&url, &token, body, 15)
+}
+
+fn exchange(
+    url: &str,
+    token: &str,
+    body: Option<(String, Vec<u8>)>,
+    timeout: u32,
+) -> Result<Vec<u8>, String> {
+    use soup::prelude::*;
+    let client = soup::Session::new();
+    client.set_timeout(timeout);
+    client.set_proxy_resolver(None::<&soup::gio::ProxyResolver>);
+    let msg = soup::Message::new(if body.is_some() { "PUT" } else { "GET" }, url)
+        .map_err(|_| "Bad endpoint")?;
+    msg.set_flags(soup::MessageFlags::NO_REDIRECT);
+    let headers = msg.request_headers().ok_or("Headers unavailable")?;
+    headers.append("Authorization", &format!("Bearer {token}"));
+    if let Some((header, bytes)) = body {
+        let (key, value) = header.split_once(": ").ok_or("Invalid header")?;
+        msg.set_request_body_from_bytes(
+            Some("application/octet-stream"),
+            Some(&soup::glib::Bytes::from_owned(bytes)),
+        );
+        headers.replace(key, value);
     }
-    use std::io::Read;
-    use std::net::TcpStream;
-    let mut socket = TcpStream::connect("127.0.0.1:8737").map_err(|_| "Offline")?;
-    socket
-        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
-        .map_err(|_| "Timeout")?;
-    let (method, extra, data) = match body {
-        Some((h, d)) => ("PUT", format!("{h}\r\n"), d),
-        None => ("GET", String::new(), vec![]),
-    };
-    write!(socket,"{method} /v1/{path} HTTP/1.1\r\nHost: 127.0.0.1:8737\r\nConnection: close\r\nAuthorization: Bearer {token}\r\n{extra}Content-Length: {}\r\n\r\n",data.len()).map_err(|_|"Offline")?;
-    socket.write_all(&data).map_err(|_| "Upload failed")?;
-    let mut bytes = Vec::new();
-    socket
-        .take(21 * 1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Read failed")?;
-    let offset = bytes
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .ok_or("Invalid response")?;
-    if !bytes.starts_with(b"HTTP/1.1 2") {
-        return Err("Unavailable".into());
+    let bytes = client
+        .send_and_read(&msg, None::<&soup::gio::Cancellable>)
+        .map_err(|_| "Service unavailable")?;
+    if !matches!(
+        msg.status(),
+        soup::Status::Ok
+            | soup::Status::Created
+            | soup::Status::NoContent
+            | soup::Status::PartialContent
+    ) {
+        return Err("Service rejected transfer".into());
     }
-    Ok(bytes.split_off(offset + 4))
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("Image too large".into());
+    }
+    Ok(bytes.to_vec())
 }
 
 #[tauri::command]
@@ -139,48 +159,56 @@ async fn upload(id: String, start: u64, size: u64, bytes: Vec<u8>) -> Result<(),
     .map_err(|_| "Upload failed")?
 }
 #[tauri::command]
-fn rate(fps: f64) {
+fn rate(fps: f64, info: Vec<u32>) {
     if std::env::var_os("TANDEM_MEASURE").is_some() {
-        println!("WebKitGTK {fps:.2} fps")
+        println!("WebKitGTK {fps:.2} fps · layout, dot widths, viewport {info:?}")
     }
+}
+fn win_size(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::Manager;
+    let main = app.get_webview_window("main").unwrap();
+    use gtk::prelude::WidgetExt;
+    main.gtk_window()?.set_size_request(1180, 800);
+    main.set_min_size(Some(tauri::LogicalSize::new(1180, 800)))?;
+    main.set_max_size(Some(tauri::LogicalSize::new(1180, 800)))?;
+    main.set_resizable(false)?;
+    main.set_size(tauri::LogicalSize::new(1180, 800))?;
+    Ok(())
 }
 fn main() {
     tauri::Builder::default()
-        .on_window_event(|window, event| {
-            use tauri::Manager;
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.app_handle().try_state::<tray::Phone>().is_some() {
-                    api.prevent_close();
-                    let _ = window.hide();
-                    let _ = window
-                        .get_webview_window("main")
-                        .map(|w| w.eval("window.dispatchEvent(new Event('background'))"));
-                }
-            }
-        })
         .setup(|app| {
             use tauri::Manager;
-            if env::var_os("TANDEM_MEASURE").is_none() {
-                tray::install(app)?;
-            }
+            let win = app.get_webview_window("main").unwrap();
+            let clip = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+            clip.connect_owner_change(move |_, _| {
+                let _ = win.eval("dispatchEvent(new Event('clipboard-change'))");
+            });
             if env::var_os("TANDEM_MEASURE").is_some() {
+                win_size(app)?;
                 app.get_webview_window("main")
                     .unwrap()
                     .eval("location.replace('/?demo#measure')")?;
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if HAS_TRAY.load(std::sync::atomic::Ordering::SeqCst) && window.hide().is_ok() {
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
-            tray::status,
             export_png,
-            tray::clipboard,
-            tray::popup,
+            clipboard::clipboard,
             local,
             rate,
             blob,
             upload,
             accent,
             hooks,
+            service_tray,
             quit
         ])
         .run(tauri::generate_context!())
@@ -192,7 +220,7 @@ async fn export_png(app: tauri::AppHandle, png: String, copy: bool) -> Result<St
     use std::io::Write;
     use tauri::Manager;
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = gio::glib::base64_decode(&png);
+        let bytes = soup::glib::base64_decode(&png);
         if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err("Invalid PNG".to_string());
         }
@@ -243,4 +271,42 @@ async fn export_png(app: tauri::AppHandle, png: String, copy: bool) -> Result<St
     })
     .await
     .map_err(|_| "Photo unavailable")?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exchange;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    fn fetch(response: &'static [u8], delay: Duration) -> Result<Vec<u8>, String> {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/image", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut conn, _) = server.accept().unwrap();
+            for line in BufReader::new(&conn).lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            std::thread::sleep(delay);
+            let _ = conn.write_all(response);
+        });
+        exchange(&url, "fixture", None, 1)
+    }
+
+    #[test]
+    fn decodes_chunked_images() {
+        let response =
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n1\r\nc\r\n0\r\n\r\n";
+        assert_eq!(fetch(response, Duration::ZERO).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn stalled_read_times_out() {
+        let start = Instant::now();
+        assert!(fetch(b"HTTP/1.1 204 No Content\r\n\r\n", Duration::from_secs(5)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
 }
