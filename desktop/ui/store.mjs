@@ -203,6 +203,13 @@ export function receive(state, m) {
       })
       break
     case 'error':
+    case 'capabilities':
+    case 'result':
+    case 'message':
+    case 'call':
+    case 'media':
+    case 'controls':
+    case 'transfer':
     case 'pong':
       break
     default:

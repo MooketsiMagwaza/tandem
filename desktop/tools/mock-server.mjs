@@ -1,3 +1,4 @@
+import { samplePhone } from '../ui/sample.mjs'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { createHash, timingSafeEqual, randomInt, randomBytes } from 'node:crypto'
@@ -20,6 +21,7 @@ export async function serve(port = 8788) {
     lastPhone,
     seen
   const notifications = new Map()
+  const fixture = samplePhone()
   function changed() {
     for (const client of clients) client.sync()
   }
@@ -233,9 +235,7 @@ export async function serve(port = 8788) {
                   disk_total: 128 * GiB,
                 }
               : null,
-            notifications: paired
-              ? [{ id: '1', app: 'Calendar', title: 'Design review', text: 'Room <A> & video', at }]
-              : [],
+            notifications: paired ? fixture.notes : [],
           })
       }
     }
@@ -294,6 +294,7 @@ export async function serve(port = 8788) {
           laptop: { name: 'Workshop', threads: 16 },
           away: { mode: 'auto', active: true },
         })
+        if (!isPhone) for (const event of fixture.events.slice(0, 3)) send(event.type, event)
         return agents()
       }
       if (isPhone) {
@@ -319,6 +320,12 @@ export async function serve(port = 8788) {
         if (m.type.startsWith('phone_')) return changed()
       }
       switch (m.type) {
+        case 'phone_do': {
+          if (!paired) return send('result', { req: m.req, ok: false, code: 'offline' })
+          const data = fixture.act(m, (e) => send(e.type, e))
+          if (m.action.startsWith('notification_')) changed()
+          return send('result', { req: m.req, ok: true, data })
+        }
         case 'ping':
           return send('pong')
         case 'subscribe':
