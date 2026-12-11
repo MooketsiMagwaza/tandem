@@ -158,6 +158,25 @@ try {
           await shot('phone-' + key)
         }
       await click('[data-tab=agents]')
+      if (mode === 'demo') {
+        await click('[data-e=incoming]')
+        await shot('incoming')
+        await click('#incoming button:nth-last-child(2)')
+      }
+      await click('[data-tab=link]')
+      for (const name of ['notifications', 'messages', 'calls', 'photos']) {
+        await click('[data-key=' + name + ']')
+        await wait(120)
+        await run("document.querySelector('#feed').scrollIntoView()")
+        await shot(name)
+      }
+      if (mode === 'demo') {
+        await click('[data-key=messages]')
+        await click('#list .sheet')
+        await wait(150)
+        await shot('conversation')
+      }
+      await click('[data-tab=agents]')
       await shot('agents')
       await click('.ag')
       await shot('agent-detail')
@@ -223,7 +242,7 @@ try {
     }
   }
 } finally {
-  await call('Browser.close', {}, null).catch(() => {})
+  if (child.exitCode == null) child.kill()
   await Promise.race([exited, wait(2000)])
   if (child.exitCode == null && child.signalCode == null) {
     child.kill()

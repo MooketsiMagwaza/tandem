@@ -6,6 +6,7 @@ const media = matchMedia('(prefers-reduced-motion:reduce)')
 let reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 const I = {
+  link: '<rect x="6" y="2" width="12" height="20" rx="4"/><path d="M11 18h2"/>',
   home: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   agents: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="1 4.6"/>',
   processes: '<path d="M4 6h16M4 12h11M4 18h6"/>',

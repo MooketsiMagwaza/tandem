@@ -1,3 +1,4 @@
+import { phoneLink } from './link.mjs'
 import { $, $$, clamp, rnd, reduce, ic, I, T, L, an, flip, say, fit, dot, orb } from './common.mjs'
 import {
   agent,
@@ -41,7 +42,11 @@ let A = sim?.A ?? [],
 const pc = panel($('#laptop'), laptop),
   cell = panel($('#mobile'), mobile, true)
 const live = () => {
-  if (tab === 'home' && !document.hidden && !$('#detail').classList.contains('on')) {
+  if (
+    ['home', 'link'].includes(tab) &&
+    !document.hidden &&
+    !$('#detail').classList.contains('on')
+  ) {
     pc.live()
     cell.live()
   }
@@ -86,6 +91,18 @@ function drawAgents() {
   $('#agsum').textContent =
     !demo && !state.agents ? dash : A.filter((a) => a.s == 'work').length + ' working'
   $('#aglist').dataset.empty = A.length ? '' : state.agents ? 'No agents' : dash
+  const selected = A.find((a) => a.id === cur?.id) ?? A[0]
+  $('#activity').replaceChildren()
+  if (selected) {
+    const title = document.createElement('h2')
+    title.textContent = selected.t
+    $('#activity').append(title)
+    for (const [time, line] of selected.log) {
+      const p = document.createElement('p')
+      p.textContent = time + ' · ' + line
+      $('#activity').append(p)
+    }
+  }
   live()
   still()
 }
@@ -266,8 +283,15 @@ $('#look').addEventListener('click', (e) => {
 
 /* tabs */
 const wide = matchMedia('(min-width:760px)')
-const tabs = ['home', 'agents', 'processes', 'day', 'look'],
-  tn = { home: 'Home', agents: 'Agents', processes: 'Running', day: 'Day', look: 'Look' }
+const tabs = ['home', 'link', 'agents', 'processes', 'day', 'look'],
+  tn = {
+    link: 'Phone',
+    home: 'Home',
+    agents: 'Agents',
+    processes: 'Running',
+    day: 'Day',
+    look: 'Look',
+  }
 $('nav').insertAdjacentHTML(
   'beforeend',
   tabs.map((k) => `<button data-tab="${k}">${ic(I[k])}${tn[k]}</button>`).join(''),
@@ -286,6 +310,9 @@ function go(k) {
   a.classList.remove('on')
   b.classList.add('on')
   tab = k
+  if (k === 'link') $('#dock').prepend($('#mobile'))
+  if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').append($('#mobile'))
+  document.dispatchEvent(new CustomEvent('page', { detail: k }))
   $('#pill').style.transform = `translate${wide.matches ? 'Y' : 'X'}(${tabs.indexOf(k) * 100}%)`
   $$('nav button').forEach((e) =>
     e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
@@ -517,6 +544,7 @@ function checkRequest() {
 addEventListener('blur', () => cancel())
 /* events */
 const evb = () => [
+  ['incoming', 'Incoming call'],
   ['plug', S.charging ? 'Unplug the charger' : 'Plug the charger in'],
   ['load', S.heavy ? 'Stop the big build' : 'Start a big build'],
   ['ask', 'An agent asks for approval'],
@@ -535,6 +563,11 @@ function events() {
   document.addEventListener('click', (e) => {
     const k = e.target.dataset?.e
     if (!k) return
+    if (k === 'incoming')
+      return link({
+        type: 'call',
+        call: { state: 'ringing', name: 'Mira Ellis', number: '+1 202 555 0142' },
+      })
     if (det.classList.contains('on')) det.classList.remove('on')
     if (k == 'plug') {
       S.charging = !S.charging
@@ -590,7 +623,7 @@ function update(m) {
     case 'stats':
       sample(laptop, state.stats)
       if (tab === 'processes') procSummary()
-      if (tab === 'home') {
+      if (['home', 'link'].includes(tab)) {
         live()
         still()
       }
@@ -673,6 +706,7 @@ function update(m) {
       return
   }
   controls(m.type)
+  link(m)
   if (m.type === 'devices' && state.devices && !state.devices.some((d) => d.kind === 'phone')) {
     Object.assign(mobile.S, readings(null, true), { model: null, network: null, seen: null })
     for (const h of Object.values(mobile.H)) h.fill(null)
@@ -683,6 +717,7 @@ function update(m) {
 }
 const send = demo ? () => false : connect(state, update)
 const controls = settings(state, demo, send, look, go)
+const link = phoneLink(state, demo, send, go)
 if (demo) {
   events()
   Object.assign(mobile.S, {
@@ -713,7 +748,7 @@ function visible(e) {
 }
 function paint(t, snap) {
   if (document.hidden) return
-  if (tab === 'home' && !det.classList.contains('on')) {
+  if (['home', 'link'].includes(tab) && !det.classList.contains('on')) {
     pc.paint(t, snap)
     cell.paint(t, snap)
   }
@@ -729,7 +764,7 @@ function frame(ms) {
   clock += Math.min(0.05, (ms - last) / 1000) * L.speed
   last = ms
   paint(clock, false)
-  if (det.classList.contains('on') || ['home', 'agents'].includes(tab))
+  if (det.classList.contains('on') || ['home', 'link', 'agents'].includes(tab))
     raf = requestAnimationFrame(frame)
 }
 function cancelScreenAnimations(container) {
@@ -772,14 +807,15 @@ setInterval(() => {
     send('devices')
     if (tab === 'day') send('get_history', { hours: 24 })
   }
-  if (!demo && tab === 'home' && !state.online) controls('age')
+  if (!demo && ['home', 'link'].includes(tab) && !state.online) controls('age')
 }, 30000)
 setInterval(() => {
   checkRequest()
-  if (!demo && tab === 'home') live()
+  if (!demo && ['home', 'link'].includes(tab)) live()
 }, 1000)
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || $('dialog').open) return
+  if (e.target.matches('input,textarea,select')) return
   const k = e.key.toLowerCase()
   if (k === 'q') {
     cancel()
@@ -795,7 +831,7 @@ addEventListener('keydown', (e) => {
     return $('dialog').showModal()
   }
   if (det.classList.contains('on')) return
-  if (/^[1-5]$/.test(k)) {
+  if (/^[1-6]$/.test(k)) {
     go(tabs[+k - 1])
     refresh()
   }
@@ -827,3 +863,15 @@ drawAgents()
 look()
 go('home')
 refresh()
+if (demo && location.hash === '#measure' && window.__TAURI__) {
+  let start,
+    frames = 0
+  function measure(t) {
+    start ??= t
+    if (t - start < 5000) {
+      frames++
+      requestAnimationFrame(measure)
+    } else window.__TAURI__.core.invoke('rate', { fps: (frames * 1000) / (t - start) })
+  }
+  requestAnimationFrame(measure)
+}

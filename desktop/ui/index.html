@@ -45,6 +45,8 @@
                 </div>
                 <div class="pad">
                   <div class="chips"><button class="chip" id="ring">Ring phone</button></div>
+                  <div id="transfers"></div>
+                  <div id="quick"></div>
                   <div id="alerts"></div>
                   <div class="tiles" id="p-tiles"></div>
                   <div class="chips" id="p-add"></div>
@@ -61,12 +63,20 @@
           </div>
         </section>
 
+        <section class="screen" id="link">
+          <div id="dock"></div>
+          <div id="feed">
+            <div class="chips" id="switches"></div>
+            <div id="list"></div>
+          </div>
+        </section>
         <section class="screen" id="agents">
           <div class="top">
             <h2>Agents</h2>
             <p id="agsum"></p>
           </div>
           <div class="pad" id="aglist"></div>
+          <aside id="activity"></aside>
         </section>
 
         <section class="screen" id="processes">
@@ -135,6 +145,7 @@
             </div>
 
             <div id="settings">
+              <div id="features"></div>
               <h3>Connection</h3>
               <p id="status"></p>
               <div class="chips">
@@ -165,13 +176,14 @@
           </div>
         </section>
 
+        <div id="incoming" hidden></div>
         <nav aria-label="Main"><div id="pill"></div></nav>
         <div id="detail" role="dialog" aria-label="Agent"></div>
 
         <button id="badge" hidden>Demo</button>
         <dialog>
           <h2>Shortcuts</h2>
-          <p>1–5 · Home, Agents, Running, Day, Look</p>
+          <p>1–6 · Home, Phone, Agents, Running, Day, Look</p>
           <p>E · Edit tiles</p>
           <p>Arrow keys · Move tiles in edit mode or scrub Day</p>
           <p>Space · Hold to approve</p>

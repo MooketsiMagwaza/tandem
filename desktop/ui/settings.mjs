@@ -66,7 +66,7 @@ export function settings(state, demo, send, look, home) {
     $('#code').textContent = p?.code ?? dash
     $('#expiry').textContent = !p
       ? ''
-      : Math.max(0, Math.ceil((p.expires_at - Date.now()) / 1000)) + ' s left'
+      : new Date(Math.max(0, p.expires_at - Date.now() + 999)).toISOString().slice(14, 19) + ' left'
     $('#pair').textContent = p ? 'Cancel' : 'Get a code'
   }
   $('#ring').onclick = () => {
@@ -183,23 +183,19 @@ export function settings(state, demo, send, look, home) {
     $('#mobile').hidden = !demo && !state.online && !phone
     $('#mobile').classList.toggle('offline', !demo && (!phone?.online || !state.online))
     $('#p-live').textContent =
-      'Phone' + (demo || (phone?.online && state.online) ? '' : ', offline')
+      'Phone' +
+      (demo || (phone?.online && state.online)
+        ? ', live'
+        : phone?.seen_at
+          ? ', last seen ' + ago(phone.seen_at) + ' ago'
+          : ', offline')
     $('#ring').disabled = !phone?.online || !state.online
     $('#ring').hidden = demo
     $('#ring').closest('.chips').hidden = demo
     if (state.demo && !demo) $('#status').textContent += ' · Demo'
     if (type === 'phone' && state.pairing && phone?.online) send('devices')
     if (type === 'phone' || type === 'devices' || type === 'offline') {
-      $('#alerts').replaceChildren()
-      if (paired && state.online)
-        for (const m of phone?.notifications ?? []) {
-          const item = document.createElement('div')
-          item.className = 'alert'
-          const title = document.createElement('strong')
-          title.textContent = (m.app ?? dash) + ' · ' + (m.title ?? dash)
-          item.append(title, document.createElement('br'), document.createTextNode(m.text ?? dash))
-          $('#alerts').append(item)
-        }
+      document.dispatchEvent(new Event('alerts'))
     }
     if (!state.pairing) {
       $('#qr').width = 0

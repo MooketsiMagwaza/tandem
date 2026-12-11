@@ -90,7 +90,11 @@ export function panel(root, { M, H, S }, phone = false) {
       o.font = `800 ${z}px Inter,sans-serif`
       o.textAlign = 'center'
       o.textBaseline = 'middle'
-      o.fillText(txt, cols / 2, rows * 0.51)
+      if (txt === '—') {
+        o.beginPath()
+        o.roundRect(cols * 0.22, rows * 0.44, cols * 0.56, rows * 0.12, rows * 0.06)
+        o.fill()
+      } else o.fillText(txt, cols / 2, rows * 0.51)
       mask = o.getImageData(0, 0, cols, rows).data
     }
     if (!grid.m || grid.m.length != n) grid.m = new Float32Array(n)
@@ -177,8 +181,6 @@ export function panel(root, { M, H, S }, phone = false) {
     get('#live').title = phone
       ? (S.model ?? '—') + ' · ' + (S.network ?? '—') + ' · ' + ago(S.seen)
       : get('#live').textContent
-    if (phone)
-      get('#live').textContent = get('#live').textContent.split(' · ')[0] + ' · ' + M[mode].n
     get('#c1').textContent = phone ? (S.model ?? '—') : c[0]
     get('#c2').textContent = phone
       ? ({ wifi: 'Wi-Fi', mobile: 'Mobile', none: 'No network', other: 'Other' }[S.network] ??
@@ -294,8 +296,8 @@ export function panel(root, { M, H, S }, phone = false) {
     navigator.vibrate?.(10)
     an(el, [{ scale: 0.93 }, { scale: 1 }])
     live()
-    document
-      .querySelector('#home')
+    root
+      .closest('.screen')
       .scrollTo({ top: 0, behavior: reduce || L.speed == '0' ? 'auto' : 'smooth' })
     if (reduce || L.speed == 0) paint(1, true)
   })

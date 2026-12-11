@@ -197,15 +197,15 @@ dialog::backdrop {
     right: auto;
     bottom: auto;
     width: 72px;
-    height: 362px;
+    height: 432px;
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(5, 1fr);
+    grid-template-rows: repeat(6, 1fr);
   }
   #pill {
     left: 6px;
     right: 6px;
     width: auto;
-    height: calc((100% - 12px) / 5);
+    height: calc((100% - 12px) / 6);
     bottom: auto;
   }
   #panels {
@@ -459,4 +459,307 @@ dialog button {
 }
 #sort {
   margin: 0 0 14px;
+}
+.sheet,
+#activity,
+#incoming {
+  background: var(--c);
+  color: var(--ink);
+  padding: 18px;
+  border-radius: 30px;
+  margin: 10px 0;
+  display: flow-root;
+  width: 100%;
+  white-space: pre-wrap;
+}
+.sheet small,
+#activity p,
+#list > p {
+  color: var(--dim);
+  display: block;
+  margin: 6px 0;
+}
+.sheet :is(img, canvas) {
+  width: 54px;
+  height: 54px;
+  float: left;
+  margin-right: 12px;
+  border-radius: 18px;
+  object-fit: cover;
+}
+.sheet :is(img, canvas):not(:first-child),
+#list > img,
+#list > canvas {
+  display: block;
+  float: none;
+  width: 100%;
+  height: auto;
+  border-radius: 26px;
+  margin: 12px 0;
+}
+.sheet .chip,
+#incoming .chip,
+#quick .chip,
+#list > .chip {
+  margin: 6px 5px 0 0;
+}
+#link {
+  padding: 16px 16px 110px;
+}
+#dock #mobile {
+  display: block;
+}
+#dock .pad {
+  padding: 0;
+}
+#dock .tiles,
+#dock #alerts,
+#dock .bar button,
+#dock #laptop-back {
+  display: none;
+}
+#dock .hero {
+  height: 310px;
+  border-radius: 36px;
+}
+#quick label,
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
+}
+#quick input {
+  width: 66%;
+}
+#list input,
+textarea {
+  display: block;
+  border: none;
+  background: var(--g);
+  color: var(--ink);
+  font: inherit;
+  border-radius: 22px;
+  padding: 14px;
+  width: 100%;
+  margin-top: 10px;
+}
+#phone input,
+progress {
+  accent-color: var(--field);
+}
+#switches {
+  margin: 0 0 14px;
+  gap: 4px;
+}
+#switches button {
+  padding: 0 11px;
+  font-size: 14px;
+}
+#quick [aria-pressed='true'] {
+  background: var(--field);
+  color: var(--fink);
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.gallery :is(img, canvas) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 22px;
+}
+#incoming {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 24;
+  width: min(340px, 92%);
+  background: var(--field);
+  color: var(--fink);
+  box-shadow: 0 12px 32px #0006;
+}
+#incoming .chip {
+  color: var(--g);
+  background: var(--ink);
+}
+#home #quick,
+#link #p-add,
+#activity {
+  display: none;
+}
+#alerts {
+  max-height: none;
+}
+#alerts .sheet {
+  padding: 12px 18px;
+}
+#alerts .chip {
+  float: right;
+  margin-top: -36px;
+}
+#alerts p {
+  padding-right: 78px;
+}
+#mobile:has(.pair:not([hidden])) {
+  align-self: center;
+}
+@media (min-width: 760px) {
+  #link.on {
+    display: grid;
+    grid-template-columns: 40% 1fr;
+    gap: 18px;
+    padding: 20px 22px 36px 0;
+    align-items: start;
+  }
+  #activity:not(:empty) {
+    display: block;
+    padding: 30px;
+    margin: 24px 16px;
+  }
+  #activity p {
+    padding: 12px;
+    border-top: 1px solid var(--c2);
+  }
+  .plot canvas {
+    height: calc(100dvh - 210px);
+  }
+  .read b {
+    font-size: 9vw;
+  }
+}
+@media (max-width: 759px) {
+  nav {
+    grid-template-columns: repeat(6, 1fr);
+    left: 6px;
+    right: 6px;
+  }
+  nav button {
+    font-size: 11px;
+  }
+  #pill {
+    width: calc((100% - 12px) / 6);
+  }
+  #feed {
+    margin-top: 24px;
+  }
+}
+@media (min-width: 760px) {
+  #day .plot canvas {
+    height: calc(100vh - 206px);
+  }
+  #day .read b {
+    font-size: min(10vw, 16vh);
+  }
+  #agents #aglist {
+    grid-template-columns: 1fr 1fr;
+  }
+  #agents #activity {
+    background: var(--c);
+    margin: 20px 16px;
+    padding: 22px 28px;
+    border-radius: 32px;
+  }
+  #agents #activity p {
+    padding: 9px 0;
+    border-top: 1px solid var(--c2);
+  }
+  #agents #activity:not(:empty) {
+    display: block;
+  }
+}
+#dock #laptop-back,
+#dock #p-editb {
+  display: none;
+}
+#incoming .chip {
+  font-weight: 600;
+}
+#incoming {
+  background: var(--ink);
+  color: var(--g);
+}
+#incoming .chip {
+  background: var(--field);
+  color: var(--fink);
+}
+#list .sheet[data-id] > :is(canvas, img):first-of-type {
+  float: left;
+  width: 46px;
+  height: 46px;
+  margin: 0 14px 8px 0;
+  border-radius: 16px;
+}
+#list .sheet[data-id] > strong {
+  display: block;
+  margin-bottom: 12px;
+}
+.sheet {
+  overflow-wrap: anywhere;
+}
+.sheet small {
+  clear: none;
+}
+#switches {
+  padding-top: 22px;
+}
+#quick [aria-pressed='true'] {
+  background: var(--field);
+  color: var(--fink);
+}
+@media (min-width: 760px) {
+  #switches {
+    padding: 0;
+  }
+  #link.on {
+    padding-top: 36px;
+  }
+}
+@media (max-width: 759px) {
+  #feed {
+    scroll-margin-top: 8px;
+  }
+}
+@media (min-width: 760px) {
+  #link #switches {
+    padding-top: 18px;
+  }
+}
+#switches .chip {
+  min-height: 44px;
+}
+#quick input {
+  accent-color: var(--ink);
+}
+#features .device span {
+  font-size: 14px;
+}
+#list > input,
+#list textarea {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border: 0;
+  background: var(--c);
+  color: var(--ink);
+  font: inherit;
+  border-radius: 22px;
+  margin-top: 10px;
+}
+#transfers progress {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+#incoming img,
+#incoming canvas {
+  width: 54px;
+  height: 54px;
+  float: left;
+  border-radius: 18px;
+  margin-right: 12px;
 }
