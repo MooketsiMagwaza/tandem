@@ -1,0 +1,206 @@
+package dev.tandem.app
+
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+import android.app.*
+import android.content.*
+import android.provider.Settings
+import android.widget.TimePicker
+import androidx.compose.material3.AlertDialog
+
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+
+@Composable fun Look(event: (String)->Unit) {
+    val app = appState.current
+    val p = palette.current
+    val look = app.look
+    fun set(key: String,v: Int) {
+        app.buzz(8)
+        look.edit().putInt(key,v).apply()
+        app.revision++
+        if (!app.demo && key in listOf("theme","shape")) app.signals.refresh(true)
+    }
+    Heading("Look")
+    Column(fill.pad()) {
+        repeat(2) { row ->
+            if (row>0) Space(10)
+            Row(fill,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                repeat(3) { col ->
+                    val i = row*3+col
+                    val theme = colors[i]
+                    val selected = p.theme==i
+                    val radius by animateFloatAsState(if (selected) 48f else 28f,tween(p.ms(400),easing=CubicBezierEasing(0.3f,1.5f,0.4f,1f)))
+                    val shape = RoundedCornerShape(radius.dp)
+                    Box(Modifier.weight(1f).height(96.dp).arrive(1+i).clip(shape).background(theme.field).drawBehind {
+                        val step = 9.dp.toPx()
+                        val n = ceil(size.width/step).toInt()
+                        val m = ceil(size.height/step).toInt()
+                        for (x in 0..n) for (y in 0..m)
+                            drawCircle(theme.detail.copy(alpha=0.25f),step*0.22f,Offset((x+0.5f)*step,(y+0.5f)*step))
+                    }.then(if (selected) Modifier.border(3.dp,p.ink,shape) else Modifier)
+                        .clickable { set("theme",i) }.padding(horizontal=15.dp,vertical=13.dp),
+                        if (selected) Alignment.Center else Alignment.BottomStart) {
+                        T(theme.title,14,theme.detail,600,lines=1)
+                    }
+                }
+            }
+        }
+        val options = listOf("Background","Dot shape","Dot size","Motion")
+        val labels = listOf(listOf("Night","Pure black","Day"),listOf("Round","Square","Diamond"),
+            listOf("Chunky","Classic","Fine"),listOf("Still","Calm","Lively"))
+        val sizes = listOf(40,54,72)
+        val values = listOf(p.ground,p.shape,sizes.indexOf(p.cols),(look.getFloat("speed",1f)*2).toInt())
+        options.forEachIndexed { i,name ->
+            Section(name)
+            FlowRow(fill.arrive(7+i),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                labels[i].forEachIndexed { j,s ->
+                    Chip(s,values[i]==j) {
+                        if (i==3) {
+                            app.buzz(8)
+                            look.edit().putFloat("speed",j*0.5f).apply()
+                            app.revision++
+                        } else set(listOf("ground","shape","cols")[i],if (i==2) sizes[j] else j)
+                    }
+                }
+            }
+        }
+        Section("Privacy")
+        Option("Block screenshots","block",true)
+        T("Applies to paired laptop data. Pairing codes are always protected.",14,p.dim)
+        if (app.demo) {
+            Section("Make something happen")
+            val plugged = app.feed.stats.obj("battery").str("state")=="charging"
+            val heavy = app.feed.procs?.any { it.str("name")=="cargo build" && (it.num("cpu") ?: 0.0)>0 }==true
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Chip(if (plugged) "Unplug the charger" else "Plug the charger in") { event("plug") }
+                Chip(if (heavy) "Stop the big build" else "Start a big build") { event("load") }
+                Chip("An agent asks for approval") { event("ask") }
+                Chip("Exit demo") { app.forget() }
+            }
+        } else Connection()
+    }
+}
+@Composable private fun Option(name: String,key: String,initial: Boolean=false,after: (Boolean)->Unit={}) {
+    val app = appState.current
+    val p = palette.current
+    app.revision
+    val value = (if (key=="block") app.look else app.prefs).getBoolean(key,initial)
+    Row(fill.heightIn(min=48.dp).clickable {
+        if (key=="block") {
+            app.look.edit().putBoolean(key,!value).apply()
+            app.revision++
+        } else app.toggle(key,!value)
+        after(!value)
+    },verticalAlignment=Alignment.CenterVertically) {
+        T(name,15,p.ink,500,Modifier.weight(1f))
+        Box(Modifier.width(48.dp).height(28.dp).panel(if (value) p.field else p.chip,14).padding(4.dp)) {
+            Box(Modifier.align(if (value) Alignment.CenterEnd else Alignment.CenterStart).size(20.dp)
+                .panel(if (value) p.fink else p.ink,10))
+        }
+    }
+}
+@Composable private fun Connection() {
+    val app = appState.current
+    val activity = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
+    val p = palette.current
+    app.revision
+    val prefs = app.prefs
+    val nm = app.sys<NotificationManager>()
+    val access = nm.isNotificationListenerAccessGranted(ComponentName(app,Mirror::class.java))
+    var picker by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    fun settings(action: String) {
+        runCatching { activity.startActivity(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE,app.packageName)) }
+            .onFailure { app.say("Open notification settings") }
+    }
+    Section("Connection")
+    T(app.feed.laptop.str("name") ?: prefs.getString("name",null) ?: "—",22,w=600)
+    T(when {
+        app.feed.online -> "Connected"
+        app.feed.seen!=null -> "Last seen "+duration(clock.current-app.feed.seen!!)+" ago"
+        else -> "Offline"
+    },15,p.dim)
+    Option("Stay connected","stay",true) {
+        if (it) activity.requestAlerts()
+        app.reconcile()
+    }
+    T(if (app.stay) "Keep sharing in the background with an ongoing notification." else "Connected only while Tandem is open.",14,p.dim)
+    if (app.stay && !app.service) T("Background connection inactive",14,p.acc)
+    Section("What this phone shares")
+    T("Battery, temperature, memory, storage, network type, model and Android version.",15,p.dim)
+    Option("Mirror notifications","mirror") { if (it && !access) settings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+    if (prefs.getBoolean("mirror",false)) {
+        T("Only public alerts from selected apps while unlocked. Private, ongoing and message notifications stay here.",14,p.dim)
+        Space(8)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Chip(if (access) "Manage access" else "Allow access") { settings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+            Chip("Choose apps") { picker = true }
+        }
+    }
+    Section("Alerts")
+    if (!nm.areNotificationsEnabled()) Chip("Allow notifications",true) {
+        activity.requestAlerts()
+        settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+    }
+    alerts.forEach { Option(it,it,true) }
+    Option("Quiet hours","quiet")
+    if (prefs.getBoolean("quiet",false)) {
+        Row(fill,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            for (key in listOf("from","to")) {
+                val hour = prefs.getInt(key,if (key=="from") 22 else 7)
+                Chip((if (key=="from") "From " else "Until ")+hour.toString().padStart(2,'0')+":00") {
+                    TimePickerDialog(activity,{ _: TimePicker,h: Int,_: Int ->
+                        prefs.edit().putInt(key,h).apply()
+                        app.revision++
+                    },hour,0,true).show()
+                }
+            }
+        }
+    }
+    if (Build.VERSION.SDK_INT>=36) {
+        Section("Live updates")
+        T("Pin one agent in its details. Android controls promotion.",14,p.dim)
+        Space(8)
+        Chip("Notification settings") { settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+    }
+    Space(20)
+    Chip("Forget laptop") { confirm=true }
+    if (confirm) AlertDialog(onDismissRequest={ confirm=false },containerColor=p.card,title={ T("Forget laptop?",20,w=600) },
+        text={ T("This deletes the pairing on this phone. Remove the device on your laptop too.") },
+        confirmButton={ Chip("Forget",true) { app.forget() } },dismissButton={ Chip("Cancel") { confirm=false } })
+    if (picker) {
+        val packages = remember {
+            val pm = app.packageManager
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                .filter { it.activityInfo.packageName!=app.packageName }
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.distinctBy { it.first }.sortedBy { it.second }
+        }
+        AlertDialog(onDismissRequest={ picker=false },containerColor=p.card,title={ T("Choose apps",20,w=600) },
+            text={ Column(fill.verticalScroll(rememberScrollState())) {
+                if (packages.isEmpty()) T("No available apps")
+                for ((pkg,name) in packages) Option(name,"app:$pkg")
+            } },confirmButton={ Chip("Done",true) { picker=false } })
+    }
+}
