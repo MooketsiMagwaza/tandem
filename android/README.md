@@ -51,8 +51,20 @@ Add the battery square, agent square or agent pill from the launcher widget pick
 - Inter and Doto variable fonts come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl). The OFL texts are under `app/src/main/assets/`. The adaptive launcher includes a monochrome layer. QR decoding, fonts and the demo work offline.
 - Platform references include [connected devices](https://developer.android.com/develop/background-work/services/fgs/service-types#connected-device), [background start restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission), [notification access](https://developer.android.com/reference/android/service/notification/NotificationListenerService), [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update), [BiometricPrompt](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt), [Keystore](https://developer.android.com/privacy-and-security/keystore), [Glance](https://developer.android.com/develop/ui/compose/glance/create-app-widget), [tiles](https://developer.android.com/reference/android/service/quicksettings/TileService), [predictive back](https://developer.android.com/develop/ui/compose/system/predictive-back) and [edge-to-edge](https://developer.android.com/develop/ui/compose/system/insets).
 
+## Privacy and animation
+
+Look → Privacy → Block screenshots defaults to on for paired data. The demo and blank pairing form allow capture. Entering a pairing code protects the window immediately. The pairing code stays protected even with the switch off.
+
+The main display and agent orbs run on native view drawing callbacks. The display retains row paths, reuses its bitmap mask and skips geometry updates below 0.01 dp of accumulated radius change. Power saving schedules the next draw after 33 ms. Still motion disables timed redraws. Profiling requires a device trace to measure actual CPU time and missed deadlines.
+
 ## Verification
 
-The wrapper entry point stopped before Gradle ran because Java was unavailable. No JVM test result, APK or device result is available. The tests under `app/src/test` cover safe hosts, pairing, missing values, decisions, backoff, quiet hours, alert episodes, tile packing and the dot fields. They use no Android APIs.
+From this directory run one build at a time.
 
-After building, compare the demo against the settled reference screens at 360 dp. Check both charging states, all modes, scrubbing, layout changes across restarts, gesture back and system animation scale zero. Test the service with notifications allowed and denied on a physical phone. Exercise reconnects, revoked access, a second client deciding during authentication, notification filtering, widget resizing and system promotion. Frame pacing and allocation behaviour require a device trace.
+```sh
+./gradlew -Djava.net.preferIPv4Stack=true --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
+The JVM suite includes ten logic tests and six native-graphics Robolectric renders. The screenshot tests use a 360 × 780 dp viewport at 480 dpi on simulated API 35 with motion stopped. They render the unpaired form and five tabs with a seeded demo, check screen content and the selected tab, and write 1080 × 2340 PNGs to `app/build/screens/`. Compare these against the settled phone references under `../design/screens/`. Demo values and the top label differ from the reference captures. System bars and hardware refresh timing require a phone.
+
+The first run fetches the Robolectric framework into the Gradle user home. For live verification, check reconnect, approval expiry during authentication, device lock, revoked access, notification filtering and Live Update promotion. Check reduced motion, power saving and screenshot blocking separately.

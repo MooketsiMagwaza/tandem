@@ -160,7 +160,7 @@ class Signals(private val app: Tandem) {
         if (app.service && manager.areNotificationsEnabled()) manager.notify(1,status())
         val pin = prefs.getString("pin",null)
         val agent = pin?.let { id -> feed.agents?.firstOrNull { it.str("id")==id } }
-        if (Build.VERSION.SDK_INT>=36 && agent!=null && feed.online && app.active && manager.areNotificationsEnabled()) {
+        if (Build.VERSION.SDK_INT>=36 && Build.VERSION.SDK_INT_FULL>=Build.VERSION_CODES_FULL.BAKLAVA_1 && agent!=null && feed.online && app.active && manager.areNotificationsEnabled()) {
             val state = agent.str("state")
             val live = note("agent",agent.str("title") ?: "—").setOngoing(true)
                 .setOnlyAlertOnce(true).setContentText(label(state))

@@ -167,7 +167,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
 }
 @Composable private fun Hold(request: Obj,m: Modifier) {
     val p = palette.current
-    val activity = LocalContext.current as MainActivity
+    val activity = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
     val progress = remember(request) { mutableFloatStateOf(0f) }
     var held by remember(request) { mutableStateOf(false) }
     val animate by rememberUpdatedState(p.speed>0)

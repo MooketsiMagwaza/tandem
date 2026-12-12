@@ -13,8 +13,7 @@ fun label(state: String?) = when (state) {
     else -> "—"
 }
 
-class Demo {
-    private val now = System.currentTimeMillis()
+class Demo(private val random: Random = Random.Default, private val now: Long = System.currentTimeMillis()) {
     private var cpu = 24.0
     private var temp = 54.0
     private var mem = 12.6
@@ -57,7 +56,7 @@ class Demo {
                 else (55.6*battery/100/(if (heavy) 34 else 18)*60).roundToInt())
         })
         put("cpu",cpu)
-        put("cores",buildJsonArray { repeat(16) { add((cpu*Random.nextDouble(0.45,1.5)).coerceIn(4.0,100.0)) } })
+        put("cores",buildJsonArray { repeat(16) { add((cpu*random.nextDouble(0.45,1.5)).coerceIn(4.0,100.0)) } })
         put("mem_used",(mem*1e9).toLong())
         put("mem_total",15000000000L)
         put("temp",temp)
@@ -96,7 +95,7 @@ class Demo {
             put("name",name)
             put("detail",listOf("4 sessions","31 processes","code editor helper","dev server","3 containers","desktop","1 session","6 windows","compiling")[i])
             val weight = listOf(0.27,0.2,0.14,0.11,0.08,0.06,0.05,0.03,if (heavy) 0.62 else 0.0)[i]
-            put("cpu",weight*cpu*(if (heavy && i!=8) 0.36 else 1.0)*Random.nextDouble(0.75,1.12))
+            put("cpu",weight*cpu*(if (heavy && i!=8) 0.36 else 1.0)*random.nextDouble(0.75,1.12))
             put("mem",(listOf(2.1,3.4,1.9,1.2,1.4,0.3,0.6,0.2,if (heavy) 1.6 else 0.1)[i]*1e9).toLong())
         }
     }
@@ -109,7 +108,7 @@ class Demo {
             List(48) { i -> when (k) {
                 0 -> (b-(47-i)*0.006).coerceIn(0.0,1.0)
                 5 -> b
-                else -> (b+sin(i*0.7+keys[k].length)*0.1*Random.nextDouble(0.3,1.3)).coerceIn(0.05,1.0)
+                else -> (b+sin(i*0.7+keys[k].length)*0.1*random.nextDouble(0.3,1.3)).coerceIn(0.05,1.0)
             } }
         })
     }
@@ -142,10 +141,10 @@ class Demo {
     }
     fun step(): Feed {
         tick++
-        cpu = (cpu+((if (heavy) 91 else 26)-cpu)*0.4+Random.nextDouble(-5.0,5.0)).coerceIn(4.0,99.0)
-        temp += ((if (heavy) 88 else 54)-temp)*0.18+Random.nextDouble(-0.8,0.8)
-        mem = (mem+Random.nextDouble(-0.12,0.12)+(if (heavy) 0.05 else -0.01)).coerceIn(11.8,14.2)
-        net = (net+Random.nextDouble(-1.2,1.2)).coerceIn(0.3,11.0)
+        cpu = (cpu+((if (heavy) 91 else 26)-cpu)*0.4+random.nextDouble(-5.0,5.0)).coerceIn(4.0,99.0)
+        temp += ((if (heavy) 88 else 54)-temp)*0.18+random.nextDouble(-0.8,0.8)
+        mem = (mem+random.nextDouble(-0.12,0.12)+(if (heavy) 0.05 else -0.01)).coerceIn(11.8,14.2)
+        net = (net+random.nextDouble(-1.2,1.2)).coerceIn(0.3,11.0)
         if (tick%5==0) battery = (battery+if (charging) 1 else -1).coerceIn(5,100)
         feed = feed.update(frame("stats") { put("stats",stats()) },System.currentTimeMillis()).copy(procs=processes())
         return feed

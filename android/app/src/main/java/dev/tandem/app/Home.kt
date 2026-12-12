@@ -66,7 +66,9 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
     Column(fill.verticalScroll(scroll).padding(bottom=116.dp)) {
         val field by animateColorAsState(p.field,tween(p.ms(500),easing=css))
         Box(fill.height(398.dp).arrive(0).clip(RoundedCornerShape(bottomStart=40.dp,bottomEnd=40.dp)).background(field)) {
-            if (scroll.value<with(LocalDensity.current) { 400.dp.roundToPx() }) Matrix(feed,mode,p)
+            val threshold = with(LocalDensity.current) { 400.dp.roundToPx() }
+            val shown by remember(scroll,threshold) { derivedStateOf { scroll.value<threshold } }
+            if (shown) Matrix(feed,mode,p)
             Row(fill.padding(start=20.dp,end=20.dp,top=22.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                 val status = if (feed.online) "Laptop, live" else feed.seen?.let { "Last seen "+duration(clock.current-it)+" ago" } ?: "Laptop offline"
                 T(status,15,p.fink,600)
@@ -78,7 +80,7 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
                 Arrangement.spacedBy(12.dp),Alignment.CenterVertically) {
                 val (left,right) = feed.stats.caption(mode,feed.laptop)
                 T(left,18,p.field,600,Modifier.weight(1f),2,ls=-0.02f)
-                T(right,14,p.field,m=Modifier.widthIn(max=148.dp),lines=2)
+                T(right,14,p.field,m=Modifier.widthIn(max=174.dp),lines=2,ls=-0.01f)
             }
         }
         Column(fill.pad()) {
