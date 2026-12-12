@@ -86,6 +86,9 @@ import androidx.compose.foundation.text.KeyboardOptions
                 }
             }
         }
+        Section("Privacy")
+        Option("Block screenshots","block",true)
+        T("Applies to paired laptop data. Pairing codes are always protected.",14,p.dim)
         if (app.demo) {
             Section("Make something happen")
             val plugged = app.feed.stats.obj("battery").str("state")=="charging"
@@ -103,9 +106,12 @@ import androidx.compose.foundation.text.KeyboardOptions
     val app = appState.current
     val p = palette.current
     app.revision
-    val value = app.prefs.getBoolean(key,initial)
+    val value = (if (key=="block") app.look else app.prefs).getBoolean(key,initial)
     Row(fill.heightIn(min=48.dp).clickable {
-        app.toggle(key,!value)
+        if (key=="block") {
+            app.look.edit().putBoolean(key,!value).apply()
+            app.revision++
+        } else app.toggle(key,!value)
         after(!value)
     },verticalAlignment=Alignment.CenterVertically) {
         T(name,15,p.ink,500,Modifier.weight(1f))
@@ -117,7 +123,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 }
 @Composable private fun Connection() {
     val app = appState.current
-    val activity = LocalContext.current as MainActivity
+    val activity = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
     val p = palette.current
     app.revision
     val prefs = app.prefs

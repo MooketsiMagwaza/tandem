@@ -59,8 +59,13 @@ class MainActivity : FragmentActivity() {
         if (result.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION",false)==true)
             app.say("Allow camera access or enter the code")
     }
+    fun protect(secure: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        if ((window.attributes.flags and flag != 0)==secure) return
+        if (secure) window.addFlags(flag) else window.clearFlags(flag)
+    }
     fun requestAlerts() {
-        if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
+        if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     fun authenticate(a: Obj) {
@@ -92,7 +97,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge()
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+
         window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
         setContent {
             val app = this@MainActivity.app
@@ -109,6 +114,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
             val rev = app.revision
+            val block = app.host!=null && !app.demo && !app.feed.demo && prefs.getBoolean("block",true)
+            if (app.host!=null || app.demo) SideEffect { protect(block) }
             val p = remember(rev,motion,app.visible) {
                 Palette(prefs.getInt("theme",0),prefs.getInt("ground",0),prefs.getInt("shape",0),
                     prefs.getInt("cols",54),if (motion && app.visible && ValueAnimator.areAnimatorsEnabled())
@@ -149,11 +156,13 @@ class MainActivity : FragmentActivity() {
         super.onDestroy()
     }
 }
-@Composable private fun PairScreen(scanNow: ()->Unit) {
+@Composable internal fun PairScreen(scanNow: ()->Unit) {
     val app = appState.current
     val p = palette.current
     var host by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    val owner = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
+    SideEffect { owner.protect(code.isNotEmpty() || app.busy) }
     Column(fill.verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=40.dp)) {
         Column(fill.panel(p.field,40).padding(22.dp)) {
             Orb(84,"work",p.fink)
@@ -171,7 +180,7 @@ class MainActivity : FragmentActivity() {
             OutlinedTextField(host,{ host=it },fill,singleLine=true,colors=style,
                 label={ T("Tailscale IP or .ts.net name",14,p.dim) },keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false))
             Space(8)
-            OutlinedTextField(code,{ code=it },fill,singleLine=true,colors=style,visualTransformation=PasswordVisualTransformation(),
+            OutlinedTextField(code,{ owner.protect(it.isNotEmpty()); code=it },fill,singleLine=true,colors=style,visualTransformation=PasswordVisualTransformation(),
                 label={ T("Pairing code",14,p.dim) },keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
             Space(14)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -182,11 +191,11 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@Composable fun Dashboard() {
+@Composable fun Dashboard(initialTab: Int=0) {
     val app = appState.current
     val p = palette.current
     val feed = app.feed
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab) }
     var direction by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf(false) }
     var mode by remember { mutableIntStateOf(app.look.getInt("mode",0)) }
@@ -234,7 +243,6 @@ class MainActivity : FragmentActivity() {
     }
     val demo = app.demo || feed.demo
     Column(Modifier.fillMaxSize()) {
-        if (demo) T("Demo",13,p.fink,600,fill.background(p.field),center=true)
         Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
             val covered = detail!=null && !closing
             CompositionLocalProvider(enter provides direction,palette provides if (covered) p.copy(speed=0.0) else p) {
@@ -259,6 +267,8 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) { Nav(tab,::navigate) }
+                if (demo) T("Demo",11,p.fink,600,Modifier.align(Alignment.TopCenter)
+                    .panel(p.field,9).padding(horizontal=8.dp),center=true)
             }
             if (detail!=null) {
                 val origin = bounds[selected]?.translate(-root)
