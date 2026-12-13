@@ -10,7 +10,26 @@ fn app(comm: &str, args: &[u8]) -> String {
     let mut argv = args
         .split(|b| *b == 0)
         .map(|s| std::str::from_utf8(s).unwrap_or(""));
-    let exe = argv.next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    // Browsers rewrite their helpers' command line into one string, so the program is its first word.
+    let first = argv.next().unwrap_or("");
+    let exe = first
+        .split(" --")
+        .next()
+        .unwrap_or("")
+        .rsplit('/')
+        .next()
+        .unwrap_or("");
+    let helper = first.contains(" --type=")
+        || argv
+            .clone()
+            .any(|a| a == "-contentproc" || a.starts_with("--type="));
+    if helper && !exe.is_empty() && !exe.contains(char::is_whitespace) {
+        return match exe.trim_end_matches("-bin") {
+            "chromium" | "chrome" => "Chromium".into(),
+            "firefox" => "Firefox".into(),
+            v => v.into(),
+        };
+    }
     let name = if matches!(exe, "node" | "nodejs" | "bun") {
         // Only skip flags known to consume no following argument.
         let script = argv
@@ -71,6 +90,7 @@ fn app(comm: &str, args: &[u8]) -> String {
         "codex" | "codex-linux-x64" => "Codex",
         "node" | "nodejs" => "Node",
         "chromium" | "chrome" => "Chromium",
+        "firefox" | "firefox-bin" => "Firefox",
         v => v,
     }
     .into()
@@ -207,6 +227,15 @@ mod tests {
             ("node\0-e\0secret", "Node"),
             ("node\0/bin/vite.js\0secret", "vite"),
             ("bash\0claude\0secret", "bash"),
+            (
+                "/usr/lib/firefox/firefox-bin\0-contentproc\0-secret",
+                "Firefox",
+            ),
+            (
+                "/usr/lib/chromium/chromium --type=renderer --secret\0",
+                "Chromium",
+            ),
+            ("/opt/zen/zen-bin\0-contentproc", "zen"),
         ] {
             assert_eq!(app("bash", args.as_bytes()), name)
         }
