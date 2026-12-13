@@ -200,6 +200,9 @@ pub struct Agent {
     pub project: Option<String>,
     pub state: Option<String>,
     pub activity: Option<String>,
+    /// What the latest tool does: read, search, edit, run, plan or other.
+    #[serde(default)]
+    pub doing: Option<String>,
     pub started_at: Option<i64>,
     pub updated_at: Option<i64>,
     pub tokens: Option<u64>,

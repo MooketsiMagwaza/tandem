@@ -21,7 +21,7 @@ fn state(s: &str, status: &str) -> Option<&'static str> {
 pub fn project(path: &str) -> Option<String> {
     Some(Path::new(path).file_name()?.to_str()?.to_string())
 }
-fn parse(data: &[u8], base: Option<&Path>) -> Option<Vec<Agent>> {
+fn parse(data: &[u8], bases: &[PathBuf]) -> Option<Vec<Agent>> {
     let rows: Value = serde_json::from_slice(data).ok()?;
     rows.as_array()?
         .iter()
@@ -34,21 +34,31 @@ fn parse(data: &[u8], base: Option<&Path>) -> Option<Vec<Agent>> {
                     return None;
                 }
                 let dir = cwd?.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-                transcript::tail(&base?.join(dir).join(format!("{id}.jsonl")))
+                let dir = PathBuf::from(dir).join(format!("{id}.jsonl"));
+                bases
+                    .iter()
+                    .find_map(|b| transcript::read(&b.join("projects").join(&dir)))
             })()
             .unwrap_or_default();
             let status = field("status").unwrap_or("");
+            let state = state(field("state").unwrap_or(status), status);
             Some(Agent {
                 id: id.into(),
                 tool: "claude".into(),
                 title: field("name").or_else(|| field("title")).map(String::from),
                 project: cwd.and_then(project),
-                state: state(field("state").unwrap_or(status), status).map(String::from),
+                state: state.map(String::from),
                 activity: detail.activity,
+                doing: detail.doing.map(String::from),
                 started_at: row["startedAt"].as_i64(),
                 updated_at: row["updatedAt"].as_i64().or(detail.updated),
                 tokens: detail.tokens,
-                subagents: detail.subagents,
+                // A session that has ended cannot have any left, whatever its transcript last said.
+                subagents: if matches!(state, Some("done" | "failed")) {
+                    detail.subagents.map(|_| 0)
+                } else {
+                    detail.subagents
+                },
                 log: detail.log,
                 approval: None,
             })
@@ -68,14 +78,59 @@ pub async fn output(program: &str, args: &[&str], seconds: u64) -> Option<Vec<u8
     .ok()?;
     result.status.success().then_some(result.stdout)
 }
+/// Every Claude account on this computer: `~/.claude`, and folders like `~/.claude-2` used through CLAUDE_CONFIG_DIR.
+fn accounts(home: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<_> = std::fs::read_dir(home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|d| d.file_name().to_string_lossy().starts_with(".claude"))
+        .map(|d| d.path())
+        .filter(|p| p.join("projects").is_dir())
+        .collect();
+    found.extend(
+        std::env::var_os("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute() && p.join("projects").is_dir()),
+    );
+    found.sort();
+    found.dedup();
+    found.truncate(6);
+    found
+}
 pub async fn poll() -> Option<Vec<Agent>> {
-    let data = output("claude", &["agents", "--json", "--all"], 15).await?;
-    tokio::task::spawn_blocking(move || {
-        let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".claude/projects"));
-        parse(&data, base.as_deref())
-    })
-    .await
-    .ok()?
+    let bases = std::env::var_os("HOME").map(|h| accounts(Path::new(&h)))?;
+    let mut all: Vec<Agent> = Vec::new();
+    let mut answered = false;
+    // One at a time: each call starts a whole Claude process.
+    for base in &bases {
+        let mut cmd = tokio::process::Command::new("claude");
+        cmd.args(["agents", "--json", "--all"]).kill_on_drop(true);
+        // The default folder is left unset, as Claude keeps some of its files elsewhere when it is named.
+        if base.file_name().is_some_and(|n| n == ".claude") {
+            cmd.env_remove("CLAUDE_CONFIG_DIR");
+        } else {
+            cmd.env("CLAUDE_CONFIG_DIR", base);
+        }
+        let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(15), cmd.output()).await else {
+            continue;
+        };
+        if !out.status.success() {
+            continue;
+        }
+        let dirs = bases.clone();
+        let Ok(Some(list)) = tokio::task::spawn_blocking(move || parse(&out.stdout, &dirs)).await
+        else {
+            continue;
+        };
+        answered = true;
+        for a in list {
+            if !all.iter().any(|b| b.id == a.id) {
+                all.push(a);
+            }
+        }
+    }
+    answered.then_some(all)
 }
 pub async fn away() -> bool {
     let session = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
@@ -136,4 +191,22 @@ pub async fn locked() -> bool {
     )
     .await
     .is_none_or(|v| v.trim_ascii() != b"no")
+}
+#[test]
+fn finds_every_account() {
+    let home = tempfile::tempdir().unwrap();
+    for d in [
+        ".claude/projects",
+        ".claude-2/projects",
+        ".claude-empty",
+        ".config/projects",
+    ] {
+        std::fs::create_dir_all(home.path().join(d)).unwrap();
+    }
+    let names: Vec<_> = accounts(home.path())
+        .iter()
+        .filter(|p| p.starts_with(home.path()))
+        .map(|p| p.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(names, [".claude", ".claude-2"]);
 }
