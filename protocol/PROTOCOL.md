@@ -42,7 +42,7 @@ Admin messages (marked *local*) work only on the local token.
 
 ## Shapes
 Stats: `{"at","cpu","cores":[..],"mem_used","mem_total","swap_used","swap_total","temp","net_down","net_up","disk_used","disk_total","uptime_s","battery":{"level","state":"charging|discharging|full|idle","watts","minutes"}|null}`; `net_*` in bytes per second; `minutes` is to full when charging, to empty when discharging.
-Agent: `{"id","tool":"claude","title","project","state":"needs|work|idle|done|failed","activity","started_at","updated_at","tokens","subagents","log":[{"at","text"}],"approval":Approval|null}`. `project` is the last folder name only, never a full path.
+Agent: `{"id","tool":"claude","title","project","state":"needs|work|idle|done|failed","activity","doing":"read|search|edit|run|plan|other"|null,"started_at","updated_at","tokens","subagents","log":[{"at","text"}],"approval":Approval|null}`. `project` is the last folder name only, never a full path. `tokens` counts new tokens (input, cache writes, output) and leaves out cache reads; null until the whole transcript is read. `subagents` are those running now.
 From the CLI: `blocked` or status `waiting` → needs; `working`/`busy` → work; `idle` → idle; `done`/`stopped` → done; `failed` → failed.
 A `needs` agent without `approval` must be answered at the laptop; clients say so and show no buttons.
 Approval: `{"id","tool","summary","command","expires_at"}`. `command` is what will run, up to 4000 characters, plus `"truncated":true` if cut; clients refuse remote approval of a truncated command.
