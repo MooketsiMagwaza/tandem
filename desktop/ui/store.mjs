@@ -186,6 +186,9 @@ export function receive(state, m) {
     case 'devices':
       state[m.type] = m[m.type]
       break
+    case 'terminals':
+      state.terminals = m.open ?? []
+      break
     case 'phone':
     case 'history':
     case 'pairing':
@@ -201,6 +204,7 @@ export function receive(state, m) {
       Object.assign(state, {
         online: false,
         pairing: null,
+        terminals: [],
         phone: state.phone && { ...state.phone, online: false, notifications: [] },
       })
       break
