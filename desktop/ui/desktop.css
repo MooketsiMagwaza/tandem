@@ -1703,3 +1703,183 @@ body.still #link.on .playing i {
   background: var(--acc);
   border-radius: 9px;
 }
+/* Any window shape. Tiling window managers ignore minimum sizes, so height matters as much as width. */
+#panels .hero,
+#laptop .hero,
+#mobile .hero {
+  height: clamp(170px, 48dvh, 398px);
+}
+.bar span,
+.cap strong,
+.cap span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.bar button,
+.cap strong {
+  flex: none;
+}
+.cap strong {
+  max-width: 62%;
+}
+#mobile .cap span,
+.cap span {
+  flex: 0 1 auto;
+}
+.hero canvas {
+  cursor: grab;
+}
+.hero canvas:active {
+  cursor: grabbing;
+}
+.still .hero canvas:active {
+  opacity: 0.8;
+}
+#ring {
+  margin: 0;
+}
+#aglist {
+  align-items: stretch !important;
+}
+#aglist .ag:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+#list {
+  position: relative;
+}
+#list > #clear {
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin: 0;
+  min-height: 36px;
+  z-index: 2;
+}
+#list:has(#clear) > .group:first-of-type {
+  min-height: 24px;
+  margin-top: 10px;
+}
+.player .rail {
+  margin-top: 10px;
+}
+.mix .rail {
+  padding-left: 40px !important;
+}
+.mix .rail > svg {
+  position: absolute;
+  left: 4px;
+  top: 11px;
+  width: 22px;
+  height: 22px;
+}
+.mix .ticks {
+  left: 38px;
+}
+@media (min-width: 760px) {
+  nav {
+    height: min(432px, calc(100dvh - 20px));
+  }
+}
+@media (max-width: 379px) {
+  .cap {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .cap strong {
+    font-size: 15px;
+  }
+  nav button {
+    font-size: 10px;
+  }
+}
+@media (max-width: 319px) {
+  nav button {
+    font-size: 0;
+  }
+  .tile .v {
+    font-size: 38px;
+  }
+}
+@media (max-height: 460px) {
+  #phone .bar {
+    top: 10px;
+    left: 14px;
+    right: 14px;
+  }
+  .bar button {
+    min-height: 34px;
+    padding: 0 14px;
+  }
+  .cap {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+  .cap strong {
+    font-size: 15px;
+  }
+  .top {
+    padding-block: 18px 12px;
+  }
+  nav button {
+    font-size: 0;
+  }
+}
+@media (max-height: 460px) and (min-width: 760px) {
+  nav {
+    width: 56px;
+    left: 10px;
+  }
+  .screen {
+    left: 78px;
+  }
+}
+@media (max-height: 460px) and (max-width: 759px) {
+  nav {
+    height: 48px;
+    bottom: 8px;
+  }
+  nav svg {
+    width: 20px;
+    height: 20px;
+  }
+  .screen {
+    padding-bottom: 68px;
+  }
+}
+/* Short and wide: each display sits beside its own tiles instead of above them. */
+@media (max-height: 460px) and (min-width: 540px) and (max-width: 759px), (max-height: 460px) and (min-width: 1000px) {
+  #home #laptop,
+  #home #paired:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  #home .hero {
+    height: calc(100dvh - 32px);
+    max-height: 398px;
+    border-radius: 32px;
+    position: sticky;
+    top: 12px;
+  }
+  #home #laptop-back {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 460px) and (min-width: 540px) and (max-width: 759px) {
+  #home .hero {
+    height: calc(100dvh - 76px);
+    margin-left: 10px;
+  }
+  #home #laptop {
+    padding-top: 10px;
+  }
+  #home .pad {
+    padding-left: 0;
+  }
+}

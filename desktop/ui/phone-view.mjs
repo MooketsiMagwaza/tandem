@@ -1,5 +1,6 @@
 import { $, ic, an, L, reduce } from './common.mjs'
 const icons = {
+  sound: 'M4 9h4l5-4v14l-5-4H4ZM16 9q3 3 0 6M18.5 6q6 6 0 12',
   play: 'M7 4l12 8-12 8Z',
   pause: 'M8 5v14M16 5v14',
   previous: 'M5 5v14M19 5L8 12l11 7Z',
@@ -56,6 +57,8 @@ export function views({ el, button, image, run, request, say, ago }) {
   }
   function dots(name, value, max, change, playing = false) {
     const wrap = el('div', '', 'rail')
+    const mark = { Media: 'sound', Ring: 'ring' }[name]
+    if (mark) wrap.innerHTML = ic('<path d="' + icons[mark] + '"/>')
     const input = el('input', '')
     input.type = 'range'
     input.step = max === 100 ? 1 : 1000
