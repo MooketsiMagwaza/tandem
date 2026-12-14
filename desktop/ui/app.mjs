@@ -17,6 +17,7 @@ import { simulation } from './demo.mjs'
 import { connect } from './socket.mjs'
 import { settings } from './settings.mjs'
 import { orbFor } from './orbs.mjs'
+import { terminal } from './terminal.mjs'
 
 const demo = new URLSearchParams(location.search).has('demo')
 const state = store()
@@ -567,6 +568,8 @@ const evb = () => [
   ['plug', S.charging ? 'Unplug the charger' : 'Plug the charger in'],
   ['load', S.heavy ? 'Stop the big build' : 'Start a big build'],
   ['ask', 'An agent asks for approval'],
+  ['term', 'A phone asks for a terminal'],
+  ['shell', 'A phone opens a terminal'],
 ]
 function events() {
   const drawEv = () =>
@@ -588,6 +591,10 @@ function events() {
         call: { state: 'ringing', name: 'Mira Ellis', number: '+1 202 555 0142' },
       })
     if (det.classList.contains('on')) det.classList.remove('on')
+    if (k == 'term') Object.assign(state.devices[0], { terminal: 'asking', check: 'K7QM-2XRD-WN4T' })
+    if (k == 'shell')
+      state.terminals = [{ id: '1', device_id: 'demo', name: 'Pixel 8', since: Date.now() }]
+    if (k == 'term' || k == 'shell') shell()
     if (k == 'plug') {
       S.charging = !S.charging
       pc.select('batt')
@@ -744,6 +751,7 @@ function update(m) {
   }
   if (m.type === 'offline') wake()
   controls(m.type)
+  if (['devices', 'terminals', 'offline', 'welcome'].includes(m.type)) shell()
   link(m)
   if (m.type === 'devices' && state.devices && !state.devices.some((d) => d.kind === 'phone')) {
     Object.assign(mobile.S, readings(null, true), { model: null, network: null, seen: null })
@@ -756,6 +764,8 @@ function update(m) {
 const send = demo ? () => false : connect(state, update)
 const controls = settings(state, demo, send, look, go)
 const link = phoneLink(state, demo, send, go)
+if (demo) state.devices = [{ id: 'demo', name: 'Pixel 8', kind: 'phone', online: true, terminal: 'on' }]
+const shell = terminal(state, demo, send, go)
 if (demo) {
   events()
   Object.assign(mobile.S, {

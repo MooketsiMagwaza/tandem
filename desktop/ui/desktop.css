@@ -1883,3 +1883,97 @@ body.still #link.on .playing i {
     padding-left: 0;
   }
 }
+
+/* A phone has a terminal open, or asks for one. Above everything, on every page. */
+#term {
+  position: absolute;
+  z-index: 40;
+  bottom: 92px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 20px);
+  padding: 6px 6px 6px 16px;
+  border-radius: 99px;
+  background: #0c0b0a;
+  color: #f7f1e8;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#term[hidden] {
+  display: none;
+}
+#term span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#term small {
+  opacity: 0.6;
+  font-weight: 500;
+}
+#term i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffb84d;
+}
+#term.open i {
+  background: #ff5a36;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.still #term i {
+  animation: none;
+}
+@keyframes pulse {
+  50% {
+    scale: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #term i {
+    animation: none !important;
+  }
+}
+#term .chip {
+  flex: none;
+  margin: 0;
+  background: #f7f1e8;
+  color: #0c0b0a;
+}
+.term.asking {
+  display: block;
+  background: var(--field);
+  color: var(--fink);
+}
+.term.asking code {
+  display: block;
+  margin: 10px 0 6px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: clamp(22px, 7vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+#terminals .asking p {
+  margin: 0 0 14px;
+  color: inherit;
+}
+.term.asking .chip {
+  margin: 0 8px 0 0;
+  background: var(--fink);
+  color: var(--field);
+}
+.term small {
+  opacity: 0.65;
+  text-align: right;
+}
+@media (min-width: 760px) {
+  #term {
+    bottom: 14px;
+  }
+}
