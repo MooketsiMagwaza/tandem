@@ -134,6 +134,8 @@ export function agent(a, now = Date.now()) {
           ? Math.round(a.tokens / 1000) + 'k'
           : String(a.tokens),
     sub: a.subagents ?? dash,
+    kids: a.subagents,
+    doing: a.doing,
     log: (a.log ?? []).map((l) => [ago(l.at, now), l.text ?? dash]),
     request,
   }
