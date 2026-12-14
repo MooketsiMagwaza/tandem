@@ -22,3 +22,6 @@ debug = 0
 
 [dependencies.serde_json]
 version = "1"
+
+[profile.release]
+strip = true

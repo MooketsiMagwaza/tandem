@@ -5,7 +5,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Tandem", "width": 1180, "height": 800, "dragDropEnabled":false,"minWidth": 380, "minHeight": 640 }
+      { "title": "Tandem", "width": 1180, "height": 800, "dragDropEnabled":false }
     ],
     "security": {
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:8737; base-uri 'none'; form-action 'none'"
