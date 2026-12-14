@@ -1,5 +1,6 @@
 import { $, $$, clamp, reduce, ic, I, T, L, an, flip, roll, fit, dot } from './common.mjs'
 import { ago } from './store.mjs'
+import { Fluid } from './fluid.mjs'
 export function panel(root, { M, H, S }, phone = false) {
   const key = phone ? 'phoneTiles' : 'laptopTiles'
   const get = (selector) => root.querySelector(selector.replace('#', phone ? '#p-' : '#'))
@@ -15,9 +16,14 @@ export function panel(root, { M, H, S }, phone = false) {
     edit = false
   /* the display */
   let grid = null,
-    mask = null,
     maskKey = '',
-    rip = []
+    rip = [],
+    unit = 10,
+    sized = 0,
+    before = 0,
+    clock = 0
+  const fluid = new Fluid(),
+    shift = [0, 0]
   const off = document.createElement('canvas')
   const hash = (n) => {
     const s = Math.sin(n * 127.1) * 43758.5
@@ -68,74 +74,109 @@ export function panel(root, { M, H, S }, phone = false) {
       d = Math.hypot(x - 0.5, y - 0.5)
     return d > 0.33 && d < 0.52 ? (a < f ? 0.8 : 0.22) : 0.08
   }
+  // Keeps the picture when the window changes shape: the old dots are resampled into the new grid.
+  function regrid(cols, rows) {
+    const n = cols * rows,
+      next = { cols, rows, v: new Float32Array(n), m: new Float32Array(n), mask: new Float32Array(n) }
+    if (grid)
+      for (let j = 0, i = 0; j < rows; j++) {
+        const from = Math.min(grid.rows - 1, Math.floor(((j + 0.5) * grid.rows) / rows)) * grid.cols
+        for (let c = 0; c < cols; c++, i++) {
+          const k = from + Math.min(grid.cols - 1, Math.floor(((c + 0.5) * grid.cols) / cols))
+          next.v[i] = grid.v[k]
+          next.m[i] = grid.m[k]
+        }
+      }
+    if (grid) sized = performance.now()
+    grid = next
+    maskKey = ''
+    fluid.size(cols, rows)
+  }
   function hero(t, snap) {
-    const display = get('#dots')
-    if (display.getBoundingClientRect().bottom <= 0) return
+    const display = get('#dots'),
+      place = display.getBoundingClientRect()
+    if (place.bottom <= 0 || place.top >= innerHeight) return
     const F = fit(display)
     if (!F) return
-    const [g, W, Hh] = F,
-      cols = +L.cols,
-      s = W / cols,
-      rows = Math.ceil(Hh / s),
-      n = cols * rows
-    if (!grid || grid.length != n) grid = new Float32Array(n * 1)
+    const [g, W, Hh] = F
+    // Short windows get smaller dots, so the figure always has enough of them to be read.
+    const s = (unit = Math.min(W / +L.cols, (Hh * 54) / (+L.cols * 26))),
+      cols = Math.ceil(W / s - 0.01),
+      rows = Math.ceil(Hh / s - 0.01)
+    if (!grid || grid.cols !== cols || grid.rows !== rows) regrid(cols, rows)
     const txt = M[mode].v() == '—' ? '—' : mode == 'net' ? M.net.v() : M[mode].v() + M[mode].u,
-      key = txt + cols + rows
+      top = get('#dots').nextElementSibling,
+      cap = top.nextElementSibling
+    // The figure sits in the space the caption and Edit leave free.
+    const y0 = top.offsetTop + top.offsetHeight,
+      y1 = cap.offsetTop,
+      room = Math.max(40, y1 - y0) / s,
+      middle = (y0 + y1) / 2 / s,
+      key = [txt, cols, rows, room | 0, middle | 0].join()
     if (key != maskKey) {
       maskKey = key
-      grid.signature = null
       off.width = cols
       off.height = rows
       const o = off.getContext('2d', { willReadFrequently: true })
-      let z = rows * 0.6
+      let z = Math.min(rows * 0.6, room * 1.2)
       o.font = `800 ${z}px Inter,sans-serif`
       z = Math.min(z, (z * cols * 0.86) / o.measureText(txt).width)
       o.font = `800 ${z}px Inter,sans-serif`
       o.textAlign = 'center'
-      o.textBaseline = 'middle'
-      o.fillText(txt, cols / 2, rows * 0.51)
-      mask = o.getImageData(0, 0, cols, rows).data
+      o.textBaseline = 'alphabetic'
+      o.fillText(txt, cols / 2, middle + z * 0.364)
+      const px = o.getImageData(0, 0, cols, rows).data
+      for (let i = 0; i < grid.mask.length; i++) grid.mask[i] = px[i * 4 + 3] / 255
     }
-    if (!grid.m || grid.m.length != n) grid.m = new Float32Array(n)
-    const now = performance.now() / 1000
-    rip = rip.filter((q) => now - q.t < 1.6)
+    const now = performance.now(),
+      sec = now / 1000
+    if (!snap) fluid.advance((now - before) / 1000)
+    else if (fluid.awake) fluid.stop()
+    before = now
+    rip = rip.filter((q) => sec - q.t < 1.6)
     const k = snap ? 1 : 0.13,
+      km = snap || now - sized < 160 ? 1 : 0.13,
       R = s * 0.5,
-      ink = getComputedStyle(root).getPropertyValue('--fink').trim()
-    // WebKit rasterises every segment in a path, even when the field has
-    // converged. Cache the stationary foreground separately after the blend.
-    const signature = key + ':' + L.shape + ':' + s
-    if (signature !== grid.signature) {
-      grid.signature = signature
-      grid.frames = 0
-    }
-    const moving = grid.frames < 80
-    if (moving) grid.figures = new Path2D()
-    grid.frames = snap ? 80 : grid.frames + 1
-    const big = grid.figures,
-      sm = new Path2D()
-    // Once stable, the covered points only need updates during a ripple.
-    const settled = !moving && !rip.length
-    for (let j = 0, i = 0; j < rows; j++)
+      life = snap ? 0 : Math.min(1, +L.speed),
+      flow = fluid.awake,
+      big = new Path2D(),
+      sm = new Path2D(),
+      { v: V, m: Mk, mask } = grid
+    for (let j = 0, i = 0; j < rows; j++) {
+      // At rest: a slow current, under half a dot wide. Split by row and column so it costs nothing.
+      const swayX = life * 0.26 * Math.sin(t * 0.7 + j * 0.24),
+        liftY = life * 0.12 * Math.sin(t * 0.43 - j * 0.17)
       for (let c = 0; c < cols; c++, i++) {
-        if (settled && mask[i * 4 + 3] > 30) continue
-        let v = field((c + 0.5) / cols, (j + 0.5) / rows, t, rows)
-        for (const q of rip) {
-          const a = now - q.t,
-            d = Math.hypot(c * s - q.x, j * s - q.y)
-          v += 1.1 * Math.exp(-Math.abs(d - a * 260) * 0.05) * (1 - a / 1.6)
+        let v = field((c + 0.5) / cols, (j + 0.5) / rows, t, rows),
+          x = c + 0.5 + swayX,
+          y = j + 0.5 + liftY + life * 0.24 * Math.sin(t * 0.55 + c * 0.2),
+          swell = 1
+        if (flow) {
+          fluid.at(c + 0.5, j + 0.5, shift)
+          const a = shift[0] * life,
+            b = shift[1] * life
+          x += a
+          y += b
+          swell += Math.min(0.32, Math.hypot(a, b) * 0.11)
         }
-        const m = mask[i * 4 + 3] / 255
-        grid[i] += (clamp(v, 0, 1.25) - grid[i]) * k
-        grid.m[i] += (m - grid.m[i]) * k
-        const a = grid.m[i],
-          x = (c + 0.5) * s,
-          y = (j + 0.5) * s
-        if (a > 0.12) {
-          if (moving) dot(big, x, y, R * (0.35 + 0.68 * a))
-        } else dot(sm, x, y, R * 0.78 * grid[i])
+        for (const q of rip) {
+          const a = sec - q.t,
+            X = c + 0.5 - q.x,
+            Y = j + 0.5 - q.y,
+            d = Math.hypot(X, Y) + 0.01,
+            e = Math.exp(-(((d - a * 27) / 3.2) ** 2)) * (1 - a / 1.6)
+          if (e < 0.01) continue
+          v += 0.8 * e
+          x += (X / d) * e * 0.9 * life
+          y += (Y / d) * e * 0.9 * life
+        }
+        V[i] += (clamp(v, 0, 1.25) - V[i]) * k
+        const a = (Mk[i] += (mask[i] - Mk[i]) * km)
+        if (a > 0.12) dot(big, x * s, y * s, R * (0.35 + 0.68 * a) * swell)
+        else dot(sm, x * s, y * s, R * 0.78 * V[i] * swell)
       }
-    g.fillStyle = ink
+    }
+    g.fillStyle = getComputedStyle(root).getPropertyValue('--fink').trim()
     g.globalAlpha = L.theme == 'ember' ? 0.36 : 0.34
     g.fill(sm)
     g.globalAlpha = 1
@@ -336,16 +377,51 @@ export function panel(root, { M, H, S }, phone = false) {
         drawTiles()
       })
   })
-  const poke = (e) => {
-    if (reduce || L.speed == 0) return
-    const b = get('#dots').getBoundingClientRect(),
-      n = performance.now() / 1000
-    if (rip.length && n - rip[rip.length - 1].t < 0.09) return
-    rip.push({ x: e.clientX - b.x, y: e.clientY - b.y, t: n })
-    if (rip.length > 7) rip.shift()
+  /* the display: press and drag stir it, a flick changes what it shows */
+  const shown = get('#dots'),
+    quiet = () => reduce || L.speed == 0,
+    spot = (e) => {
+      const b = shown.getBoundingClientRect()
+      return [(e.clientX - b.x) / unit, (e.clientY - b.y) / unit]
+    }
+  let flick = null
+  function wave(e) {
+    const [x, y] = spot(e)
+    rip.push({ x, y, t: performance.now() / 1000 })
+    if (rip.length > 4) rip.shift()
   }
-  get('#dots').addEventListener('pointerdown', poke)
-  get('#dots').addEventListener('pointermove', poke)
+  shown.addEventListener('pointerdown', (e) => {
+    if (e.button) return
+    flick = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp }
+    if (quiet()) return
+    shown.setPointerCapture(e.pointerId)
+    fluid.press(e.pointerId, ...spot(e))
+    wave(e)
+  })
+  shown.addEventListener('pointermove', (e) => {
+    if (quiet()) return
+    // a mouse passing over stirs the dots lightly without pressing
+    if (!fluid.hands.has(e.pointerId)) fluid.press(e.pointerId, ...spot(e), e.buttons > 0)
+    fluid.move(e.pointerId, ...spot(e))
+  })
+  function letGo(e) {
+    fluid.release(e.pointerId)
+    if (flick?.id !== e.pointerId) return
+    const dx = e.clientX - flick.x,
+      fast = e.timeStamp - flick.at < 320
+    if (e.type === 'pointerup' && fast && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(e.clientY - flick.y))
+      cycle(dx < 0 ? 1 : -1)
+    flick = null
+  }
+  for (const k of ['pointerup', 'pointercancel', 'pointerleave']) shown.addEventListener(k, letGo)
+  function cycle(d) {
+    const ks = tiles.map((q) => q[0])
+    if (ks.length < 2) return
+    mode = ks[(ks.indexOf(mode) + d + ks.length) % ks.length]
+    navigator.vibrate?.(8)
+    live()
+    if (quiet()) paint(clock, true)
+  }
 
   if (phone)
     tiles = [
@@ -359,6 +435,7 @@ export function panel(root, { M, H, S }, phone = false) {
     if (Array.isArray(saved) && saved.every(([k]) => Object.hasOwn(M, k))) tiles = saved
   } catch {}
   function paint(t, snap) {
+    clock = t
     if (!get('#dots').offsetWidth) return
     for (const k in M) {
       const next = M[k].f()
@@ -370,6 +447,15 @@ export function panel(root, { M, H, S }, phone = false) {
     hero(t, snap)
   }
   drawTiles()
+  // Runs after layout and before the browser paints, so a cleared or stretched canvas is never seen.
+  let shape = ''
+  new ResizeObserver(() => {
+    const next = shown.clientWidth + 'x' + shown.clientHeight + 'x' + box.clientWidth
+    if (next === shape || !shown.clientWidth) return
+    shape = next
+    for (const e of all('#tiles .tile')) spark(e.querySelector('canvas'), e.dataset.id)
+    paint(clock, quiet())
+  }).observe(root)
   return {
     live,
     paint,

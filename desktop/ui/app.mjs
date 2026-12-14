@@ -16,6 +16,7 @@ import { panel } from './panel.mjs'
 import { simulation } from './demo.mjs'
 import { connect } from './socket.mjs'
 import { settings } from './settings.mjs'
+import { orbFor } from './orbs.mjs'
 
 const demo = new URLSearchParams(location.search).has('demo')
 const state = store()
@@ -51,10 +52,12 @@ const live = () => {
     cell.live()
   }
 }
+const calm = () => reduce || L.speed == '0'
 const still = () => {
-  if (reduce || L.speed == '0') paint(1, true)
+  if (calm()) paint(1, true)
 }
 const left = sim?.left
+const orbName = (a) => orbFor({ state: a.s, doing: a.doing, subagents: a.kids })
 const lab = { needs: 'Needs you', work: 'Working', idle: 'Idle', done: 'Done', failed: 'Failed' }
 
 function drawAgents() {
@@ -65,6 +68,7 @@ function drawAgents() {
     : ''
   if (q) {
     $('.need').dataset.ag = q.id
+    Object.assign($('.need canvas').dataset, { orb: orbName(q), key: 'need' + q.id })
     $('.need strong').textContent = q.t
     $('.need small').textContent = q.request ? 'Needs your OK' : 'Answer at the laptop'
   }
@@ -77,7 +81,7 @@ function drawAgents() {
       card.className = 'ag ' + a.s + (order.indexOf(a.s) > 1 ? ' quiet' : '')
       card.dataset.ag = card.dataset.id = a.id
       card.innerHTML = '<canvas></canvas><div><em></em><strong></strong><p></p></div>'
-      card.firstChild.dataset.orb = a.s
+      Object.assign(card.firstChild.dataset, { orb: orbName(a), key: a.id })
       card.querySelector('em').textContent = lab[a.s]
       card.querySelector('strong').textContent = a.t
       card.querySelector('p').textContent = a.d
@@ -296,6 +300,20 @@ $('nav').insertAdjacentHTML(
   'beforeend',
   tabs.map((k) => `<button data-tab="${k}">${ic(I[k])}${tn[k]}</button>`).join(''),
 )
+const side = () => (wide.matches ? 'Y' : 'X')
+let axis = side()
+function place(snap = false) {
+  const pill = $('#pill')
+  // When the bar turns into a rail the highlight has to land at once, or it flies across the window.
+  if (axis !== side()) snap = true
+  axis = side()
+  if (snap) pill.style.transition = 'none'
+  pill.style.transform = `translate${axis}(${tabs.indexOf(tab) * 100}%)`
+  if (snap) {
+    pill.getBoundingClientRect()
+    pill.style.transition = ''
+  }
+}
 function go(k) {
   if (tab !== k) cancelScreenAnimations($('#' + tab))
   if (k === 'day' && state.online && tab !== k) send('get_history', { hours: 24 })
@@ -313,7 +331,7 @@ function go(k) {
   if (k === 'link') $('#dock').prepend($('#mobile'))
   if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').append($('#mobile'))
   document.dispatchEvent(new CustomEvent('page', { detail: k }))
-  $('#pill').style.transform = `translate${wide.matches ? 'Y' : 'X'}(${tabs.indexOf(k) * 100}%)`
+  place()
   $$('nav button').forEach((e) =>
     e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
   )
@@ -355,7 +373,7 @@ function fill(a) {
   det.style.setProperty('--dfg', n ? 'var(--fink)' : 'var(--ink)')
 
   det.innerHTML = `<div class="dh"><button class="back" aria-label="Back">${ic(I.back)}</button><canvas></canvas><h2></h2><p></p></div><div class="pad">${n ? '<div class="ask"><strong></strong><code></code><p></p><div class="two"><button class="hold"><i></i><span>Hold to approve</span></button><button class="deny">Deny</button></div></div>' : ''}<div class="facts"><div><b></b>running</div><div><b></b>tokens</div><div><b></b>subagents</div></div><h3>What it’s been doing</h3><ul class="log"></ul></div>`
-  $('.dh canvas').dataset.orb = a.s
+  Object.assign($('.dh canvas').dataset, { orb: orbName(a), key: 'open' + a.id })
   $('.dh h2').textContent = a.t
   $('.dh p').textContent = lab[a.s] + ' in ' + a.p
   $$('.facts b').forEach((e, i) => (e.textContent = [a.run.replace(' ', ''), a.tok, a.sub][i]))
@@ -475,6 +493,7 @@ function bindDecision(a) {
       return
     if (demo) {
       a.s = decision === 'allow' ? 'work' : 'idle'
+      a.doing = 'run'
       a.d = decision === 'allow' ? 'Running the migration' : 'You denied the command'
       a.log.unshift(['Now', decision === 'allow' ? 'You approved the command' : a.d])
       say(decision === 'allow' ? 'Approved. Back to work.' : 'Denied')
@@ -609,6 +628,20 @@ function tick() {
   still()
 }
 
+// The first time nothing answers, the app starts the service itself.
+let woken = false
+function wake() {
+  const invoke = window.__TAURI__?.core.invoke
+  if (!invoke || woken) return
+  woken = true
+  const box = $('#why'),
+    help = [...box.childNodes]
+  box.textContent = 'Starting…'
+  invoke('start_service').then(
+    () => setTimeout(() => box.replaceChildren(...help), 4000),
+    (e) => box.replaceChildren('Couldn’t start the service: ' + e + '. ', ...help),
+  )
+}
 function sample({ S, M, H }, s, phone = false) {
   Object.assign(S, readings(s, phone))
   if (phone) Object.assign(S, { model: s?.model, network: s?.network, seen: state.phone?.seen_at })
@@ -709,6 +742,7 @@ function update(m) {
     case 'pong':
       return
   }
+  if (m.type === 'offline') wake()
   controls(m.type)
   link(m)
   if (m.type === 'devices' && state.devices && !state.devices.some((d) => d.kind === 'phone')) {
@@ -757,7 +791,7 @@ function paint(t, snap) {
     cell.paint(t, snap)
   }
   for (const c of $$('canvas[data-orb]'))
-    if (visible(c) && (!det.classList.contains('on') || det.contains(c))) orb(c, t)
+    if (visible(c) && (!det.classList.contains('on') || det.contains(c))) orb(c, t, snap)
 }
 let clock = 0,
   last = 0,
@@ -792,10 +826,15 @@ function refresh() {
 document.addEventListener('click', () => queueMicrotask(refresh))
 // The theme can also change when the native window regains focus.
 addEventListener('focus', refresh)
+// A tiling window manager resizes constantly. Nothing is restarted: the highlight is put in place and
+// each canvas repaints itself through its own observer, before the browser shows the new size.
 addEventListener('resize', () => {
-  go(tab)
-  refresh()
+  place()
+  if (calm()) still()
 })
+new ResizeObserver(() => {
+  if (tab === 'day') drawDay()
+}).observe($('#plot'))
 document.addEventListener('visibilitychange', refresh)
 for (const e of $$('.screen,#detail')) e.addEventListener('scroll', still)
 addEventListener('blur', () => cancel())

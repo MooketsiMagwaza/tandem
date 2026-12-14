@@ -1,3 +1,4 @@
+import { drawOrb } from './orbs.mjs'
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)],
   clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
@@ -121,68 +122,9 @@ function dot(g, x, y, r) {
   }
 }
 /* orbs */
-const ga = Math.PI * (3 - Math.sqrt(5)),
-  ball = (N) =>
-    Array.from({ length: N }, (_, i) => {
-      const y = 1 - (2 * (i + 0.5)) / N,
-        r = Math.sqrt(1 - y * y)
-      return [Math.cos(i * ga) * r, y, Math.sin(i * ga) * r]
-    }),
-  big = ball(210),
-  small = ball(100)
-function orb(c, t) {
+function orb(c, t, still = false) {
   const F = fit(c)
-  if (!F) return
-  const [g, W] = F,
-    st = c.dataset.orb,
-    C = W / 2,
-    B = W * 0.36,
-    u = W / 84
-  g.fillStyle = getComputedStyle(c).color
-  if (st == 'done') {
-    g.beginPath()
-    const q = 11
-    for (let j = 0; j < q; j++)
-      for (let i = 0; i < q; i++) {
-        const x = (i - 5) / 5,
-          y = (j - 5) / 5
-        if (x * x + y * y > 1.08) continue
-        const on =
-          (Math.abs(y - x - 0.6) < 0.05 && x < -0.1 && x > -0.7) ||
-          (Math.abs(y + x - 0.2) < 0.05 && x > -0.3 && x < 0.7)
-        dot(g, C + x * B, C + y * B, (on ? 2.9 : 0.95) * u)
-      }
-    g.fill()
-    return
-  }
-  const sp = st == 'work' ? 0.9 : st == 'needs' ? 0.35 : 0.12,
-    ca = Math.cos(t * sp),
-    sa = Math.sin(t * sp),
-    set = W < 60 ? small : big
-  g.beginPath()
-  const lo = new Path2D()
-  for (const [x, y, z] of set) {
-    let k = 1
-    if (st == 'work') k = 1 + 0.16 * Math.sin(y * 6 + t * 4 + x * 3)
-    if (st == 'needs') {
-      const b = (t * 0.8) % 1
-      k = 1 + 0.17 * Math.exp(-(((y + 1) / 2 - b) ** 2) * 30) + 0.05 * Math.sin(t * 5)
-    }
-    if (st == 'idle') k = 0.86 + 0.04 * Math.sin(t * 1.2)
-    const X = x * ca + z * sa,
-      Z = z * ca - x * sa,
-      dp = (Z + 1) / 2
-    dot(
-      Z > 0 ? g : lo,
-      C + X * B * k,
-      C + y * B * k,
-      (0.55 + 1.75 * dp) * u * (st == 'idle' ? 0.75 : 1) * (W < 60 ? 1.35 : 1),
-    )
-  }
-  g.fill()
-  g.globalAlpha = 0.35
-  g.fill(lo)
-  g.globalAlpha = 1
+  if (F) drawOrb(F[0], F[1], c.dataset.orb, c.dataset.key ?? c.dataset.orb, t, still)
 }
 
 media.onchange = () => {

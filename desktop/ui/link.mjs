@@ -178,6 +178,8 @@ export function phoneLink(state, demo, send, go) {
           home()
           if (sim && page === 'notifications') show()
         })
+        clear.id = 'clear'
+        $('#clear')?.remove()
         if (notes.some((n) => n.dismissable)) box.append(clear)
       }
       const groups = new Map()
@@ -607,7 +609,7 @@ export function phoneLink(state, demo, send, go) {
       tiles.append(b)
     }
     const mix = el('div', '', 'mix')
-    mix.append(...quick.querySelectorAll('.rail'))
+    mix.append(...quick.querySelectorAll(':scope > .rail'))
     if (mix.children.length) quick.append(mix)
     quick.append(tiles)
     $('#ringholder').hidden = true

@@ -1,4 +1,5 @@
 mod clipboard;
+mod startup;
 use std::{env, fs, path::PathBuf};
 
 fn home() -> Option<PathBuf> {
@@ -176,10 +177,29 @@ fn win_size(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 fn main() {
+    use gtk::gio::{self, prelude::*};
+    gtk::glib::set_prgname(Some("dev.tandem.desktop"));
+    let instance =
+        gio::Application::new(Some("dev.tandem.desktop"), gio::ApplicationFlags::empty());
+    if instance.register(None::<&gio::Cancellable>).is_ok() && instance.is_remote() {
+        instance.activate();
+        return;
+    }
+    // Setup runs on this same thread, but Tauri asks for a closure that could be sent elsewhere.
+    let instance = gtk::glib::thread_guard::ThreadGuard::new(instance);
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
+            let instance = instance.into_inner();
             use tauri::Manager;
             let win = app.get_webview_window("main").unwrap();
+            let existing = win.clone();
+            instance.connect_activate(move |_| {
+                let _ = existing.show();
+                let _ = existing.unminimize();
+                let _ = existing.set_focus();
+            });
+            // The application owns the session bus name throughout the GTK loop.
+            std::mem::forget(instance);
             let clip = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
             clip.connect_owner_change(move |_, _| {
                 let _ = win.eval("dispatchEvent(new Event('clipboard-change'))");
@@ -202,6 +222,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             export_png,
             clipboard::clipboard,
+            startup::start_service,
             local,
             rate,
             blob,
