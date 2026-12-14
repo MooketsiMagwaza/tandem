@@ -20,6 +20,7 @@ pub enum Event {
     Laptop(Value),
     Direct(u64, Value),
     Desktop(Value),
+    Device(String, Value),
     Agents,
     Phone,
     All(Value),
@@ -49,6 +50,7 @@ pub struct State {
     pub connections: HashMap<String, usize>,
     pub approvers: usize,
     pub phones: HashMap<String, SharedPhone>,
+    pub terms: BTreeMap<u64, crate::terminal::Open>,
     pub pending: Requests,
     pub agents: Option<Vec<Agent>>,
     pub history: History,
@@ -64,6 +66,8 @@ pub fn error(code: &str) -> Value {
         "gone" => "Request expired",
         "not_allowed" => "Not allowed",
         "offline" => "Phone offline",
+        "busy" => "Two terminals are already open",
+        "failed" => "Could not start a shell",
         _ => "Invalid request",
     };
     json!({"type":"error","code":code,"message":message})
@@ -124,6 +128,17 @@ impl State {
             }
         }
         msg
+    }
+    pub fn device_list(&self) -> Value {
+        let devices: Vec<_> = self
+            .devices
+            .iter()
+            .map(|d| {
+                let t = self.terminal(&d.id);
+                json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":d.seen_at,"terminal":t["state"],"check":t["check"]})
+            })
+            .collect();
+        json!({"type":"devices","devices":devices})
     }
     pub fn save(&self) -> anyhow::Result<()> {
         auth::save(
@@ -228,6 +243,9 @@ impl State {
                 self.phones.entry(id.into()).or_default().notes.remove(&key);
                 self.emit(Event::Phone)
             }
+            TerminalAsk { public_key } if !local => {
+                return self.terminal_ask(id, public_key);
+            }
             Unknown => (),
             Hello { .. } | GetHistory { .. } => return bad(),
             _ if !local => return denied(),
@@ -242,11 +260,17 @@ impl State {
                 self.pairing = Some(code);
                 return Some(msg);
             }
-            PairCancel => self.pairing = None,
-            Devices => {
-                let devices:Vec<_>=self.devices.iter().map(|d|json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":d.seen_at})).collect();
-                return Some(json!({"type":"devices","devices":devices}));
+            TerminalSet {
+                device_id,
+                on,
+                check,
+            } => return self.terminal_set(&device_id, on, check.as_deref()),
+            TerminalEnd { id } => {
+                self.terms.remove(&id.parse().ok()?);
+                return Some(self.terminals());
             }
+            PairCancel => self.pairing = None,
+            Devices => return Some(self.device_list()),
             Forget { device_id } => {
                 let Some(index) = self.devices.iter().position(|d| d.id == device_id) else {
                     return Some(error("gone"));

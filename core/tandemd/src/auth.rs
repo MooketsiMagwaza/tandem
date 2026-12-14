@@ -57,6 +57,8 @@ pub struct Device {
     pub name: String,
     pub hash: [u8; 32],
     pub seen_at: Option<i64>,
+    #[serde(default)]
+    pub terminal: Option<crate::terminal::Key>,
 }
 pub fn identify(
     local: &[u8; 32],
@@ -188,6 +190,7 @@ mod tests {
             name: "test".into(),
             hash: hash("phone"),
             seen_at: None,
+            terminal: None,
         }];
         assert!(identify(&local, &devices, "local", false, "desktop").is_none());
         assert!(identify(&local, &devices, "local", true, "desktop").is_some());

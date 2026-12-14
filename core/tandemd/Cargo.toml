@@ -18,6 +18,8 @@ base64="0.22"
 rand="0.10"
 qrcode={version="0.14",default-features=false}
 url="2"
+pty-process={version="0.5",features=["async"]}
+p256={version="0.14",default-features=false,features=["ecdsa","pkcs8","std"]}
 rustix={version="1",features=["fs"]}
 tempfile="3"
 clap={version="4",features=["derive","env"]}

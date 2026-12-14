@@ -37,6 +37,18 @@ pub enum Client {
         hours: u32,
     },
     RingPhone,
+    /// From a phone: it would like to open terminals, and this is its key.
+    TerminalAsk {
+        public_key: String,
+    },
+    TerminalSet {
+        device_id: String,
+        on: bool,
+        check: Option<String>,
+    },
+    TerminalEnd {
+        id: String,
+    },
     PairStart,
     PairCancel,
     Devices,
@@ -248,6 +260,8 @@ pub struct Device {
     pub kind: String,
     pub online: bool,
     pub seen_at: Option<i64>,
+    pub terminal: String,
+    pub check: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 pub struct Run {
@@ -342,6 +356,14 @@ pub enum Server {
         active: bool,
     },
     Ring,
+    Terminal {
+        state: String,
+        check: Option<String>,
+        persistent: bool,
+    },
+    Terminals {
+        open: Vec<Value>,
+    },
     Pairing {
         code: String,
         host: String,
