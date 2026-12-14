@@ -39,6 +39,12 @@ enum Command {
     Forget {
         device_id: String,
     },
+    /// Who may open a terminal on this laptop. `allow` takes the code shown on the phone.
+    Terminal {
+        #[arg(value_parser=["list","allow","off"])]
+        action: String,
+        code_or_device: Option<String>,
+    },
     Status,
     Hook {
         event: String,
@@ -118,6 +124,7 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
         .context("Start tandemd run")?;
     let hello = json!({"type":"hello","protocol":1,"client":"desktop","token":token.trim()});
     socket.send(Message::Text(hello.to_string().into())).await?;
+    let mut pick = None;
     let (request, expected) = match cmd {
         Command::Bar { .. } => (Value::Null, "phone"),
         Command::Send { file } => {
@@ -135,6 +142,13 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
         Command::Forget { device_id } => {
             (json!({"type":"forget","device_id":device_id}), "devices")
         }
+        Command::Terminal {
+            action,
+            code_or_device,
+        } => {
+            pick = Some((action, code_or_device.unwrap_or_default()));
+            (json!({"type":"devices"}), "devices")
+        }
         Command::Status => (Value::Null, "welcome"),
         _ => unreachable!(),
     };
@@ -150,6 +164,34 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             bail!("Service rejected request ({})", v["code"])
         }
         if v["type"] != expected {
+            continue;
+        }
+        if let Some((action, key)) = pick.take() {
+            let list = v["devices"].as_array().context("No phones")?;
+            if action == "list" {
+                for d in list {
+                    println!(
+                        "{}  {}  {}  {}",
+                        d["id"].as_str().unwrap_or_default(),
+                        d["name"].as_str().unwrap_or_default(),
+                        d["terminal"].as_str().unwrap_or_default(),
+                        d["check"].as_str().unwrap_or_default()
+                    );
+                }
+                return Ok(());
+            }
+            let on = action == "allow";
+            let field = if on { "check" } else { "id" };
+            let device = list
+                .iter()
+                .find(|d| !key.is_empty() && d[field] == key.as_str())
+                .context(if on {
+                    "No phone is asking with that code. Open Terminal on the phone to see it"
+                } else {
+                    "No such phone. See tandemd terminal list"
+                })?;
+            let msg = json!({"type":"terminal_set","device_id":device["id"],"on":on,"check":device["check"]});
+            socket.send(Message::Text(msg.to_string().into())).await?;
             continue;
         }
         match expected {
@@ -208,6 +250,8 @@ After=network.target
 [Service]
 Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/bin/tandemd run --port {}
+# Terminals run in tmux, which must survive a restart of this service.
+KillMode=process
 Restart=on-failure
 RestartSec=5
 UMask=0077

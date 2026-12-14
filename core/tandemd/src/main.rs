@@ -13,6 +13,7 @@ mod process;
 mod server;
 mod state;
 mod system;
+mod terminal;
 mod transcript;
 
 fn now() -> i64 {

@@ -48,6 +48,7 @@ async fn pair(
         name: input.name,
         hash: auth::hash(&token),
         seen_at: None,
+        terminal: None,
     });
     if s.save().is_err() {
         s.devices.pop();
@@ -160,7 +161,9 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
             let s = shared.lock().unwrap();
             crate::system::caps(&s.dir, s.demo)
         };
-        send(&mut ws, features).await?
+        send(&mut ws, features).await?;
+        let terminal = shared.lock().unwrap().terminal(&id);
+        send(&mut ws, terminal).await?
     } else {
         let msgs = {
             let s = shared.lock().unwrap();
@@ -169,6 +172,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                 .values()
                 .map(|f| json!({"type":"capabilities","features":f}))
                 .chain(s.link.events.values().cloned())
+                .chain([s.terminals()])
                 .collect::<Vec<_>>()
         };
         for msg in msgs {
@@ -228,6 +232,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                               let subscribed=|key:&str|topics.iter().any(|t|t==key);
                               let s=shared.lock().unwrap();
                               match event {Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
+                                  Event::Device(to,v) if to==id => Some(v),
                                   Event::Revoke(key) if key==id => None,
                                   Event::Agents => Some(s.agents()),
                                   Event::All(v) => Some(v),
@@ -452,6 +457,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         connections: Default::default(),
         approvers: 0,
         phones: Default::default(),
+        terms: Default::default(),
         pending: Default::default(),
         agents: None,
         procs: Value::Null,
@@ -476,6 +482,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
             get(crate::files::file).put(crate::files::file),
         )
         .route("/v1/ws", get(upgrade))
+        .route("/v1/term", get(crate::terminal::upgrade))
         .route("/v1/pair", post(pair))
         .route("/internal/hook", post(hook))
         .layer(DefaultBodyLimit::max(LIMIT))

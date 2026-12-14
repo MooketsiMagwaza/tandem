@@ -40,6 +40,20 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"pairing","code","host","port","uri","expires_at"}`, `{"type":"devices","devices":[{"id","name","kind","online","seen_at"}]}`
 - `{"type":"error","code","message"}` with `code` one of `bad_request`, `not_allowed`, `gone`, `offline`
 
+## Terminal
+Whoever opens a terminal can do anything the laptop's user can, so it is off until turned on per phone, on the laptop only.
+1. The phone makes a P-256 key in the Android Keystore that needs a fingerprint for every signature and sends `{"type":"terminal_ask","public_key":<base64 SPKI DER>}`.
+   Both sides show the same `check` code, `XXXX-XXXX-XXXX`, made from the device id and the key. A new key always has to be allowed again.
+2. *local* `{"type":"terminal_set","device_id","on":true,"check"}` allows exactly the key with that code; `"on":false` forgets the key and ends its terminals.
+   The phone hears `{"type":"terminal","state":"off|asking|on","check","persistent"}` on connect and on change. `devices` entries carry `terminal` and `check`.
+3. `GET /v1/term` is a WebSocket of its own. Any `Origin` header is refused. Phone: `{"type":"hello","token","protocol":1}`. Service:
+   `{"type":"challenge","device_id","nonce","expires_at"}`, valid 30 s, for one try on this connection. Phone: `{"type":"open","signature","cols","rows"}`, an ECDSA SHA-256
+   signature (base64 DER) of `tandem-terminal-open-v1\n<device_id>\n<nonce>`. Service: `{"type":"opened","persistent"}`.
+4. Then binary frames are bytes, both ways. `{"type":"resize","cols","rows"}`, `{"type":"ping"}`. It ends with `{"type":"exit","code","reason":"exited|ended|idle|lost"}`.
+
+`persistent` means it runs in the tmux session `tandem` and survives a lost connection. Two at most (`busy`). 15 minutes without input detaches it.
+Desktops get `{"type":"terminals","open":[{"id","device_id","name","since"}]}`; *local* `{"type":"terminal_end","id"}` ends one within a second. Input and output are never logged.
+
 ## Shapes
 Stats: `{"at","cpu","cores":[..],"mem_used","mem_total","swap_used","swap_total","temp","net_down","net_up","disk_used","disk_total","uptime_s","battery":{"level","state":"charging|discharging|full|idle","watts","minutes"}|null}`; `net_*` in bytes per second; `minutes` is to full when charging, to empty when discharging.
 Agent: `{"id","tool":"claude","title","project","state":"needs|work|idle|done|failed","activity","doing":"read|search|edit|run|plan|other"|null,"started_at","updated_at","tokens","subagents","log":[{"at","text"}],"approval":Approval|null}`. `project` is the last folder name only, never a full path. `tokens` counts new tokens (input, cache writes, output) and leaves out cache reads; null until the whole transcript is read. `subagents` are those running now.
