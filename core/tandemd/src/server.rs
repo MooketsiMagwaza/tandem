@@ -145,7 +145,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         (
             s.events.subscribe(),
             s.welcome(),
-            s.agents(),
+            s.agents(id == "local"),
             (id == "local").then(|| s.phone()),
         )
     };
@@ -156,6 +156,12 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     };
     send(&mut ws, welcome).await?;
     send(&mut ws, agents).await?;
+    let (rates, sharing) = {
+        let s = shared.lock().unwrap();
+        (s.rates, s.sharing)
+    };
+    send(&mut ws, json!({"type":"rates","rates":rates})).await?;
+    send(&mut ws, json!({"type":"sharing","agents":sharing})).await?;
     if id != "local" {
         let features = {
             let s = shared.lock().unwrap();
@@ -182,16 +188,31 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     if let Some(msg) = phone {
         send(&mut ws, msg).await?
     }
-    let mut heartbeat = tokio::time::interval_at(
-        Instant::now() + Duration::from_secs(20),
-        Duration::from_secs(20),
-    );
+    // The first one is early, so the delay is known soon after connecting.
+    let mut heartbeat = Instant::now() + Duration::from_secs(2);
+    let mut pinged: Option<Instant> = None;
+    let mut follow: Option<crate::thread::Follow> = None;
+    let mut look = Instant::now();
     let mut topics: Vec<String> = Vec::new();
     let mut watching = Watching(shared.clone(), false);
     let mut deadline = Instant::now() + Duration::from_secs(45);
     loop {
         let response = tokio::select! {
-                          _ = heartbeat.tick() => {
+                          _ = sleep_until(look), if follow.is_some() => {
+                              look = Instant::now() + Duration::from_millis(350);
+                              if id != "local" && shared.lock().unwrap().sharing == proto::Sharing::Off {
+                                  follow = None;
+                                  Some(error("not_allowed"))
+                              } else {
+                                  let mut f = follow.take()?;
+                                  let (f, news) = tokio::task::spawn_blocking(move || { let news = f.poll(); (f, news) }).await.ok()?;
+                                  follow = Some(f);
+                                  news
+                              }
+                          }
+                          _ = sleep_until(heartbeat) => {
+                              heartbeat = Instant::now() + Duration::from_millis(shared.lock().unwrap().rates.link.into());
+                              pinged = Some(Instant::now());
                               timeout(Duration::from_secs(4),ws.send(Message::Ping(Default::default()))).await.ok()?.ok()?;
                               None
                           }
@@ -215,11 +236,57 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                drop(s);
                                           (id=="local"&&topics.iter().any(|t|t=="phone")).then(||shared.lock().unwrap().phone())
                                       }
+                                      Ok(Client::ThreadOpen{id:agent}) => {
+                                          let (tool, demo) = {
+                                              let s = shared.lock().unwrap();
+                                              let known = s.agents.iter().flatten().find(|a| a.id == agent).map(|a| a.tool.clone());
+                                              (known.filter(|_| id == "local" || s.sharing != proto::Sharing::Off), s.demo)
+                                          };
+                                          follow = None;
+                                          match (tool, std::env::var_os("HOME")) {
+                                              (Some(_), _) if demo => Some(crate::demo::thread(&agent)),
+                                              (Some(tool), Some(home)) => {
+                                                  let key = agent.clone();
+                                                  follow = tokio::task::spawn_blocking(move || crate::thread::Follow::open(home.as_ref(), &tool, &key)).await.ok()?;
+                                                  look = Instant::now();
+                                                  follow.is_none().then(|| json!({"type":"thread","id":agent,"reset":true,"more":false,"items":[]}))
+                                              }
+                                              _ => Some(error("not_allowed")),
+                                          }
+                                      }
+                                      Ok(Client::ThreadClose) => { follow = None; None }
+                                      Ok(Client::AgentSay{id:agent,text}) => {
+                                          let (found, allowed, demo) = {
+                                              let s = shared.lock().unwrap();
+                                              (s.agents.iter().flatten().find(|a| a.id == agent).cloned(),
+                                               id == "local" || s.sharing == proto::Sharing::Reply, s.demo)
+                                          };
+                                          let shared = shared.clone();
+                                          tokio::spawn(async move {
+                                              let result = match found {
+                                                  _ if !allowed => Err("not_allowed"),
+                                                  _ if demo => Err("demo"),
+                                                  None => Err("gone"),
+                                                  Some(a) => crate::talk::say(&a, &text).await,
+                                              };
+                                              let s = shared.lock().unwrap();
+                                              s.refresh.notify_one();
+                                              s.direct(key, json!({"type":"said","id":agent,"ok":result.is_ok(),"code":result.err()}));
+                                          });
+                                          None
+                                      }
                                       Ok(msg) => shared.lock().unwrap().handle(&id,can,msg),
                                       Err(_) => Some(error("bad_request"))
                                   }
                                   }}Message::Close(_) => return None,
                                   Message::Binary(_) => Some(error("bad_request")),
+                                  Message::Pong(_) => {
+                                      if id != "local" && let Some(at) = pinged.take() {
+                                          let ms = at.elapsed().as_millis() as u64;
+                                          shared.lock().unwrap().emit(Event::Desktop(json!({"type":"delay","device_id":id,"ms":ms})));
+                                      }
+                                      None
+                                  }
                                   _ => None
                               }
                           }
@@ -234,7 +301,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                               match event {Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
                                   Event::Device(to,v) if to==id => Some(v),
                                   Event::Revoke(key) if key==id => None,
-                                  Event::Agents => Some(s.agents()),
+                                  Event::Agents => Some(s.agents(id=="local")),
                                   Event::All(v) => Some(v),
                                   Event::Stats if subscribed("stats") => Some(json!({"type":"stats","stats":s.stats})),
                                   Event::Procs if subscribed("procs") => Some(json!({"type":"procs","procs":s.procs})),
@@ -432,6 +499,15 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         .unwrap_or_default();
     let mode =
         serde_json::from_value::<Option<proto::Mode>>(load("away.json")?)?.unwrap_or_default();
+    let rates = serde_json::from_value::<proto::Rates>(load("rates.json")?)
+        .ok()
+        .filter(proto::Rates::sensible)
+        .unwrap_or_default();
+    // Unreadable means nothing is shared.
+    let sharing = match load("sharing.json")? {
+        Value::Null => proto::Sharing::default(),
+        v => serde_json::from_value(v).unwrap_or(proto::Sharing::Off),
+    };
     let mut monitor = metrics::Monitor::default();
     let stats = monitor.sample("/proc".as_ref(), "/sys".as_ref());
     let laptop = metrics::laptop(&stats);
@@ -460,6 +536,10 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         terms: Default::default(),
         pending: Default::default(),
         agents: None,
+        limits: vec![],
+        rates,
+        paced: Default::default(),
+        sharing,
         procs: Value::Null,
         events: broadcast::channel(128).0,
         refresh: Arc::new(Notify::new()),
@@ -513,24 +593,43 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         state.expire_routes();
     }
 }
+/// Waits out what is left of a turn. A changed rate ends the wait early.
+async fn pace(shared: &Shared, last: Instant, rate: fn(&proto::Rates) -> u32) {
+    let (wait, paced) = {
+        let s = shared.lock().unwrap();
+        (rate(&s.rates), s.paced.clone())
+    };
+    tokio::select! {
+        _ = sleep_until(last + Duration::from_millis(wait.into())) => (),
+        _ = paced.notified() => (),
+    }
+}
 async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
-    let mut interval = tokio::time::interval(Duration::from_secs(1));
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut tick = 0u64;
+    let mut turn = 0u64;
+    let mut last = Instant::now();
+    // Whole seconds of the clock, whatever the rate: history and the idle check go by these.
+    let begun = Instant::now();
+    let (mut saved, mut checked) = (None, None);
     if !shared.lock().unwrap().demo {
         tokio::spawn(processes(shared.clone()));
     }
     loop {
-        interval.tick().await;
-        if !tick.is_multiple_of(30) && shared.lock().unwrap().connections.is_empty() {
-            tick += 1;
+        if turn > 0 {
+            pace(&shared, last, |r| r.stats).await;
+        }
+        last = Instant::now();
+        turn += 1;
+        let seconds = begun.elapsed().as_secs();
+        let store = saved != Some(seconds / 30);
+        if !store && shared.lock().unwrap().connections.is_empty() {
             continue;
         }
         let (demo, auto) = {
             let s = shared.lock().unwrap();
             (s.demo, s.mode == proto::Mode::Auto)
         };
-        if auto && tick.is_multiple_of(5) {
+        if auto && checked != Some(seconds / 5) {
+            checked = Some(seconds / 5);
             let target = shared.clone();
             tokio::spawn(async move {
                 let idle = agents::away().await;
@@ -545,12 +644,13 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
         let save = {
             let mut s = shared.lock().unwrap();
             if demo {
-                crate::demo::update(&mut s, tick)
+                crate::demo::update(&mut s, turn - 1)
             } else {
                 s.stats = monitor.sample("/proc".as_ref(), "/sys".as_ref())
             }
             s.emit(Event::Stats);
-            if tick.is_multiple_of(30) {
+            if store {
+                saved = Some(seconds / 30);
                 let stats = s.stats.clone();
                 s.history.sample(&stats);
                 (!demo).then(|| (s.dir.join("history.json"), serde_json::to_vec(&s.history)))
@@ -563,17 +663,16 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
         {
             eprintln!("Could not save history")
         }
-        tick += 1;
     }
 }
 
 // PSS collection can take longer than the stats interval on a busy host.
 async fn processes(shared: Shared) {
-    let mut interval = tokio::time::interval(Duration::from_secs(2));
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut last = Instant::now();
     let mut table = process::Table::default();
     loop {
-        interval.tick().await;
+        pace(&shared, last, |r| r.procs).await;
+        last = Instant::now();
         if shared.lock().unwrap().watchers == 0 {
             continue;
         }

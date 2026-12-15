@@ -21,37 +21,44 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Starts the service. The desktop app does this for you.
     Run {
+        /// Invented data only, for a look around.
         #[arg(long)]
         demo: bool,
+        /// Never listens on Tailscale, so no phone can connect.
         #[arg(long)]
         loopback_only: bool,
     },
+    /// One line for a status bar such as Waybar, updated as things change.
     Bar {
         #[arg(long, required = true)]
         json: bool,
     },
-    Send {
-        file: PathBuf,
-    },
+    /// Sends a file to the paired phone.
+    Send { file: PathBuf },
+    /// Shows a code for pairing a phone.
     Pair,
+    /// Lists paired phones.
     Devices,
-    Forget {
-        device_id: String,
-    },
+    /// Removes a paired phone.
+    Forget { device_id: String },
     /// Who may open a terminal on this laptop. `allow` takes the code shown on the phone.
     Terminal {
         #[arg(value_parser=["list","allow","off"])]
         action: String,
         code_or_device: Option<String>,
     },
+    /// Says whether the service is running.
     Status,
-    Hook {
-        event: String,
-    },
-    Hooks {
-        action: Action,
-    },
+    /// Used by Claude Code hooks, not by people.
+    #[command(hide = true)]
+    Hook { event: String },
+    /// A status line for Claude Code. It shows how much of your plan is used and tells Tandem too.
+    Statusline,
+    /// Prints, installs or removes the Claude Code hooks for approvals from the phone.
+    Hooks { action: Action },
+    /// Prints a systemd unit for starting at login.
     Service {
         #[arg(value_parser=["print"])]
         action: String,
@@ -231,6 +238,22 @@ pub async fn run() -> Result<()> {
             let seconds = if event == "PermissionRequest" { 122 } else { 2 };
             let _ = timeout(Duration::from_secs(seconds), hook(&event, &dir, args.port)).await;
         }
+        return Ok(());
+    }
+    if let Command::Statusline = args.cmd {
+        let mut input = String::new();
+        tokio::io::stdin()
+            .take(1 << 20)
+            .read_to_string(&mut input)
+            .await?;
+        let account = env::var_os("CLAUDE_CONFIG_DIR")
+            .and_then(|p| {
+                Path::new(&p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| ".claude".into());
+        println!("{}", crate::usage::statusline(&input, &dir?, &account));
         return Ok(());
     }
     match args.cmd {

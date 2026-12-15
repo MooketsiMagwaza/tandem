@@ -24,14 +24,24 @@ async fn send(s: &mut Socket, v: Value) {
     s.send(Message::Text(v.to_string().into())).await.unwrap()
 }
 async fn read(s: &mut Socket, kind: &str) -> Value {
-    tokio::time::timeout(Duration::from_secs(8),async{
- while let Some(Ok(Message::Text(text)))=s.next().await{
- let v:Value=serde_json::from_str(&text).unwrap();
- assert!(matches!(serde_json::from_str::<proto::Server>(&text),Ok(msg) if !matches!(msg,proto::Server::Unknown)),"Invalid response type {}",v["type"]);
- if v["type"]==kind{return v}
- }
- panic!("Disconnected before {kind}")
- }).await.unwrap()
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while let Some(Ok(frame)) = s.next().await {
+            // The service also sends pings.
+            let Message::Text(text) = frame else { continue };
+            let v: Value = serde_json::from_str(&text).unwrap();
+            assert!(
+                matches!(serde_json::from_str::<proto::Server>(&text), Ok(msg) if !matches!(msg, proto::Server::Unknown)),
+                "Invalid response type {}",
+                v["type"]
+            );
+            if v["type"] == kind {
+                return v;
+            }
+        }
+        panic!("Disconnected before {kind}")
+    })
+    .await
+    .unwrap()
 }
 fn hook(dir: &std::path::Path, port: u16) -> Child {
     let mut c = Command::new(BIN)
@@ -256,9 +266,8 @@ async fn protocol() {
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(18), async {
             loop {
-                let Some(Ok(Message::Text(t))) = desk.next().await else {
-                    panic!("lost desktop")
-                };
+                let frame = desk.next().await.expect("lost desktop").unwrap();
+                let Message::Text(t) = frame else { continue };
                 let v: Value = serde_json::from_str(&t).unwrap();
                 if v["req"] == "expire" {
                     break v["code"].clone();

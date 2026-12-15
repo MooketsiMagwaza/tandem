@@ -58,6 +58,22 @@ pub enum Client {
     SetAway {
         mode: Mode,
     },
+    SetRates {
+        rates: Rates,
+    },
+    /// What phones may do with conversations. Set on the laptop only.
+    SetSharing {
+        agents: Sharing,
+    },
+    /// Follow one conversation. Opening another replaces it.
+    ThreadOpen {
+        id: String,
+    },
+    ThreadClose,
+    AgentSay {
+        id: String,
+        text: String,
+    },
     Ping,
     PhoneDo {
         req: Value,
@@ -121,6 +137,44 @@ pub enum Mode {
     On,
     Off,
 }
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Sharing {
+    Off,
+    #[default]
+    Read,
+    Reply,
+}
+/// How often each thing is read or sent, in milliseconds.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rates {
+    pub stats: u32,
+    pub procs: u32,
+    pub agents: u32,
+    pub phone: u32,
+    pub link: u32,
+}
+impl Default for Rates {
+    fn default() -> Self {
+        Self {
+            stats: 1000,
+            procs: 2000,
+            agents: 5000,
+            phone: 30_000,
+            link: 20_000,
+        }
+    }
+}
+impl Rates {
+    /// Fast enough to be useful, slow enough not to wear the laptop out. A link silent for 45 s counts as dead.
+    pub fn sensible(&self) -> bool {
+        (500..=10_000).contains(&self.stats)
+            && (1000..=30_000).contains(&self.procs)
+            && (2000..=60_000).contains(&self.agents)
+            && (5000..=300_000).contains(&self.phone)
+            && (5000..=20_000).contains(&self.link)
+    }
+}
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Decision {
@@ -161,6 +215,9 @@ pub struct PhoneBattery {
     pub level: Option<f64>,
     pub charging: Option<bool>,
     pub temp: Option<f64>,
+    /// Until full while charging, until empty otherwise. Android's own estimate.
+    #[serde(default)]
+    pub minutes: Option<u64>,
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Notification {
@@ -219,8 +276,52 @@ pub struct Agent {
     pub updated_at: Option<i64>,
     pub tokens: Option<u64>,
     pub subagents: Option<usize>,
+    /// Tokens in the conversation right now, and how many fit when that is known.
+    #[serde(default)]
+    pub context: Option<u64>,
+    #[serde(default)]
+    pub window: Option<u64>,
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Memory in bytes and share of the processor, with everything the agent started.
+    #[serde(default)]
+    pub mem: Option<u64>,
+    #[serde(default)]
+    pub cpu: Option<f64>,
+    #[serde(default)]
+    pub command: Option<Running>,
+    /// How a message can be sent to it: queue, tmux, resume, or null when it cannot.
+    #[serde(default)]
+    pub reach: Option<String>,
+    #[serde(skip)]
+    pub pid: Option<u32>,
+    #[serde(skip)]
+    pub cwd: Option<String>,
+    #[serde(skip)]
+    pub account: Option<String>,
     pub log: Option<Vec<Value>>,
     pub approval: Option<Approval>,
+}
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Running {
+    pub text: String,
+    /// What the agent says it is for.
+    pub note: Option<String>,
+    pub since: Option<i64>,
+    /// Others running at the same time.
+    pub others: usize,
+}
+/// How much of a plan has been used.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Limit {
+    pub tool: String,
+    pub name: String,
+    /// Percent of the plan, or null when the tool does not say.
+    pub used: Option<f64>,
+    /// New tokens, when that is all there is to go by.
+    #[serde(default)]
+    pub tokens: Option<u64>,
+    pub resets_at: Option<i64>,
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Approval {
@@ -330,6 +431,30 @@ pub enum Server {
     },
     Agents {
         agents: Option<Vec<Agent>>,
+        #[serde(default)]
+        limits: Vec<Limit>,
+    },
+    Rates {
+        rates: Rates,
+    },
+    Sharing {
+        agents: Sharing,
+    },
+    /// How long a phone took to answer, in milliseconds.
+    Delay {
+        device_id: String,
+        ms: u64,
+    },
+    Thread {
+        id: String,
+        reset: bool,
+        more: bool,
+        items: Vec<Value>,
+    },
+    Said {
+        id: String,
+        ok: bool,
+        code: Option<String>,
     },
     Phone {
         online: bool,
@@ -370,6 +495,8 @@ pub enum Server {
         port: u16,
         uri: String,
         expires_at: i64,
+        /// Whether a phone can reach this laptop, which takes Tailscale.
+        tailscale: bool,
     },
     Devices {
         devices: Vec<Device>,

@@ -25,7 +25,7 @@ pub fn update(s: &mut State, tick: u64) {
             {
                 let p = s.phones.entry("demo".into()).or_default();
                 p.seen = Some(now());
-                p.phone=serde_json::from_value(json!({"at":now(),"name":"Demo phone","model":"Demo","battery":{"level":87,"charging":true,"temp":28},"network":"wifi","mem_used":3000000000u64,"mem_total":8000000000u64,"disk_used":54000000000u64,"disk_total":128000000000u64})).ok();
+                p.phone=serde_json::from_value(json!({"at":now(),"name":"Demo phone","model":"Demo","battery":{"level":87,"charging":true,"temp":28,"minutes":24},"network":"wifi","mem_used":3000000000u64,"mem_total":8000000000u64,"disk_used":54000000000u64,"disk_total":128000000000u64})).ok();
                 if let Ok(n) = serde_json::from_value(
                     json!({"id":"day","app":"Messages","package":"demo","title":"Rae","text":"See you at the park","at":now(),"app_icon":blob,"picture":blob,"actions":[{"id":"r","label":"Reply","reply":true}]}),
                 ) {
@@ -78,10 +78,21 @@ pub fn update(s: &mut State, tick: u64) {
                 }
                 .into(),
             ),
+            context: Some(84_000),
+            mem: Some(620_000_000),
+            cpu: Some(9.),
             ..Default::default()
         }];
         s.history.observe(&list, now());
         s.agents = Some(list);
         s.emit(Event::Agents)
     }
+}
+pub fn thread(id: &str) -> serde_json::Value {
+    let at = now();
+    json!({"type":"thread","id":id,"reset":true,"more":false,"items":[
+        {"at":at - 90_000,"who":"you","text":"Write tests for the sign-in route","note":null},
+        {"at":at - 60_000,"who":"tool","text":"Running tests","note":"npm test"},
+        {"at":at - 5_000,"who":"agent","text":"All twelve tests pass.","note":null},
+    ]})
 }

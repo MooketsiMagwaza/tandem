@@ -1,5 +1,5 @@
 use crate::transcript;
-use proto::Agent;
+use proto::{Agent, Limit};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -21,7 +21,7 @@ fn state(s: &str, status: &str) -> Option<&'static str> {
 pub fn project(path: &str) -> Option<String> {
     Some(Path::new(path).file_name()?.to_str()?.to_string())
 }
-fn parse(data: &[u8], bases: &[PathBuf]) -> Option<Vec<Agent>> {
+fn parse(data: &[u8], bases: &[PathBuf], account: Option<String>) -> Option<Vec<Agent>> {
     let rows: Value = serde_json::from_slice(data).ok()?;
     rows.as_array()?
         .iter()
@@ -42,6 +42,7 @@ fn parse(data: &[u8], bases: &[PathBuf]) -> Option<Vec<Agent>> {
             .unwrap_or_default();
             let status = field("status").unwrap_or("");
             let state = state(field("state").unwrap_or(status), status);
+            let over = matches!(state, Some("done" | "failed"));
             Some(Agent {
                 id: id.into(),
                 tool: "claude".into(),
@@ -54,13 +55,19 @@ fn parse(data: &[u8], bases: &[PathBuf]) -> Option<Vec<Agent>> {
                 updated_at: row["updatedAt"].as_i64().or(detail.updated),
                 tokens: detail.tokens,
                 // A session that has ended cannot have any left, whatever its transcript last said.
-                subagents: if matches!(state, Some("done" | "failed")) {
+                subagents: if over {
                     detail.subagents.map(|_| 0)
                 } else {
                     detail.subagents
                 },
                 log: detail.log,
-                approval: None,
+                context: detail.context,
+                model: detail.model,
+                command: detail.command.filter(|_| !over),
+                pid: row["pid"].as_u64().and_then(|p| u32::try_from(p).ok()),
+                cwd: cwd.map(String::from),
+                account: account.clone(),
+                ..Default::default()
             })
         })
         .collect()
@@ -79,7 +86,7 @@ pub async fn output(program: &str, args: &[&str], seconds: u64) -> Option<Vec<u8
     result.status.success().then_some(result.stdout)
 }
 /// Every Claude account on this computer: `~/.claude`, and folders like `~/.claude-2` used through CLAUDE_CONFIG_DIR.
-fn accounts(home: &Path) -> Vec<PathBuf> {
+pub fn accounts(home: &Path) -> Vec<PathBuf> {
     let mut found: Vec<_> = std::fs::read_dir(home)
         .into_iter()
         .flatten()
@@ -98,8 +105,11 @@ fn accounts(home: &Path) -> Vec<PathBuf> {
     found.truncate(6);
     found
 }
-pub async fn poll() -> Option<Vec<Agent>> {
-    let bases = std::env::var_os("HOME").map(|h| accounts(Path::new(&h)))?;
+pub async fn poll(state: PathBuf) -> (Option<Vec<Agent>>, Vec<Limit>) {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return (None, vec![]);
+    };
+    let bases = accounts(&home);
     let mut all: Vec<Agent> = Vec::new();
     let mut answered = false;
     // One at a time: each call starts a whole Claude process.
@@ -107,11 +117,13 @@ pub async fn poll() -> Option<Vec<Agent>> {
         let mut cmd = tokio::process::Command::new("claude");
         cmd.args(["agents", "--json", "--all"]).kill_on_drop(true);
         // The default folder is left unset, as Claude keeps some of its files elsewhere when it is named.
-        if base.file_name().is_some_and(|n| n == ".claude") {
+        let usual = base.file_name().is_some_and(|n| n == ".claude");
+        if usual {
             cmd.env_remove("CLAUDE_CONFIG_DIR");
         } else {
             cmd.env("CLAUDE_CONFIG_DIR", base);
         }
+        let account = (!usual).then(|| base.to_string_lossy().into_owned());
         let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(15), cmd.output()).await else {
             continue;
         };
@@ -119,7 +131,8 @@ pub async fn poll() -> Option<Vec<Agent>> {
             continue;
         }
         let dirs = bases.clone();
-        let Ok(Some(list)) = tokio::task::spawn_blocking(move || parse(&out.stdout, &dirs)).await
+        let Ok(Some(list)) =
+            tokio::task::spawn_blocking(move || parse(&out.stdout, &dirs, account)).await
         else {
             continue;
         };
@@ -130,7 +143,23 @@ pub async fn poll() -> Option<Vec<Agent>> {
             }
         }
     }
-    answered.then_some(all)
+    if all.iter().any(|a| a.tool == "claude") {
+        let panes = crate::talk::panes().await;
+        for a in &mut all {
+            a.reach = crate::talk::reach(a, &panes);
+        }
+    }
+    let (codex, limits) = tokio::task::spawn_blocking(move || {
+        let (agents, codex) = crate::codex::poll(&home);
+        let mut limits = crate::usage::poll(&state, &bases);
+        limits.extend(codex);
+        (agents, limits)
+    })
+    .await
+    .unwrap_or_default();
+    answered |= !codex.is_empty();
+    all.extend(codex);
+    (answered.then_some(all), limits)
 }
 pub async fn away() -> bool {
     let session = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
