@@ -104,7 +104,13 @@ impl Store {
             let folder = if incoming {
                 PathBuf::from(std::env::var_os("HOME").ok_or("offline")?).join("Downloads/Tandem")
             } else {
-                std::env::temp_dir()
+                // Not the system temp folder: that is often memory, and files can be large.
+                std::env::var_os("XDG_CACHE_HOME")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache")))
+                    .ok_or("offline")?
+                    .join("tandem")
             };
             std::fs::create_dir_all(&folder).map_err(|_| "offline")?;
             file = Some(tempfile::NamedTempFile::new_in(folder).map_err(|_| "offline")?)
