@@ -382,13 +382,15 @@ pub async fn start(shared: Shared) {
     loop {
         tokio::select! {
                _=tick.tick()=>{
-               if !shared.lock().unwrap().connections.keys().any(|id|id!="local"){continue}
+               if shared.lock().unwrap().connections.is_empty(){continue}
                let flags={let s=shared.lock().unwrap();caps(&s.dir,s.demo)};
         if previous!=flags{shared.lock().unwrap().emit(Event::Laptop(flags.clone()));previous=flags.clone();}
         let data=if flags["features"]["media"]=="on"{media(&shared).await}else{None};
                let volume=if flags["features"]["volume"]=="on"{crate::agents::output("wpctl",&["get-volume","@DEFAULT_AUDIO_SINK@"],2).await.and_then(|b|String::from_utf8(b).ok()?.split_whitespace().nth(1)?.parse::<f64>().ok()).map(|n|(n*100.).round().min(100.))}else{None};
                let s=shared.lock().unwrap();
-               s.emit(Event::Laptop(json!({"type":"media","source":"laptop","media":data})));
+               let playing=json!({"type":"media","source":"laptop","media":data});
+               s.emit(Event::Desktop(playing.clone()));
+               s.emit(Event::Laptop(playing));
                s.emit(Event::Laptop(json!({"type":"controls","source":"laptop","volume_media":volume,"volume_ring":null,"dnd":null})));
                }
                Ok(Event::Phone)=events.recv()=>{

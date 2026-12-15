@@ -5,7 +5,7 @@ use crate::{
     history::History,
     now,
 };
-use proto::{Agent, Client, Mode, Notification, Phone, Stats};
+use proto::{Agent, Client, Limit, Mode, Notification, Phone, Rates, Sharing, Stats};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -53,6 +53,11 @@ pub struct State {
     pub terms: BTreeMap<u64, crate::terminal::Open>,
     pub pending: Requests,
     pub agents: Option<Vec<Agent>>,
+    pub limits: Vec<Limit>,
+    pub rates: Rates,
+    /// Wakes the loops that wait for the next turn, so a new rate counts at once.
+    pub paced: Arc<Notify>,
+    pub sharing: Sharing,
     pub history: History,
     pub stats: Stats,
     pub laptop: Value,
@@ -102,11 +107,25 @@ impl State {
                 .map(|d| d.name.clone())
         }
     }
-    pub fn agents(&self) -> Value {
+    /// Phones do not get commands when conversations are not shared with them.
+    pub fn agents(&self, local: bool) -> Value {
         let list = self.agents.as_deref().unwrap_or_default();
         let agents = (self.agents.is_some() || !self.pending.0.is_empty())
             .then(|| self.pending.overlay(list));
-        json!({"type":"agents","agents":agents})
+        let hide = !local && self.sharing == Sharing::Off;
+        let agents = agents.map(|mut list| {
+            for a in list.iter_mut().filter(|_| hide) {
+                a.command = None;
+            }
+            for a in list
+                .iter_mut()
+                .filter(|_| !local && self.sharing != Sharing::Reply)
+            {
+                a.reach = None;
+            }
+            list
+        });
+        json!({"type":"agents","agents":agents,"limits":self.limits})
     }
     pub fn phone(&self) -> Value {
         let p = self
@@ -145,6 +164,9 @@ impl State {
             &self.dir.join("devices.json"),
             &serde_json::to_vec(&self.devices)?,
         )
+    }
+    fn keep(&self, name: &str, value: &impl serde::Serialize) -> bool {
+        serde_json::to_vec(value).is_ok_and(|v| auth::save(&self.dir.join(name), &v).is_ok())
     }
     pub fn expire(&mut self) {
         for id in self.pending.expired(self.active() && self.approvers > 0) {
@@ -205,7 +227,7 @@ impl State {
                     return bad();
                 }
                 let p = self.phones.entry(id.into()).or_default();
-                if p.received.is_some_and(|v| v.elapsed().as_secs() < 5) {
+                if p.received.is_some_and(|v| v.elapsed().as_secs() < 4) {
                     return None;
                 }
                 if phone
@@ -299,6 +321,23 @@ impl State {
                 self.expire();
                 self.emit(Event::All(self.away()))
             }
+            SetRates { rates } => {
+                if !rates.sensible() || !self.keep("rates.json", &rates) {
+                    return bad();
+                }
+                self.rates = rates;
+                self.paced.notify_waiters();
+                self.refresh.notify_one();
+                self.emit(Event::All(json!({"type":"rates","rates":rates})))
+            }
+            SetSharing { agents } => {
+                if !self.keep("sharing.json", &agents) {
+                    return bad();
+                }
+                self.sharing = agents;
+                self.emit(Event::All(json!({"type":"sharing","agents":agents})));
+                self.emit(Event::Agents)
+            }
             _ => return denied(),
         }
         None
@@ -306,21 +345,51 @@ impl State {
 }
 pub async fn watch(state: Shared) {
     let signal = state.lock().unwrap().refresh.clone();
+    let mut trees = crate::process::Trees::default();
     loop {
         let start = tokio::time::Instant::now();
-        let agents = agents::poll().await;
-        let seconds = {
+        let (mut agents, limits) = {
+            let dir = state.lock().unwrap().dir.clone();
+            agents::poll(dir).await
+        };
+        // Adding up memory reads a file per process, so only while somebody looks.
+        if let Some(list) = agents.as_mut()
+            && !state.lock().unwrap().connections.is_empty()
+        {
+            let pids: Vec<u32> = list.iter().filter_map(|a| a.pid).collect();
+            let sampled = tokio::task::spawn_blocking(move || {
+                let use_ = trees.sample("/proc".as_ref(), &pids);
+                (trees, use_)
+            });
+            let Ok((next, using)) = sampled.await else {
+                return;
+            };
+            trees = next;
+            for a in list {
+                if let Some((cpu, mem)) = a.pid.and_then(|p| using.get(&p)) {
+                    (a.cpu, a.mem) = (cpu.map(f64::round), mem.map(|m| m >> 20 << 20));
+                }
+            }
+        }
+        let wait = {
             let mut s = state.lock().unwrap();
             if let Some(list) = &agents {
                 s.history.observe(list, now())
             }
-            if serde_json::to_value(&s.agents).ok() != serde_json::to_value(&agents).ok() {
+            if serde_json::to_value(&s.agents).ok() != serde_json::to_value(&agents).ok()
+                || s.limits != limits
+            {
                 s.agents = agents;
+                s.limits = limits;
                 s.emit(Event::Agents)
             }
-            if s.connections.is_empty() { 30 } else { 5 }
+            if s.connections.is_empty() {
+                30_000
+            } else {
+                s.rates.agents
+            }
         };
-        tokio::select! {_=signal.notified()=>(),_=tokio::time::sleep_until(start+std::time::Duration::from_secs(seconds))=>()}
+        tokio::select! {_=signal.notified()=>(),_=tokio::time::sleep_until(start+std::time::Duration::from_millis(wait.into()))=>()}
     }
 }
 impl SharedPhone {

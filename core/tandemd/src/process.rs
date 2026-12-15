@@ -72,6 +72,8 @@ fn app(comm: &str, args: &[u8]) -> String {
     } else {
         match exe {
             "claude" | "claude-code" | "codex" | "codex-linux-x64" => exe,
+            // The kernel keeps 15 letters of a name. The command line has the rest.
+            _ if comm.len() == 15 && exe.starts_with(comm) => exe,
             _ => comm,
         }
     };
@@ -213,6 +215,79 @@ impl Table {
         list
     }
 }
+/// What each agent uses, counting everything it started.
+#[derive(Default)]
+pub struct Trees {
+    ticks: HashMap<(u32, u64), u64>,
+    total: Option<u64>,
+}
+impl Trees {
+    /// Share of the whole processor since the last call, and memory in bytes, for each of `pids`.
+    pub fn sample(
+        &mut self,
+        root: &Path,
+        pids: &[u32],
+    ) -> HashMap<u32, (Option<f64>, Option<u64>)> {
+        let total =
+            read(root.join("stat")).and_then(|s| Some(crate::metrics::ticks(s.lines().next()?)?.0));
+        let delta = total.zip(self.total).and_then(|(a, b)| a.checked_sub(b));
+        self.total = total;
+        let mut parents = HashMap::new();
+        let mut stats = HashMap::new();
+        for dir in fs::read_dir(root).into_iter().flatten().flatten() {
+            let Ok(pid) = dir.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let Some(stat) = read(dir.path().join("stat")) else {
+                continue;
+            };
+            let parent = stat
+                .rsplit_once(')')
+                .and_then(|(_, t)| t.split_whitespace().nth(1)?.parse::<u32>().ok());
+            if let (Some(parent), Some((_, time, start))) = (parent, parse(&stat)) {
+                parents.insert(pid, parent);
+                stats.insert(pid, ((pid, start), time));
+            }
+        }
+        // The nearest agent above a process owns it, so an agent inside another is not counted twice.
+        let owner = |mut pid: u32| {
+            for _ in 0..64 {
+                if pids.contains(&pid) {
+                    return Some(pid);
+                }
+                pid = *parents.get(&pid)?;
+            }
+            None
+        };
+        let mut next = HashMap::new();
+        let mut found = HashMap::new();
+        for (pid, (key, time)) in stats {
+            let Some(top) = owner(pid) else { continue };
+            next.insert(key, time);
+            let dir = root.join(pid.to_string());
+            let mem = read(dir.join("smaps_rollup"))
+                .and_then(|s| kb(&s, "Pss:"))
+                .or_else(|| kb(&read(dir.join("status"))?, "VmRSS:"));
+            let used = time.saturating_sub(self.ticks.get(&key).copied().unwrap_or(time));
+            let sum = found.entry(top).or_insert((0u64, 0u64));
+            sum.0 += used;
+            sum.1 += mem.unwrap_or(0);
+        }
+        self.ticks = next;
+        found
+            .into_iter()
+            .map(|(pid, (used, mem))| {
+                (
+                    pid,
+                    (
+                        delta.and_then(|d| share(used, d)),
+                        Some(mem).filter(|m| *m > 0),
+                    ),
+                )
+            })
+            .collect()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +347,36 @@ mod tests {
                 assert_eq!(v[0].cpu, Some(20.))
             }
         }
+    }
+    #[test]
+    fn agents_with_all_they_started() {
+        let root = tempfile::tempdir().unwrap();
+        let put = |pid: u32, parent: u32, ticks: u64, kb: u64| {
+            let dir = root.path().join(pid.to_string());
+            fs::create_dir_all(&dir).unwrap();
+            let rest = "0 ".repeat(9);
+            fs::write(
+                dir.join("stat"),
+                format!("{pid} (x) S {parent} {rest}{ticks} 0 0 0 0 0 0 0 7 0"),
+            )
+            .unwrap();
+            fs::write(dir.join("status"), format!("VmRSS: {kb} kB")).unwrap();
+        };
+        let cpu =
+            |n: u64| fs::write(root.path().join("stat"), format!("cpu {n} 0 0 0 0 0 0 0")).unwrap();
+        // 10 started 11, which started another agent 12, which started 13; 20 has nothing to do with it
+        cpu(1000);
+        for (pid, parent) in [(10, 1), (11, 10), (12, 11), (13, 12), (20, 1)] {
+            put(pid, parent, 0, 100);
+        }
+        let mut t = Trees::default();
+        let first = t.sample(root.path(), &[10, 12]);
+        assert_eq!(first[&10], (None, Some(200 * 1024)));
+        cpu(1100);
+        put(11, 10, 25, 100);
+        put(13, 12, 50, 300);
+        let next = t.sample(root.path(), &[10, 12]);
+        assert_eq!(next[&10], (Some(25.), Some(200 * 1024)));
+        assert_eq!(next[&12], (Some(50.), Some(400 * 1024)));
     }
 }

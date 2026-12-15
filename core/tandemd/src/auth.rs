@@ -118,7 +118,9 @@ impl Code {
                 .collect::<String>()
         };
         let value = format!("{}-{}-{}", part(), part(), part());
-        let host = tails()
+        let addresses = tails();
+        let tailscale = !addresses.is_empty();
+        let host = addresses
             .into_iter()
             .min_by_key(|v| v.is_ipv6())
             .map(|ip| ip.to_string())
@@ -130,7 +132,7 @@ impl Code {
             .append_pair("port", &port.to_string())
             .append_pair("code", &value)
             .append_pair("name", &hostname().unwrap_or_default());
-        let msg = json!({"type":"pairing","code":value,"host":host,"port":port,"uri":uri.as_str(),"expires_at":now()+600000});
+        let msg = json!({"type":"pairing","code":value,"host":host,"port":port,"uri":uri.as_str(),"expires_at":now()+600000,"tailscale":tailscale});
         (
             Self {
                 value,

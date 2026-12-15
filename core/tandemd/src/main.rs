@@ -2,6 +2,7 @@ mod agents;
 mod approval;
 mod auth;
 mod cli;
+mod codex;
 mod demo;
 mod files;
 mod history;
@@ -13,8 +14,11 @@ mod process;
 mod server;
 mod state;
 mod system;
+mod talk;
 mod terminal;
+mod thread;
 mod transcript;
+mod usage;
 
 fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
