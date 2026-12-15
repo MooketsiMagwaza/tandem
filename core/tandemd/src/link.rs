@@ -160,7 +160,8 @@ impl State {
                 }
                 self.emit(Event::Desktop(v))
             }
-            "laptop_do" if !local => {
+            // The desktop app may work this laptop's player too. Everything else it can do by itself.
+            "laptop_do" if !local || v["action"] == "media" => {
                 if self.demo {
                     return Some(fail(&req, "not_allowed"));
                 }
