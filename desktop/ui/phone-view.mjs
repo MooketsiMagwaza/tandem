@@ -81,12 +81,7 @@ export function views({ el, button, image, run, request, say, ago }) {
     }
     input.oninput = draw
     input.onchange = () => change(+input.value)
-    input.onwheel = (e) => {
-      e.preventDefault()
-      input.value = +input.value - Math.sign(e.deltaY) * (max === 100 ? 2 : 5000)
-      draw()
-      input.onchange()
-    }
+    // The wheel scrolls the page. It must never turn the volume or jump in a song on the way past.
     input.step = max === 100 ? 1 : 1000
     ticks.classList.toggle('playing', playing)
     ticks.append(...points)
@@ -102,7 +97,10 @@ export function views({ el, button, image, run, request, say, ago }) {
     for (const op of ['previous', m.playing ? 'pause' : 'play', 'next'])
       buttons.append(round(op, op[0].toUpperCase() + op.slice(1), () => run('media', { do: op })))
     info.append(el('strong', m.title), el('p', m.artist), buttons)
-    top.append(...image(m.art), info)
+    const art = image(m.art)
+    // Its place is kept while the cover loads, so the page below does not jump.
+    art.forEach((e) => (e.className = 'art'))
+    top.append(...art, info)
     box.append(top)
     if (m.duration_ms && m.position_ms != null) {
       const bar = dots(

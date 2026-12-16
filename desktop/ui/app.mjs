@@ -11,6 +11,9 @@ import {
   metrics,
   readings,
   store,
+  uses,
+  bytes,
+  thousands,
 } from './store.mjs'
 import { panel } from './panel.mjs'
 import { simulation } from './demo.mjs'
@@ -18,6 +21,8 @@ import { connect } from './socket.mjs'
 import { settings } from './settings.mjs'
 import { orbFor } from './orbs.mjs'
 import { terminal } from './terminal.mjs'
+import { refresh as rates } from './refresh.mjs'
+import { conversation } from './talk.mjs'
 
 const demo = new URLSearchParams(location.search).has('demo')
 const state = store()
@@ -64,9 +69,10 @@ const lab = { needs: 'Needs you', work: 'Working', idle: 'Idle', done: 'Done', f
 function drawAgents() {
   const q = A.find((a) => a.s === 'needs')
   const focused = document.activeElement?.dataset.ag
-  $('#needbox').innerHTML = q
-    ? `<button class="need"><canvas data-orb="needs"></canvas><div><strong></strong><small></small></div>${ic(I.go)}</button>`
-    : ''
+  // A new canvas is blank until its first frame, so cards stay and only what they say changes.
+  if (!q) $('#needbox').replaceChildren()
+  else if (!$('.need'))
+    $('#needbox').innerHTML = `<button class="need"><canvas data-orb="needs"></canvas><div><strong></strong><small></small></div>${ic(I.go)}</button>`
   if (q) {
     $('.need').dataset.ag = q.id
     Object.assign($('.need canvas').dataset, { orb: orbName(q), key: 'need' + q.id })
@@ -75,19 +81,27 @@ function drawAgents() {
   }
   const order = ['needs', 'work', 'idle', 'done', 'failed']
   flip($('#aglist'), () => {
-    const box = $('#aglist')
-    box.replaceChildren()
+    const box = $('#aglist'),
+      old = new Map([...box.children].map((e) => [e.dataset.id, e])),
+      cards = []
     for (const a of [...A].sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s))) {
-      const card = document.createElement('button')
+      const kept = old.get(String(a.id)),
+        card = kept ?? document.createElement('button')
       card.className = 'ag ' + a.s + (order.indexOf(a.s) > 1 ? ' quiet' : '')
       card.dataset.ag = card.dataset.id = a.id
-      card.innerHTML = '<canvas></canvas><div><em></em><strong></strong><p></p></div>'
+      if (!kept) card.innerHTML = '<canvas></canvas><div><em></em><strong></strong><p></p><div class="uses"></div><code class="running"></code></div>'
       Object.assign(card.firstChild.dataset, { orb: orbName(a), key: a.id })
-      card.querySelector('em').textContent = lab[a.s]
+      card.querySelector('em').textContent = lab[a.s] + (a.tool === 'codex' ? ' · Codex' : '')
+      card.querySelector('.uses').replaceChildren(...uses(a).map(word))
+      card.querySelector('.running').textContent = a.command?.text.split('\n')[0] ?? ''
+      card.querySelector('.running').hidden = !a.command || a.s === 'needs'
       card.querySelector('strong').textContent = a.t
       card.querySelector('p').textContent = a.d
-      box.append(card)
+      cards.push(card)
     }
+    for (const e of old.values()) if (!cards.includes(e)) e.remove()
+    // Moving a card that is already in place would restart whatever it is doing.
+    cards.forEach((e, i) => box.children[i] !== e && box.insertBefore(e, box.children[i] ?? null))
   })
   if (focused)
     $$('[data-ag]')
@@ -95,22 +109,49 @@ function drawAgents() {
       ?.focus({ preventScroll: true })
   $('#agsum').textContent =
     !demo && !state.agents ? dash : A.filter((a) => a.s == 'work').length + ' working'
-  $('#aglist').dataset.empty = A.length ? '' : state.agents ? 'No agents' : dash
-  const selected = A.find((a) => a.id === cur?.id) ?? A[0]
-  $('#activity').replaceChildren()
-  if (selected) {
-    const title = document.createElement('h2')
-    title.textContent = selected.t
-    $('#activity').append(title)
-    for (const [time, line] of selected.log) {
-      const p = document.createElement('p')
-      p.textContent = time + ' · ' + line
-      $('#activity').append(p)
-    }
-  }
+  $('#aglist').dataset.empty = A.length ? '' : state.agents
+    ? 'No agents are running'
+    : state.online
+      ? 'Nothing from Claude Code or Codex yet. Start one and it shows up here.'
+      : dash
+  drawLimits()
   live()
   still()
 }
+const word = (text) => Object.assign(document.createElement('span'), { textContent: text })
+const tools = { codex: 'Codex', claude: 'Claude' }
+function drawLimits() {
+  const box = $('#limits'),
+    list = state.limits ?? []
+  while (box.children.length > list.length) box.lastChild.remove()
+  while (box.children.length < list.length) {
+    const e = document.createElement('div')
+    e.className = 'limit'
+    e.innerHTML = '<b></b><strong></strong><i></i><i></i><span></span>'
+    box.append(e)
+  }
+  list.forEach((l, i) => {
+    const e = box.children[i],
+      left = l.resets_at == null ? null : Math.max(0, l.resets_at - Date.now()) / 60000
+    e.children[0].textContent = l.used == null ? count(l.tokens) : fmt(l.used, '%')
+    e.children[2].hidden = e.children[3].hidden = l.used == null
+    e.children[1].textContent = (tools[l.tool] ?? l.tool) + ', ' + l.name.toLowerCase()
+    // Whole dots only
+    e.children[3].style.width = `round(up, ${clamp(l.used, 0, 100)}%, 8px)`
+    e.children[4].textContent =
+      left == null
+        ? l.used == null
+          ? 'new tokens'
+          : 'of your plan used'
+        : 'New in ' +
+          (left >= 2880
+            ? Math.round(left / 1440) + ' days'
+            : left >= 60
+              ? Math.round(left / 60) + ' h'
+              : Math.ceil(left) + ' min')
+  })
+}
+const count = (n) => (n == null ? dash : Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
 let sort = 'cpu'
 function drawProcs() {
   const v = (p) => (sort == 'cpu' ? p.c : p.m),
@@ -288,9 +329,10 @@ $('#look').addEventListener('click', (e) => {
 
 /* tabs */
 const wide = matchMedia('(min-width:760px)')
-const tabs = ['home', 'link', 'agents', 'processes', 'day', 'look'],
+const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
   tn = {
     link: 'Phone',
+    files: 'Files',
     home: 'Home',
     agents: 'Agents',
     processes: 'Running',
@@ -301,15 +343,10 @@ $('nav').insertAdjacentHTML(
   'beforeend',
   tabs.map((k) => `<button data-tab="${k}">${ic(I[k])}${tn[k]}</button>`).join(''),
 )
-const side = () => (wide.matches ? 'Y' : 'X')
-let axis = side()
 function place(snap = false) {
   const pill = $('#pill')
-  // When the bar turns into a rail the highlight has to land at once, or it flies across the window.
-  if (axis !== side()) snap = true
-  axis = side()
   if (snap) pill.style.transition = 'none'
-  pill.style.transform = `translate${axis}(${tabs.indexOf(tab) * 100}%)`
+  pill.style.transform = `translateX(${tabs.indexOf(tab) * 100}%)`
   if (snap) {
     pill.getBoundingClientRect()
     pill.style.transition = ''
@@ -337,16 +374,17 @@ function go(k) {
     e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
   )
   if (d) {
-    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.read,.plot,.sw>*,.chips')]
+    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.read,.plot,.sw>*,.chips,.target,.picks,.drop,.moves')]
       .slice(0, 14)
       .forEach((e, i) =>
         an(
           e,
           [
-            { translate: `${d * 70}px 0`, opacity: 0 },
-            { translate: '0 0', opacity: 1 },
+            // Nothing starts invisible: a page that is empty for a moment looks like a flash.
+            { translate: `${d * 34}px 0` },
+            { translate: '0 0' },
           ],
-          { delay: i * 28 },
+          { delay: i * 10, duration: 320, easing: 'cubic-bezier(.22,.9,.25,1)' },
         ),
       )
   }
@@ -365,19 +403,41 @@ $('nav').addEventListener('click', (e) => {
 /* agent detail */
 let from = null,
   cur = null
-const det = $('#detail')
+const det = $('#detail'),
+  about = document.createElement('div')
+about.className = 'about'
 function fill(a) {
   cancel()
   cur = a
+  if (!about.isConnected) det.replaceChildren(about, talk.box)
+  const scrolled = about.scrollTop
   const n = a.s == 'needs'
   det.style.setProperty('--dbg', n ? 'var(--field)' : 'var(--c)')
   det.style.setProperty('--dfg', n ? 'var(--fink)' : 'var(--ink)')
 
-  det.innerHTML = `<div class="dh"><button class="back" aria-label="Back">${ic(I.back)}</button><canvas></canvas><h2></h2><p></p></div><div class="pad">${n ? '<div class="ask"><strong></strong><code></code><p></p><div class="two"><button class="hold"><i></i><span>Hold to approve</span></button><button class="deny">Deny</button></div></div>' : ''}<div class="facts"><div><b></b>running</div><div><b></b>tokens</div><div><b></b>subagents</div></div><h3>What it’s been doing</h3><ul class="log"></ul></div>`
+  about.innerHTML = `<div class="dh"><button class="back" aria-label="Back">${ic(I.back)}</button><canvas></canvas><h2></h2><p></p></div><div class="pad">${n ? '<div class="ask"><strong></strong><code></code><p></p><div class="two"><button class="hold"><i></i><span>Hold to approve</span></button><button class="deny">Deny</button></div></div>' : ''}<div class="facts"><div><b></b>running</div><div><b></b>tokens used</div><div><b></b>subagents</div><div><b></b>memory</div><div><b></b>CPU</div><div><b></b><span class="ctx">context</span></div></div><div class="running" hidden><small></small><span></span></div><h3>What it’s been doing</h3><ul class="log"></ul></div>`
   Object.assign($('.dh canvas').dataset, { orb: orbName(a), key: 'open' + a.id })
   $('.dh h2').textContent = a.t
-  $('.dh p').textContent = lab[a.s] + ' in ' + a.p
-  $$('.facts b').forEach((e, i) => (e.textContent = [a.run.replace(' ', ''), a.tok, a.sub][i]))
+  $('.dh p').textContent = lab[a.s] + ' in ' + a.p + (a.model ? ' · ' + a.model : '')
+  const figures = [
+    a.run.replace(' ', ''),
+    a.tok,
+    a.sub,
+    bytes(a.mem)?.replace(' ', '') ?? dash,
+    a.cpu == null ? dash : Math.round(a.cpu) + '%',
+    a.context == null ? dash : a.window ? Math.round((a.context / a.window) * 100) + '%' : thousands(a.context),
+  ]
+  if (a.window) $('.ctx').textContent = 'of context'
+  const run = about.querySelector('.running')
+  run.hidden = !a.command || n
+  if (a.command) {
+    run.firstChild.textContent =
+      (a.command.note ?? 'Running now') +
+      (a.command.since ? ' · ' + ago(a.command.since) : '') +
+      (a.command.others ? ` · ${a.command.others} more` : '')
+    run.lastChild.textContent = a.command.text
+  }
+  $$('.facts b').forEach((e, i) => (e.textContent = figures[i]))
   for (const [time, text] of a.log) {
     const li = document.createElement('li')
     li.append(document.createElement('time'), document.createTextNode(text))
@@ -393,6 +453,8 @@ function fill(a) {
     $('.two').hidden = !req
     if (req) bindDecision(a)
   }
+  about.scrollTop = scrolled
+  talk.show(a)
   still()
 }
 const clip = (e) => {
@@ -439,6 +501,7 @@ function shut() {
       })
   const end = () => {
     det.classList.remove('on')
+    talk.close()
     det.replaceChildren()
     cur = null
     refresh()
@@ -590,7 +653,7 @@ function events() {
         type: 'call',
         call: { state: 'ringing', name: 'Mira Ellis', number: '+1 202 555 0142' },
       })
-    if (det.classList.contains('on')) det.classList.remove('on')
+    if (det.classList.contains('on')) shut()
     if (k == 'term') Object.assign(state.devices[0], { terminal: 'asking', check: 'K7QM-2XRD-WN4T' })
     if (k == 'shell')
       state.terminals = [{ id: '1', device_id: 'demo', name: 'Pixel 8', since: Date.now() }]
@@ -665,7 +728,9 @@ function update(m) {
     })
   switch (m.type) {
     case 'stats':
+      pace(m)
       sample(laptop, state.stats)
+      if (state.stats.battery === null) pc.withoutBattery()
       if (tab === 'processes') procSummary()
       if (['home', 'link'].includes(tab)) {
         live()
@@ -702,6 +767,7 @@ function update(m) {
         say({ allow: 'Approved', deny: 'Denied', expired: 'Expired' }[m.decision] ?? dash)
       break
     case 'procs':
+      pace(m)
       P = (m.procs ?? []).map((p) => ({
         n: p.name ?? dash,
         d: p.detail ?? dash,
@@ -747,12 +813,19 @@ function update(m) {
       pending.clear()
       break
     case 'pong':
-      return
+    case 'delay':
+    case 'rates':
+      return pace(m)
+    case 'thread':
+    case 'said':
+      return talk.update(m)
   }
   if (m.type === 'offline') wake()
   controls(m.type)
   if (['devices', 'terminals', 'offline', 'welcome'].includes(m.type)) shell()
   link(m)
+  pace(m)
+  talk.update(m)
   if (m.type === 'devices' && state.devices && !state.devices.some((d) => d.kind === 'phone')) {
     Object.assign(mobile.S, readings(null, true), { model: null, network: null, seen: null })
     for (const h of Object.values(mobile.H)) h.fill(null)
@@ -764,6 +837,9 @@ function update(m) {
 const send = demo ? () => false : connect(state, update)
 const controls = settings(state, demo, send, look, go)
 const link = phoneLink(state, demo, send, go)
+const pace = rates(state, demo, send),
+  talk = conversation(demo, send, sim?.talks)
+if (demo) state.limits = sim.limits
 if (demo) state.devices = [{ id: 'demo', name: 'Pixel 8', kind: 'phone', online: true, terminal: 'on' }]
 const shell = terminal(state, demo, send, go)
 if (demo) {
@@ -772,6 +848,7 @@ if (demo) {
     batt: 68,
     charging: false,
     model: 'Pixel 8',
+    minutes: 612,
     network: 'wifi',
     seen: Date.now(),
     temp: 32,
@@ -812,7 +889,7 @@ function frame(ms) {
   clock += Math.min(0.05, (ms - last) / 1000) * L.speed
   last = ms
   paint(clock, false)
-  if (det.classList.contains('on') || ['home', 'link', 'agents'].includes(tab))
+  if (det.classList.contains('on') || ['home', 'link', 'files', 'agents'].includes(tab))
     raf = requestAnimationFrame(frame)
 }
 function cancelScreenAnimations(container) {
@@ -884,7 +961,7 @@ addEventListener('keydown', (e) => {
     return $('dialog').showModal()
   }
   if (det.classList.contains('on')) return
-  if (/^[1-6]$/.test(k)) {
+  if (/^[1-7]$/.test(k)) {
     go(tabs[+k - 1])
     refresh()
   }

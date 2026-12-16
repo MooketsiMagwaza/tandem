@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { once } from 'node:events'
 import { serve } from './mock-server.mjs'
 
-const profile = await mkdtemp(join(tmpdir(), 'tandem-'))
+const scratch = join(import.meta.dirname, '../build/tmp')
+await mkdir(scratch, { recursive: true })
+const profile = await mkdtemp(join(scratch, 'shots-'))
 const output = process.argv[2] ?? 'build/shots'
 await mkdir(output, { recursive: true })
 let mock = await serve(0),
@@ -224,12 +225,15 @@ try {
           const transfer = new DataTransfer()
           transfer.items.add(new File([new Uint8Array(8*1048576)],'Coast.png',{type:'image/png'}))
           window.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,cancelable:true}))
-          document.querySelector('#transfers').scrollIntoView({block:'center'})
           return true
         })()`)
         await wait(350)
+        await shot('files')
+        await click('.sendall')
+        await wait(350)
         await shot('uploading')
-        await click('#transfers button')
+        await click('#files .move button')
+        await click('[data-tab=link]')
         await run("document.querySelector('#quick input').focus()")
         await shot('slider-focus')
         await run("document.querySelector('#quick input').blur()")

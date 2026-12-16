@@ -8,6 +8,9 @@ export const ago = (time, now = Date.now()) => {
   const m = Math.max(0, Math.floor((now - time) / 60000))
   return m < 1 ? 'Now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h'
 }
+/** Minutes the way a person says them. */
+export const lasting = (n) =>
+  n == null ? dash : n < 60 ? n + ' min' : n < 2880 ? Math.floor(n / 60) + ' h ' + (n % 60) + ' min' : Math.round(n / 1440) + ' days'
 export function readings(s = {}, phone = false) {
   s ??= {}
   const b = s.battery
@@ -43,9 +46,13 @@ export function metrics(s, phone = false) {
       'Battery',
       () => s.batt,
       () => {
-        if (phone)
-          return ['Battery', s.charging == null ? dash : s.charging ? 'Charging' : 'On battery']
-        const time = s.minutes == null ? dash : s.minutes + ' min'
+        const time = lasting(s.minutes)
+        if (phone) {
+          if (s.charging == null) return ['Battery', dash]
+          if (s.charging)
+            return ['Charging', s.batt >= 100 ? 'Full' : time === dash ? 'Working out how long' : time + ' to full']
+          return ['On battery', time === dash ? dash : time + ' left']
+        }
         switch (s.state) {
           case 'charging':
             return ['Plugged in', time === dash ? dash : time + ' to full']
@@ -136,6 +143,14 @@ export function agent(a, now = Date.now()) {
     sub: a.subagents ?? dash,
     kids: a.subagents,
     doing: a.doing,
+    tool: a.tool ?? 'claude',
+    model: a.model,
+    cpu: a.cpu ?? null,
+    mem: a.mem ?? null,
+    context: a.context ?? null,
+    window: a.window ?? null,
+    command: a.command ?? null,
+    reach: a.reach ?? null,
     log: (a.log ?? []).map((l) => [ago(l.at, now), l.text ?? dash]),
     request,
   }
@@ -180,11 +195,18 @@ export function receive(state, m) {
       if (m.protocol !== 1) return false
       Object.assign(state, { online: true, laptop: m.laptop, away: m.away, demo: m.demo === true })
       break
-    case 'stats':
     case 'agents':
+      state.agents = m.agents
+      state.limits = m.limits ?? []
+      break
+    case 'rates':
+    case 'stats':
     case 'procs':
     case 'devices':
       state[m.type] = m[m.type]
+      break
+    case 'sharing':
+      state.sharing = m.agents
       break
     case 'terminals':
       state.terminals = m.open ?? []
@@ -217,10 +239,28 @@ export function receive(state, m) {
     case 'controls':
     case 'transfer':
     case 'pong':
+    case 'delay':
+    case 'thread':
+    case 'said':
       break
     default:
       return false
   }
   return true
 }
+export const bytes = (n) =>
+  n == null ? null : n >= 1e9 ? (n / 2 ** 30).toFixed(1) + ' GB' : Math.round(n / 2 ** 20) + ' MB'
+export const thousands = (n) =>
+  n == null ? null : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n)
+/** Memory, processor and how full the conversation is, leaving out what is not known. */
+export const uses = (a) =>
+  [
+    bytes(a.mem),
+    a.cpu == null ? null : Math.round(a.cpu) + '% CPU',
+    a.context == null
+      ? null
+      : a.window
+        ? Math.round((a.context / a.window) * 100) + '% context'
+        : thousands(a.context) + ' context',
+  ].filter(Boolean)
 export const backoff = (n) => Math.min(30000, 500 * 2 ** Math.max(0, n))

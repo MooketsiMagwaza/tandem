@@ -82,6 +82,7 @@ export function simulation({ clamp, rnd, hash }) {
   const A = [
     {
       id: 0,
+      mem: 5.6e8, cpu: 0, context: 48000, reach: null,
       s: 'needs',
       t: 'Fix login redirect',
       p: 'web-shop',
@@ -98,6 +99,7 @@ export function simulation({ clamp, rnd, hash }) {
     },
     {
       id: 1,
+      mem: 1.9e9, cpu: 21, context: 126000, reach: 'tmux', command: { text: 'npm test -- auth', note: 'Run the sign-in tests', since: Date.now() - 65000, others: 1 },
       s: 'work',
       t: 'Write API tests',
       p: 'web-shop',
@@ -115,6 +117,7 @@ export function simulation({ clamp, rnd, hash }) {
     },
     {
       id: 2,
+      tool: 'codex', mem: 4.1e8, cpu: 3, context: 88000, window: 272000, reach: 'queue', command: { text: 'rg -l "TODO" docs', note: null, since: Date.now(), others: 0 },
       s: 'work',
       t: 'Tidy up the docs',
       p: 'notes-app',
@@ -131,6 +134,7 @@ export function simulation({ clamp, rnd, hash }) {
     },
     {
       id: 3,
+      mem: 3.9e8, cpu: 0, context: 91000, reach: null,
       s: 'idle',
       t: 'Portfolio animations',
       p: 'portfolio',
@@ -145,6 +149,7 @@ export function simulation({ clamp, rnd, hash }) {
     },
     {
       id: 4,
+      reach: 'resume', context: 64000,
       s: 'done',
       t: 'Refactor the parser',
       p: 'compiler',
@@ -190,6 +195,43 @@ export function simulation({ clamp, rnd, hash }) {
     )
   })
   A[0].request = { command: 'npm run db:migrate', id: 'demo', expires_at: Infinity }
+  const min = 60000,
+    at = (m) => Date.now() - m * min
+  const talks = {
+    0: [
+      { at: at(12), who: 'you', text: 'People get stuck in a loop after signing in. Can you fix it?' },
+      { at: at(4), who: 'agent', text: 'Found it. `session.ts` saves the page **after** it redirects, so it always goes back to sign-in.' },
+      { at: at(1), who: 'tool', text: 'Editing session.ts' },
+      { at: at(0), who: 'agent', text: 'The fix needs one new column, so I’d like to run the migration.' },
+    ],
+    1: [
+      { at: at(31), who: 'you', text: 'Write tests for the sign-in API' },
+      { at: at(12), who: 'tool', text: 'Reading 6 files' },
+      { at: at(9), who: 'agent', text: 'I’ll cover signing in, a wrong password and an expired session. Two helpers are writing the last two.' },
+      { at: at(3), who: 'tool', text: 'Editing auth.test.ts' },
+      { at: at(1), who: 'tool', text: 'Running tests', note: 'npm test -- auth' },
+      { at: at(0), who: 'agent', text: '32 of 34 pass. The other two fail because the clock isn’t frozen:\n\n```\nvi.setSystemTime(start)\n```\n\nAdding that now.' },
+    ],
+    2: [
+      { at: at(6), who: 'you', text: 'Tidy up the docs and fix broken links' },
+      { at: at(3), who: 'tool', text: 'Searching files', note: 'rg -l "TODO" docs' },
+      { at: at(0), who: 'agent', text: 'Nine links are broken. Seven only moved, so I can fix those myself.' },
+    ],
+    3: [
+      { at: at(60), who: 'you', text: 'Make the cards spring when they appear' },
+      { at: at(20), who: 'agent', text: 'Done. They now land one after another, and stay still when motion is off.' },
+    ],
+    4: [
+      { at: at(66), who: 'you', text: 'Split the parser into smaller files' },
+      { at: at(14), who: 'agent', text: 'Finished. All 212 tests pass and nothing outside the parser changed.' },
+    ],
+  }
+  const limits = [
+    { tool: 'claude', name: '5 hours', used: 48, resets_at: Date.now() + 131 * min },
+    { tool: 'claude', name: 'Week', used: 27, resets_at: Date.now() + 6900 * min },
+    { tool: 'codex', name: '5 hours', used: 34, resets_at: Date.now() + 97 * min },
+    { tool: 'codex', name: 'Week', used: 61, resets_at: Date.now() + 5200 * min },
+  ]
   let n = 0
   function tick() {
     n++
@@ -209,5 +251,5 @@ export function simulation({ clamp, rnd, hash }) {
       H[k].shift()
     }
   }
-  return { S, H, M, A, P, runs, D, left, tick }
+  return { S, H, M, A, P, runs, D, talks, limits, left, tick }
 }

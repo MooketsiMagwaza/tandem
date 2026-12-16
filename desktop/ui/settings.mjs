@@ -1,5 +1,5 @@
 import qr from './qrcode.mjs'
-import { $, $$, L, T, say } from './common.mjs'
+import { $, $$, L, T, an, say } from './common.mjs'
 import { ago, dash } from './store.mjs'
 
 function showQR(uri) {
@@ -20,11 +20,59 @@ function showQR(uri) {
 export function settings(state, demo, send, look, home) {
   const invoke = window.__TAURI__?.core.invoke
   const reload = (simulate) => location.replace(location.pathname + (simulate ? '?demo' : ''))
+  const parts = {
+    style: 'Style',
+    phone: 'Phone',
+    refresh: 'Refresh',
+    agents: 'Agents',
+    app: 'App',
+  }
+  function part(name) {
+    for (const e of $$('#look [data-part]')) e.hidden = e.dataset.part !== name
+    for (const b of $('#parts').children) b.setAttribute('aria-selected', b.dataset.to === name)
+    $('#look').scrollTop = 0
+    const shown = $$('#look [data-part]:not([hidden]) > *')
+    shown.forEach((e, i) =>
+      an(e, [{ translate: '0 26px', opacity: 0 }, { translate: '0 0', opacity: 1 }], { delay: i * 40 }),
+    )
+  }
+  for (const [k, name] of Object.entries(parts)) {
+    const b = document.createElement('button')
+    b.setAttribute('role', 'tab')
+    b.dataset.to = k
+    b.textContent = name
+    b.onclick = () => part(k)
+    $('#parts').append(b)
+  }
+  part('style')
+  document.addEventListener('part', (e) => part(e.detail))
+  if (demo) state.sharing = 'read'
+  const notes = {
+    off: 'Your phone sees names and progress, not what is said or run',
+    read: 'Your phone can also read what is said and run',
+    reply: 'Anyone holding your unlocked phone can tell an agent what to do on this laptop',
+  }
+  function share() {
+    for (const b of $$('#sharing button')) {
+      b.disabled = !demo && !state.online
+      b.setAttribute('aria-pressed', b.dataset.share === state.sharing)
+    }
+    $('#sharenote').textContent = notes[state.sharing] ?? dash
+  }
+  $('#sharing').onclick = (e) => {
+    const agents = e.target.dataset.share
+    if (!agents) return
+    if (demo) {
+      state.sharing = agents
+      share()
+    } else send('set_sharing', { agents })
+  }
   $('#demo').textContent = demo ? 'Return to live' : 'Try the demo'
   $('#demo').onclick = () => reload(!demo)
   $('#try').onclick = () => reload(true)
   $('#badge').onclick = () => {
     home('look')
+    part('app')
     $('#demo').focus()
   }
   $('#keys').onclick = () => $('dialog').showModal()
@@ -68,6 +116,14 @@ export function settings(state, demo, send, look, home) {
       ? ''
       : new Date(Math.max(0, p.expires_at - Date.now() + 999)).toISOString().slice(14, 19) + ' left'
     $('#pair').textContent = p ? 'Cancel' : 'Get a code'
+    // Without Tailscale nothing can reach this laptop, so a code would only waste the person's time.
+    const blocked = p?.tailscale === false
+    $('.pair h2').textContent = blocked ? 'Turn on Tailscale first' : 'Pair a phone'
+    $('.pair h2 + p').textContent = blocked
+      ? 'Phone and laptop find each other through Tailscale. Turn it on here, then try again.'
+      : 'Scan with Tandem or type the code'
+    $('#code').hidden = $('#expiry').hidden = blocked
+    if (blocked) $('#qr').hidden = true
   }
   $('#ring').onclick = () => {
     if (send('ring_phone')) say('Ring requested')
@@ -95,6 +151,10 @@ export function settings(state, demo, send, look, home) {
     }
     look()
   }
+  // Only Omarchy has a theme accent to follow.
+  invoke?.('accent')
+    .then((c) => ($('#follow').parentElement.hidden = !c))
+    .catch(() => 0)
   $('#follow').onclick = () => {
     L.follow = !L.follow
     if (L.follow) accent()
@@ -107,6 +167,7 @@ export function settings(state, demo, send, look, home) {
       .then((v) => ($('#hooks').textContent = v ?? 'Status unavailable'))
       .catch(() => {})
   function update(type) {
+    share()
     $('#badge').hidden = !(demo || state.demo)
     $('#disconnected').hidden = demo || state.online
     $('#status').textContent = demo
