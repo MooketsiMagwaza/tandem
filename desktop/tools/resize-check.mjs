@@ -3,7 +3,6 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 const root = path.join(import.meta.dirname, '../ui'),
   out = process.argv[2],
@@ -17,7 +16,9 @@ const server = http.createServer((q, r) => {
   )
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const home = fs.mkdtempSync(path.join(process.env.CHECK_TMP ?? os.tmpdir(), 'resize-')),
+const scratch = path.join(import.meta.dirname, '../build/tmp')
+fs.mkdirSync(scratch, { recursive: true })
+const home = fs.mkdtempSync(path.join(scratch, 'resize-')),
   browser = spawn('chromium', ['--headless=new', '--hide-scrollbars', '--remote-debugging-port=0', '--user-data-dir=' + home, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
 const port = await new Promise((r) => {
   let b = ''
@@ -65,16 +66,19 @@ return o}`)
 const sizes = [
   [1240, 680], [615, 680], [615, 330], [1240, 330], [405, 680], [820, 680], [300, 680], [760, 420], [1880, 1000], [280, 260], [2560, 1440], [1240, 680, 1.5],
 ]
-for (const t of ['home', 'link', 'agents', 'processes', 'day', 'look']) {
+const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app']
+for (const page of pages) {
+  const [t, part] = page.split(' ')
   await run(`document.querySelector('[data-tab=${t}]').click()`)
+  if (part) await run(`document.querySelector('[data-to=${part}]').click()`)
   await wait(950)
   for (const [x, y, z] of sizes) {
     await size(x, y, z)
     const early = (await run(`new Promise(r=>requestAnimationFrame(()=>r(audit())))`)) ?? ['no answer']
     await wait(out ? 350 : 200)
     const late = (await run('audit()')) ?? ['no answer']
-    for (const f of new Set([...early.filter((e) => !late.includes(e)).map((e) => 'just after: ' + e), ...late])) faults.push(`${x}x${y} ${t}: ${f}`)
-    if (['home', 'link', 'agents'].includes(t)) await shot(`${x}x${y}${z ? '@' + z : ''}-${t}`)
+    for (const f of new Set([...early.filter((e) => !late.includes(e)).map((e) => 'just after: ' + e), ...late])) faults.push(`${x}x${y} ${page}: ${f}`)
+    if (['home', 'link', 'files', 'agents'].includes(t)) await shot(`${x}x${y}${z ? '@' + z : ''}-${t}`)
   }
 }
 await size(1240, 680)
@@ -92,7 +96,7 @@ const low = Math.min(...inks.map((q) => q[1])),
   jumps = inks.filter((q, i) => i && Math.abs(q[1] - inks[i - 1][1]) > 0.09)
 if (low < 0.03) faults.push('display went blank during a retile')
 if (jumps.length) faults.push('display jumped during a retile: ' + JSON.stringify(jumps.slice(0, 4)))
-console.log(`${sizes.length * 6} layouts, ${inks.length} frames sampled during a retile, lightest ${low.toFixed(3)}`)
+console.log(`${sizes.length * pages.length} layouts, ${inks.length} frames sampled during a retile, lightest ${low.toFixed(3)}`)
 console.log(faults.length ? faults.join('\n') : 'No problems')
 ws.close()
 browser.kill()

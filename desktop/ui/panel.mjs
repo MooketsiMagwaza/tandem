@@ -235,8 +235,9 @@ export function panel(root, { M, H, S }, phone = false) {
     get('#live').title = phone
       ? (S.model ?? '—') + ' · ' + (S.network ?? '—') + ' · ' + ago(S.seen)
       : get('#live').textContent
-    get('#c1').textContent = phone ? (S.model ?? '—') : c[0]
-    get('#c2').textContent = phone
+    const power = phone && mode === 'batt' && S.charging != null
+    get('#c1').textContent = phone && !power ? (S.model ?? '—') : c[0]
+    get('#c2').textContent = phone && !power
       ? ({ wifi: 'Wi-Fi', mobile: 'Mobile', none: 'No network', other: 'Other' }[S.network] ??
           '—') +
         ' · ' +
@@ -247,6 +248,9 @@ export function panel(root, { M, H, S }, phone = false) {
   /* tiles: tap, hold, drag */
   function setEdit(v) {
     edit = v
+    try {
+      if (v) localStorage[key + 'Kept'] = 1
+    } catch {}
     root.classList.toggle('edit', v)
     get('#editb').setAttribute('aria-pressed', v)
     get('#editb').textContent = v ? 'Done' : 'Edit'
@@ -447,6 +451,17 @@ export function panel(root, { M, H, S }, phone = false) {
     hero(t, snap)
   }
   drawTiles()
+  // A machine without a battery starts with its processor. A choice made by hand stays.
+  let settled = false
+  function withoutBattery() {
+    if (settled) return
+    settled = true
+    try {
+      if (localStorage[key + 'Kept']) return
+    } catch {}
+    tiles = tiles.filter(([k]) => k !== 'batt')
+    drawTiles()
+  }
   // Runs after layout and before the browser paints, so a cleared or stretched canvas is never seen.
   let shape = ''
   new ResizeObserver(() => {
@@ -458,6 +473,7 @@ export function panel(root, { M, H, S }, phone = false) {
   }).observe(root)
   return {
     live,
+    withoutBattery,
     paint,
     setEdit,
     get editing() {

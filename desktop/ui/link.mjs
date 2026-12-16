@@ -1,6 +1,7 @@
 import { retryQueue, checkpoint } from './transfer.mjs'
 import { local } from './socket.mjs'
 import { views, icon } from './phone-view.mjs'
+import { filesPage } from './files.mjs'
 import { $, say, flip, an } from './common.mjs'
 import { samplePhone } from './sample.mjs'
 import { ago } from './store.mjs'
@@ -20,23 +21,35 @@ const card = (...items) => {
   e.append(...items)
   return e
 }
+const words = (name, about) => {
+  const e = el('div', '')
+  e.append(el('strong', name), el('small', about))
+  return e
+}
 const features = {
-  notifications: 'Notification access shows alerts and replies.',
-  messages: 'SMS access shows conversations and sends texts.',
-  calls: 'Phone access lets you manage calls.',
-  photos: 'Photo access shows recent pictures.',
-  clipboard: 'Share copied text and images.',
-  files: 'Send files to Downloads.',
-  media: 'Notification access enables playback controls.',
-  volume: 'Adjust media and ring volume.',
-  dnd: 'Policy access controls Do Not Disturb.',
+  notifications: ['Notifications', 'Alerts and replies'],
+  messages: ['Messages', 'Read and send texts'],
+  calls: ['Calls', 'Answer or decline'],
+  photos: ['Photos', 'Recent pictures'],
+  clipboard: ['Clipboard', 'Copied text and images'],
+  files: ['Files', 'Sent to Downloads'],
+  media: ['Media', 'What’s playing'],
+  volume: ['Volume', 'Media and ringer'],
+  dnd: ['Do not disturb', 'Turn it on or off'],
 }
 export function phoneLink(state, demo, send, go) {
+  const invoke = window.__TAURI__?.core.invoke
   const sim = demo ? samplePhone() : null,
     pending = new Map(),
     list = $('#list'),
-    quick = $('#quick')
+    quick = $('#quick'),
+    pcbox = $('#pcplay'),
+    /** Pictures already fetched, so drawing something again does not make them blink. */
+    pictures = new Map()
   let caps = {},
+    pcMedia,
+    pcDrawn,
+    shape,
     call,
     media,
     controls = {},
@@ -125,11 +138,19 @@ export function phoneLink(state, demo, send, go) {
     img.alt = 'Image unavailable'
     if (!window.__TAURI__ && !state.demo) return [img]
     img.loading = 'lazy'
+    if (pictures.has(blob.hash)) {
+      img.src = pictures.get(blob.hash)
+      return [img]
+    }
     const load = () =>
       (invoke ? invoke('blob', { hash: blob.hash }) : mockBytes('blob/' + blob.hash))
         .then((bytes) => {
           const reader = new FileReader()
-          reader.onload = () => (img.src = reader.result)
+          reader.onload = () => {
+            img.src = reader.result
+            pictures.set(blob.hash, reader.result)
+            if (pictures.size > 300) pictures.delete(pictures.keys().next().value)
+          }
           reader.readAsDataURL(new Blob([new Uint8Array(bytes)], { type: blob.mime }))
         })
         .catch(() => say('Image unavailable'))
@@ -156,11 +177,15 @@ export function phoneLink(state, demo, send, go) {
     ago,
   })
   let opened
+  const drawn = new WeakMap()
   function notices(box, max) {
     box.hidden = false
     const notes = [...(sim?.notes ?? state.phone?.notifications ?? [])]
       .sort((a, b) => b.at - a.at)
       .slice(0, max)
+    const now = JSON.stringify([notes, opened, reason('notifications'), max, Math.floor(Date.now() / 60000)])
+    if (drawn.get(box) === now && box.children.length) return
+    drawn.set(box, now)
     flip(box, () => {
       box.replaceChildren()
       if (reason('notifications') || !notes.length) {
@@ -341,12 +366,15 @@ export function phoneLink(state, demo, send, go) {
       })
     }
     for (const b of $('#switches').children) b.setAttribute('aria-pressed', b.dataset.key === page)
-    list.replaceChildren()
+    // Coming back to a page keeps what it showed until the new rows are here.
+    const again = list.dataset.page === page && list.children.length > 0
+    if (!again) list.replaceChildren()
+    list.dataset.page = page
     if (reason(page)) {
-      list.append(
+      list.replaceChildren(
         card(
           el('strong', reason(page)),
-          el('p', features[page]),
+          el('p', features[page].join(': ')),
           button('Settings', () => go('look')),
         ),
       )
@@ -357,7 +385,7 @@ export function phoneLink(state, demo, send, go) {
       return expand()
     }
 
-    list.textContent = 'Loading…'
+    if (!again) list.textContent = 'Loading…'
     try {
       const action = page === 'messages' ? 'threads' : page === 'calls' ? 'call_log' : 'photos'
       const rows = await request(action, {
@@ -416,6 +444,7 @@ export function phoneLink(state, demo, send, go) {
                   'image/png:Tandem.png:' + (pic.src ?? pic.toDataURL()),
                 )
               }
+              list.dataset.page = 'photo'
               list.replaceChildren(
                 button('Back', () => show()),
                 pic,
@@ -515,15 +544,33 @@ export function phoneLink(state, demo, send, go) {
       refresh()
     }
     const label = el('label', '', 'device')
-    label.append(el('span', features[k]), check)
+    label.append(words(...features[k]), check)
     $('#features').append(label)
   }
   function refresh() {
     for (const [i, k] of Object.keys(features).entries()) {
-      const span = $('#features').children[i].firstChild
-      span.textContent = features[k] + (reason(k) ? ' · ' + reason(k) : '')
+      $('#features').children[i].querySelector('small').textContent = reason(k) || features[k][1]
     }
     home()
+    page2.draw()
+    if (pcbox) {
+      pcbox.hidden = !pcMedia
+      const now = JSON.stringify([pcMedia && [pcMedia.title, pcMedia.artist, pcMedia.playing, pcMedia.art?.hash, pcMedia.playing ? Math.round((pcMedia.at - pcMedia.position_ms) / 3000) : pcMedia.position_ms], state.online])
+      if (pcMedia && now !== pcDrawn && !pcbox.querySelector('input:active')) {
+        pcbox.replaceChildren(player(pcMedia, laptop))
+        pcDrawn = now
+      }
+    }
+    // Volume, music and battery arrive all the time. Only a real change is worth new elements.
+    // A song that simply plays on is no change; one that was moved starts at another moment.
+    const song = (m) => m && [m.app, m.title, m.artist, m.playing, m.art?.hash, m.duration_ms, m.playing ? Math.round((m.at - m.position_ms) / 3000) : m.position_ms]
+    const next = JSON.stringify([call, song(media), { ...controls, at: 0 }, ring, demo, state.online, state.phone?.online, state.demo, caps, [...disabled]])
+    if (next === shape && quick.children.length) return page === 'notifications' && list.dataset.page === page && $('#link').classList.contains('on') && !list.contains(document.activeElement) ? notices(list, 200) : undefined
+    // Never take a slider away from under the pointer. The next update catches up.
+    if (quick.querySelector('input:active')) return
+    shape = next
+    const scrollers = [$('#link'), $('#home'), $('#dock'), $('#panels'), $('#mobile')].filter(Boolean).map((e) => [e, e.scrollTop])
+    queueMicrotask(() => scrollers.forEach(([e, y]) => e.scrollTop !== y && (e.scrollTop = y)))
     $('#ringholder').append($('#ring'))
     quick.replaceChildren()
     const incoming = $('#incoming')
@@ -574,10 +621,7 @@ export function phoneLink(state, demo, send, go) {
       quick.append(clip)
     }
     if (!reason('files')) {
-      const input = el('input', '')
-      input.type = 'file'
-      input.onchange = () => upload(input.files[0])
-      quick.append(button('Send file', () => input.click()))
+      quick.append(button('Send file', () => go('files')))
     }
     $('#ring').hidden = $('#ring').disabled = !demo && (!state.online || !state.phone?.online)
     $('#ring').onclick = async () => {
@@ -620,79 +664,84 @@ export function phoneLink(state, demo, send, go) {
       show()
   }
   const waiting = retryQueue()
+  /** Presses a button of whatever this laptop plays. */
+  const laptop = (action, args) => send('laptop_do', { req: crypto.randomUUID(), action, ...args })
+  const page2 = filesPage({
+    reason: () => reason('files'),
+    phone: () => state.phone?.phone ?? (sim ? { model: 'Demo phone' } : null),
+    upload,
+    cancel(id) {
+      stops.get(id)?.()
+      waiting.forget(id)
+      send('transfer_cancel', { id })
+      board({ id, state: 'cancelled' })
+    },
+    text: async (text) => {
+      const ok = await run('clipboard', { text })
+      if (ok) say('It’s on your phone’s clipboard')
+      return ok
+    },
+    clipboard: () => sync(false),
+    open: () => (invoke ? invoke('open_folder').catch((e) => say(String(e))) : say('Files land in Downloads/Tandem')),
+  })
+  const stops = new Map(),
+    /** What is known about each transfer. Files on their way out of this window are followed here, not by the service. */
+    known = new Map()
+  function board(m) {
+    const now = { ...known.get(m.id), ...m }
+    known.set(m.id, now)
+    if (now.name) page2.show(now)
+  }
   async function upload(file) {
-    if (file && (!file.size || file.size > 4294967296))
-      return say('Choose a nonempty file up to 4 GiB')
-    if (!file || reason('files')) return say(reason('files') || 'Choose a file')
-    go('link')
-    const transfer_id = crypto.randomUUID(),
-      p = el('progress', ''),
-      row = card(el('strong', file.name), p)
-    $('#transfers').append(row)
-    p.max = file.size
-    let active = false
-    let stopped = false,
+    if (!file?.size || file.size > 4294967296) return say(file?.name + ': choose a file up to 4 GB that isn’t empty')
+    if (reason('files')) return say(reason('files'))
+    const id = crypto.randomUUID()
+    let at = 0,
+      active = false,
+      stopped = false,
       offered = false
+    stops.set(id, () => (stopped = true))
+    board({ id, name: file.name, size: file.size, sent: 0, state: 'active', direction: 'outgoing', local: true })
     async function resume() {
       if (active || stopped) return
       active = true
-      row.querySelector('small')?.remove()
-      for (const control of row.querySelectorAll('button')) control.remove()
-      row.append(
-        button('Cancel', () => {
-          waiting.forget(transfer_id)
-          stopped = true
-          send('transfer_cancel', { id: transfer_id })
-          row.remove()
-        }),
-      )
+      waiting.forget(id)
       try {
-        if (
-          !offered &&
-          !(await run('offer_file', {
-            transfer_id,
-            name: file.name,
-            size: file.size,
-            mime: file.type,
-          }))
-        )
-          return row.remove()
-        offered = true
-        while (p.value < file.size && !stopped) {
-          const end = Math.min(file.size, p.value + 1048576)
+        if (!offered) {
+          await request('offer_file', { transfer_id: id, name: file.name, size: file.size, mime: file.type })
+          offered = true
+        }
+        while (at < file.size && !stopped) {
+          const end = Math.min(file.size, at + 1048576)
           if (!demo && !state.online) throw Error('Offline')
-          if (demo) await new Promise((r) => setTimeout(r, 250))
-          else if (window.__TAURI__)
+          if (demo) await new Promise((r) => setTimeout(r, 90))
+          else if (invoke)
             await invoke('upload', {
-              id: transfer_id,
-              start: p.value,
+              id,
+              start: at,
               size: file.size,
-              bytes: Array.from(new Uint8Array(await file.slice(p.value, end).arrayBuffer())),
+              bytes: Array.from(new Uint8Array(await file.slice(at, end).arrayBuffer())),
             })
           else
-            await mockBytes('file/' + transfer_id, {
+            await mockBytes('file/' + id, {
               method: 'PUT',
-              headers: { 'Content-Range': 'bytes ' + p.value + '-' + (end - 1) + '/' + file.size },
-              body: file.slice(p.value, end),
+              headers: { 'Content-Range': 'bytes ' + at + '-' + (end - 1) + '/' + file.size },
+              body: file.slice(at, end),
             })
-          p.value = end
+          at = end
+          if (!stopped) board({ id, sent: at, state: 'active' })
         }
-        if (!stopped) row.replaceChildren(el('strong', file.name + ' · Uploaded'))
-      } catch {
+        // The service has all of it. From here its own messages say how far the phone is.
+        if (!stopped) board({ id, state: demo ? 'done' : 'waiting', local: false })
+      } catch (e) {
         if (stopped) return
-        waiting.pause(transfer_id, (offset) => {
-          p.value = checkpoint(p.value, offset, file.size)
-          retry.remove()
-          waiting.forget(transfer_id)
+        if (!offered) return board({ id, state: 'failed', local: false })
+        const again = (offset) => {
+          at = checkpoint(at, offset, file.size)
           resume()
-        })
-        const retry = button('Resume', () => {
-          waiting.forget(transfer_id)
-          retry.remove()
-          resume()
-        })
-        row.append(retry)
-        row.append(el('small', 'Transfer interrupted'))
+        }
+        waiting.pause(id, again)
+        board({ id, state: 'paused', again })
       } finally {
         active = false
       }
@@ -702,7 +751,9 @@ export function phoneLink(state, demo, send, go) {
   window.ondragover = (e) => e.preventDefault()
   window.ondrop = (e) => {
     e.preventDefault()
-    for (const f of e.dataTransfer.files) upload(f)
+    if (!e.dataTransfer.files.length) return
+    page2.add(e.dataTransfer.files)
+    go('files')
   }
   document.addEventListener('page', (e) => {
     if (e.detail === 'link') {
@@ -712,7 +763,6 @@ export function phoneLink(state, demo, send, go) {
   })
   document.addEventListener('alerts', home)
 
-  const invoke = window.__TAURI__?.core.invoke
   let lastDigest,
     busy = false,
     queued = false
@@ -724,11 +774,11 @@ export function phoneLink(state, demo, send, go) {
       localStorage[name] = input.checked
     }
     const line = el('label', '', 'device')
-    line.append(el('span', label), input)
+    line.append(words(...label), input)
     $('#features').append(line)
     return input
   }
-  const auto = option('autoClip', 'Send clipboard on copy')
+  const auto = option('autoClip', ['Send what I copy', 'Straight to the phone'])
   async function sync(automatic) {
     if (busy) {
       queued = automatic
@@ -765,28 +815,9 @@ export function phoneLink(state, demo, send, go) {
     window.addEventListener('clipboard-change', () => {
       if (auto.checked && !reason('clipboard')) sync(true)
     })
-  const transfers = new Map()
   function progress(m) {
-    if (reason('files') || !m.id) return
-    if (!transfers.has(m.id)) {
-      const p = el('progress', '')
-      const status = el('small', '')
-      const cancel = button('Cancel', () => send('transfer_cancel', { id: m.id }))
-      const row = card(el('strong', m.name), p, status, cancel)
-      $('#transfers').append(row)
-      transfers.set(m.id, { row, p, status, cancel })
-    }
-    const { row, p, status, cancel } = transfers.get(m.id)
-    if (m.size > 0 && m.sent != null) {
-      p.max = m.size
-      p.value = m.sent
-    }
-    status.textContent = m.state
-    if (['done', 'failed', 'cancelled'].includes(m.state)) {
-      cancel.remove()
-      transfers.delete(m.id)
-      row.append(button('Close', () => row.remove()))
-    }
+    if (reason('files') || !m.id || known.get(m.id)?.local) return
+    board({ id: m.id, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction })
   }
   function update(m) {
     if (m.type === 'transfer' && m.state === 'active') waiting.retry(m.id, m.sent)
@@ -801,6 +832,7 @@ export function phoneLink(state, demo, send, go) {
       version++
     }
     if (m.type === 'capabilities') caps = m.features
+    else if (m.type === 'media' && m.source === 'laptop') pcMedia = m.media
     else if (m.type === 'call') call = m.call
     else if (m.type === 'media' && m.source === 'phone') media = m.media
     else if (m.type === 'controls' && m.source === 'phone') controls = m

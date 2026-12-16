@@ -126,7 +126,7 @@ dialog {
     900 clamp(25px, 3vw, 44px) Doto,
     monospace;
 }
-#settings p,
+#look p,
 .pair p,
 dialog p {
   color: var(--dim);
@@ -184,29 +184,8 @@ dialog::backdrop {
   }
 }
 @media (min-width: 760px) {
-  .screen {
-    left: 96px;
-    padding: 0 18px 38px 0;
-  }
   .top {
     padding: 32px 20px 22px;
-  }
-  nav {
-    top: 50%;
-    translate: 0 -50%;
-    right: auto;
-    bottom: auto;
-    width: 72px;
-    height: 432px;
-    grid-template-columns: 1fr;
-    grid-template-rows: repeat(6, 1fr);
-  }
-  #pill {
-    left: 6px;
-    right: 6px;
-    width: auto;
-    height: calc((100% - 12px) / 6);
-    bottom: auto;
   }
   #panels {
     display: grid;
@@ -250,23 +229,6 @@ dialog::backdrop {
     align-items: baseline;
     gap: 16px;
   }
-  #look > .pad {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(10, auto);
-    column-gap: 36px;
-    align-content: start;
-  }
-  #look > .pad > * {
-    grid-column: 1;
-  }
-  #settings {
-    grid-column: 2 !important;
-    grid-row: 1/12;
-  }
-  #settings h3:first-child {
-    margin-top: 0;
-  }
 }
 @media (min-width: 760px) and (max-width: 900px) {
   .tile > button.m {
@@ -299,7 +261,7 @@ dialog::backdrop {
   color: var(--fink);
 }
 #disconnected code,
-#settings code {
+#look code {
   white-space: nowrap;
   user-select: text;
 }
@@ -633,17 +595,6 @@ progress {
   }
 }
 @media (max-width: 759px) {
-  nav {
-    grid-template-columns: repeat(6, 1fr);
-    left: 6px;
-    right: 6px;
-  }
-  nav button {
-    font-size: 11px;
-  }
-  #pill {
-    width: calc((100% - 12px) / 6);
-  }
   #feed {
     margin-top: 24px;
   }
@@ -1777,11 +1728,6 @@ body.still #link.on .playing i {
 .mix .ticks {
   left: 38px;
 }
-@media (min-width: 760px) {
-  nav {
-    height: min(432px, calc(100dvh - 20px));
-  }
-}
 @media (max-width: 379px) {
   .cap {
     padding: 10px 14px;
@@ -1790,14 +1736,8 @@ body.still #link.on .playing i {
   .cap strong {
     font-size: 15px;
   }
-  nav button {
-    font-size: 10px;
-  }
 }
 @media (max-width: 319px) {
-  nav button {
-    font-size: 0;
-  }
   .tile .v {
     font-size: 38px;
   }
@@ -1824,31 +1764,6 @@ body.still #link.on .playing i {
   }
   .top {
     padding-block: 18px 12px;
-  }
-  nav button {
-    font-size: 0;
-  }
-}
-@media (max-height: 460px) and (min-width: 760px) {
-  nav {
-    width: 56px;
-    left: 10px;
-  }
-  .screen {
-    left: 78px;
-  }
-}
-@media (max-height: 460px) and (max-width: 759px) {
-  nav {
-    height: 48px;
-    bottom: 8px;
-  }
-  nav svg {
-    width: 20px;
-    height: 20px;
-  }
-  .screen {
-    padding-bottom: 68px;
   }
 }
 /* Short and wide: each display sits beside its own tiles instead of above them. */

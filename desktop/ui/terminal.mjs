@@ -50,6 +50,7 @@ export function terminal(state, demo, send, go) {
         el('span', (asking.name ?? 'A phone') + ' wants a terminal'),
         button('Decide', () => {
           go('look')
+          document.dispatchEvent(new CustomEvent('part', { detail: 'phone' }))
           $('#terminals').scrollIntoView({ block: 'center' })
           $('#terminals button')?.focus({ preventScroll: true })
         }),
