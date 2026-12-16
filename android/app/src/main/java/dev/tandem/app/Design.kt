@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -33,7 +34,9 @@ val colors = listOf(
     Theme("Bone",Color(0xffe8e2d8),Color(0xff171310),Color(0xffe8e2d8)),
     Theme("Ember",Color(0xff2a1511),Color(0xffff7657),Color(0xffff7657))
 )
-data class Palette(val theme: Int=0,val ground: Int=0,val shape: Int=0,val cols: Int=54,val speed: Double=1.0) {
+data class Palette(val theme: Int=0,val ground: Int=0,val shape: Int=0,val cols: Int=54,val speed: Double=1.0,
+                   /** Orbs say that something is working, so they keep moving when the rest is set to Still. */
+                   val orbs: Double=speed) {
     val field = colors[theme].field
     val fink = colors[theme].detail
     val bg = listOf(Color(0xff12100e),Color.Black,Color(0xfff3f0ec))[ground]
@@ -70,6 +73,24 @@ fun Modifier.pad() = padding(horizontal=16.dp)
         textAlign=if (center) TextAlign.Center else TextAlign.Start,
         style=TextStyle(platformStyle=PlatformTextStyle(includeFontPadding=false),
             lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.None)))
+}
+@Composable fun T(s: AnnotatedString,n: Int=16,c: Color=palette.current.ink,lines: Int=Int.MAX_VALUE,m: Modifier=Modifier) {
+    Text(s,m,color=c,fontSize=n.sp,fontFamily=inter,lineHeight=(n*1.45f).sp,maxLines=lines,overflow=TextOverflow.Ellipsis)
+}
+/** A filled field that rounds with everything else. The hint stays as its label for screen readers. */
+@Composable fun Field(value: String,change: (String)->Unit,hint: String,m: Modifier=Modifier,hide: Boolean=false,lines: Int=1,
+                      keys: androidx.compose.foundation.text.KeyboardOptions=androidx.compose.foundation.text.KeyboardOptions.Default,
+                      actions: androidx.compose.foundation.text.KeyboardActions=androidx.compose.foundation.text.KeyboardActions.Default) {
+    val p = palette.current
+    androidx.compose.foundation.text.BasicTextField(value,change,m.fillMaxWidth().semantics { contentDescription = hint },
+        textStyle=TextStyle(p.ink,16.sp,FontWeight(500),fontFamily=inter,lineHeight=22.sp),
+        singleLine=lines==1,maxLines=lines,cursorBrush=SolidColor(p.acc),keyboardOptions=keys,keyboardActions=actions,
+        visualTransformation=if (hide) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None) { inner ->
+        Box(Modifier.heightIn(min=56.dp).panel(p.card,28).padding(horizontal=20.dp,vertical=15.dp),Alignment.CenterStart) {
+            if (value.isEmpty()) T(hint,16,p.dim,lines=1)
+            inner()
+        }
+    }
 }
 @Composable fun Figures(s: String,n: Int,c: Color,ls: Float=-0.05f,h: Float=1f,m: Modifier=Modifier) {
     T(s,n,c,900,m,1,h,ls,font=doto)
@@ -111,6 +132,7 @@ fun Modifier.pad() = padding(horizontal=16.dp)
         T(summary,14,p.dim,m=Modifier.weight(1f).wrapContentWidth(Alignment.End),lines=1)
     }
 }
+private val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
 @Composable fun Modifier.arrive(index: Int,detail: Boolean=false): Modifier {
     val p = palette.current
     val direction = enter.current
@@ -118,12 +140,12 @@ fun Modifier.pad() = padding(horizontal=16.dp)
     if (p.speed==0.0 || (!detail && (index>=14 || d==0))) return this
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        a.animateTo(1f,tween(520,if (detail) 70+index*32 else index*28,springCurve))
+        a.animateTo(1f,tween(if (detail) 420 else 320,if (detail) 40+index*18 else index*10,calm))
     }
     return graphicsLayer {
         alpha = a.value.coerceIn(0f,1f)
-        if (detail) translationY = (1-a.value)*46.dp.toPx()
-        else translationX = (1-a.value)*d*70.dp.toPx()
+        if (detail) translationY = (1-a.value)*28.dp.toPx()
+        else translationX = (1-a.value)*d*30.dp.toPx()
     }
 }
 @Composable fun IconAt(i: Int,c: Color,w: Int=22,m: Modifier=Modifier) {
@@ -165,7 +187,8 @@ fun Modifier.pad() = padding(horizontal=16.dp)
 }
 @Composable fun Nav(tab: Int,select: (Int)->Unit) {
     val p = palette.current
-    val pos by animateFloatAsState(tab.toFloat(),tween(p.ms(550),easing=springCurve))
+    // Without overshoot: at either end it would leave the bar and be cut off.
+    val pos by animateFloatAsState(tab.toFloat(),tween(p.ms(360),easing=calm))
     val color by animateColorAsState(p.field,tween(p.ms(500),easing=css))
     Box(fill.padding(14.dp).height(70.dp).shadow(14.dp,RoundedCornerShape(35.dp))
         .panel(p.ink,35).padding(6.dp)) {
@@ -173,7 +196,7 @@ fun Modifier.pad() = padding(horizontal=16.dp)
         Row(Modifier.fillMaxSize()) {
             listOf("Home","Agents","Running","Day","Look").forEachIndexed { i,s ->
                 val on = tab==i
-                val k by animateFloatAsState(if (on) 1f else 0f,tween(p.ms(500),easing=CubicBezierEasing(0.3f,1.8f,0.4f,1f)))
+                val k by animateFloatAsState(if (on) 1f else 0f,tween(p.ms(360),easing=calm))
                 val ink by animateColorAsState(if (on) p.fink else p.bg,tween(p.ms(300),easing=css))
                 Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(29.dp)).clickable { select(i) },
                     Arrangement.Center,Alignment.CenterHorizontally) {

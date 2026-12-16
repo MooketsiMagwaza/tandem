@@ -47,6 +47,10 @@ private class Vault(private val prefs: SharedPreferences) {
     }
 }
 
+data class Message(val agent: String,val text: String,val problem: String? = null)
+private val problems = mapOf("no_way_in" to "It can’t be reached from here","answer_first" to "Answer its question first",
+    "gone" to "This agent has ended","not_allowed" to "Your laptop doesn’t allow replies","bad_request" to "That message is too long")
+
 class Tandem : Application() {
     val prefs by lazy { getSharedPreferences("connection",MODE_PRIVATE) }
     val look by lazy { getSharedPreferences("look",MODE_PRIVATE) }
@@ -55,6 +59,18 @@ class Tandem : Application() {
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build()
+    val terminal by lazy { TerminalLink(this,client) }
+    val link by lazy { PhoneLink(this,client) }
+    val remote by lazy { Remote(this) }
+    /** What this phone plays, and the cover of what the laptop plays. */
+    var mine by mutableStateOf<Track?>(null)
+    var cover by mutableStateOf<Pair<String,android.graphics.Bitmap>?>(null)
+    /** A request to the paired laptop, and the token that goes with it. */
+    fun door(path: String): Pair<Request,String>? {
+        val h = host ?: return null
+        val token = runCatching { vault.read(h) }.getOrNull() ?: return null
+        return Request.Builder().url(url(h).resolve(path)!!).build() to token
+    }
     private var socket: WebSocket? = null
     private var pairing: Call? = null
     private var received = 0L
@@ -77,6 +93,9 @@ class Tandem : Application() {
     private val pending = mutableSetOf<String>()
     private var simulator: Demo? = null
     private var revoked = false
+    /** The message on its way to an agent, and why the last one did not arrive. */
+    var sending by mutableStateOf<Message?>(null)
+    private var follow: String? = null
     fun set(key: String, value: String?) {
         prefs.edit().putString(key,value).apply()
         revision++
@@ -167,11 +186,14 @@ class Tandem : Application() {
         demo = false
         simulator = null
         feed = Feed()
+        follow = null
+        sending = null
         revoked = false
         attempt = 0
         next = 0
         historyAt = 0
         vault.clear()
+        terminal.forget()
         signals.reset()
         reconcile()
     }
@@ -202,9 +224,8 @@ class Tandem : Application() {
             if (socket == null && now >= next) connect(now)
             if (socket != null && now-received >= 45000) failed()
             if (feed.online) {
-                if (now-sent >= 5000) {
-                    sent = now
-                    send(frame("phone_stats") { put("phone",phone()) })
+                if (now-sent >= maxOf(5000L,feed.rates.long("phone") ?: 30000L)) {
+                    sendStats()
                 }
                 if (now-historyAt >= 300000 || historyAt==0L) {
                     historyAt = now
@@ -219,6 +240,10 @@ class Tandem : Application() {
             main.postDelayed(this,1000)
         }
     }
+    fun sendStats() {
+        sent = SystemClock.elapsedRealtime()
+        send(frame("phone_stats") { put("phone",phone()) })
+    }
     private fun disconnect() {
         if (!active) {
             prefs.edit().remove("offline").apply()
@@ -227,8 +252,11 @@ class Tandem : Application() {
         socket?.cancel()
         socket = null
         pending.clear()
+        sending?.takeIf { it.problem==null }?.let { sending = it.copy(problem="Connection lost. Check if it arrived.") }
+        link.stop()
         if (feed.online) {
-            feed = feed.copy(online=false)
+            feed = feed.copy(online=false,playing=null)
+            remote.show(null,null)
             signals.refresh()
         }
         signals.silence()
@@ -286,12 +314,24 @@ class Tandem : Application() {
             socket?.send(frame("subscribe") {
                 put("topics",buildJsonArray { add("stats"); add("procs"); add("agents") })
             }.toString())
+            sent = 0
         }
         val previous = feed
         feed = feed.update(m,System.currentTimeMillis())
         when (m.str("type")) {
             "ring" -> signals.ring()
-            "error" -> say("Laptop error · "+(m.str("code") ?: "—"))
+            "phone_do" -> link.handle(m)
+            "result" -> link.result(m)
+            "transfer_cancel" -> link.files.cancel(m.str("id"))
+            "media" -> if (m.str("source")=="laptop") remote.update(feed.playing)
+            "welcome" -> {
+                link.start()
+                follow?.let(::openTalk)
+            }
+            "said" -> sending?.takeIf { it.agent==m.str("id") }?.let {
+                sending = if (m.flag("ok")==true) null else it.copy(problem=problems[m.str("code")] ?: "Could not send it")
+            }
+            "error" -> say(if (m.str("code")=="not_allowed") "Your laptop doesn’t allow that" else "Laptop error · "+(m.str("code") ?: "—"))
             "decided" -> say("Request · "+(m.str("decision") ?: "—"))
             "agents" -> {
                 pending.retainAll(feed.agents.orEmpty().mapNotNull { it.obj("approval").str("id") }.toSet())
@@ -299,6 +339,30 @@ class Tandem : Application() {
             }
         }
         if (previous !== feed && m.str("type") in listOf("welcome","agents","stats","decided")) signals.refresh()
+    }
+    /** Follows one agent's conversation until [closeTalk]. It opens again after a lost connection. */
+    fun openTalk(id: String) {
+        follow = id
+        sending = null
+        feed = feed.copy(talk=Talk(id))
+        if (demo) simulator?.let { feed = it.openTalk(id) }
+        else send(frame("thread_open") { put("id",id) })
+    }
+    fun closeTalk() {
+        follow = null
+        sending = null
+        feed = feed.copy(talk=null)
+        if (!demo) send(frame("thread_close"))
+    }
+    fun tell(id: String,text: String) {
+        val words = text.trim()
+        if (words.isEmpty() || sending?.problem==null && sending!=null) return
+        sending = Message(id,words)
+        if (demo) main.postDelayed({
+            sending = null
+            simulator?.let { feed = it.tell(words) }
+        },700)
+        else if (!send(frame("agent_say") { put("id",id); put("text",words) })) sending = Message(id,words,"Laptop offline")
     }
     fun send(m: Obj): Boolean {
         val raw = m.toString()

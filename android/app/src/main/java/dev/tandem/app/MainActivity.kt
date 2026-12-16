@@ -32,11 +32,10 @@ import android.os.*
 import android.os.Build.VERSION.SDK_INT
 import android.view.WindowManager
 import androidx.activity.compose.*
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.*
@@ -44,9 +43,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
+const val TERMINAL = "dev.tandem.app.TERMINAL"
+const val FILES = "dev.tandem.app.FILES"
+const val AGENT = "dev.tandem.app.AGENT"
 class MainActivity : FragmentActivity() {
     private var cancel: CancellationSignal? = null
-    private val sensors = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    val sensors = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (!it) app.say("Notifications disabled")
         app.reconcile()
@@ -58,6 +60,45 @@ class MainActivity : FragmentActivity() {
         }
         if (result.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION",false)==true)
             app.say("Allow camera access or enter the code")
+    }
+    /** Shown over everything else. The connection stays while it is hidden, for up to a minute after leaving the app. */
+    var terminal by mutableStateOf(false)
+    var files by mutableStateOf(false)
+    /** The agent a notification asked for, until its page is open. */
+    var wanted by mutableStateOf<String?>(null)
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { app.link.files.pick(it) }
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { app.link.files.pick(it) }
+    /** Photos picked this way need no permission. */
+    fun pickPhotos() = gallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+    fun pickFiles() {
+        runCatching { picker.launch(arrayOf("*/*")) }.onFailure { app.say("No file picker on this phone") }
+    }
+    private val asking = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        app.revision++
+        app.link.refresh()
+    }
+    /** Asks for what one feature needs. Android sends anything it will not ask again to its own settings page. */
+    fun allow(f: Feature) {
+        if (f.listener && !app.listens()) {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    android.content.ComponentName(this,Mirror::class.java).flattenToString())) }
+                .onFailure { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            return
+        }
+        val missing = (f.needs+f.extra).filterNot(::granted)
+        if (missing.isEmpty()) return
+        val before = "tried:${f.key}"
+        if (app.prefs.getBoolean(before,false) && f.needs.any { !granted(it) && !shouldShowRequestPermissionRationale(it) }) return appInfo()
+        app.toggle(before,true)
+        asking.launch(missing.toTypedArray())
+    }
+    fun appInfo() { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.fromParts("package",packageName,null))) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action==TERMINAL) terminal = true
+        if (intent.action==FILES) files = true
+        if (intent.action==AGENT) wanted = intent.getStringExtra("agent")
     }
     fun protect(secure: Boolean) {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
@@ -97,6 +138,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         enableEdgeToEdge()
+        if (state==null && intent?.action==TERMINAL) terminal = true
+        if (state==null && intent?.action==AGENT) wanted = intent.getStringExtra("agent")
 
         window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
         setContent {
@@ -114,12 +157,13 @@ class MainActivity : FragmentActivity() {
                 }
             }
             val rev = app.revision
-            val block = app.host!=null && !app.demo && !app.feed.demo && prefs.getBoolean("block",true)
-            if (app.host!=null || app.demo) SideEffect { protect(block) }
+            val block = terminal || app.host!=null && !app.demo && !app.feed.demo && prefs.getBoolean("block",true)
+            if (app.host!=null || app.demo || terminal) SideEffect { protect(block) }
             val p = remember(rev,motion,app.visible) {
+                val moving = motion && app.visible && ValueAnimator.areAnimatorsEnabled()
                 Palette(prefs.getInt("theme",0),prefs.getInt("ground",0),prefs.getInt("shape",0),
-                    prefs.getInt("cols",54),if (motion && app.visible && ValueAnimator.areAnimatorsEnabled())
-                        prefs.getFloat("speed",1f).toDouble() else 0.0)
+                    prefs.getInt("cols",54),if (moving) prefs.getFloat("speed",1f).toDouble() else 0.0,
+                    if (moving) maxOf(0.6,prefs.getFloat("speed",1f).toDouble()) else 0.0)
             }
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(app.visible) {
@@ -128,13 +172,30 @@ class MainActivity : FragmentActivity() {
                     delay(1000)
                 }
             }
+            // The system's own light or dark setting says nothing about our background.
+            LaunchedEffect(p.ground) {
+                val bars = if (p.ground==2) SystemBarStyle.light(0,0) else SystemBarStyle.dark(0)
+                enableEdgeToEdge(bars,bars)
+                if (SDK_INT>=29) window.isNavigationBarContrastEnforced = false
+            }
             CompositionLocalProvider(palette provides p,appState provides app,clock provides now) {
                 Box(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     if (app.host==null && !app.demo) PairScreen {
                         runCatching { qr.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("Scan the Tandem QR").setBeepEnabled(false).setOrientationLocked(false)) }
                             .onFailure { app.say("Camera unavailable. Enter a code.") }
-                    } else Dashboard()
+                    } else if (!app.demo && !app.prefs.getBoolean("setup",false)) SetupScreen()
+                    else Dashboard()
+                    BackHandler(files) { files = false }
+                    val rise by animateFloatAsState(if (files) 1f else 0f,tween(p.ms(420),easing=CubicBezierEasing(0.2f,0.9f,0.25f,1f)))
+                    if (rise>0f && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-rise) }) {
+                        FilesScreen { files = false }
+                    }
+                    val slide by animateFloatAsState(if (terminal) 1f else 0f,tween(p.ms(460),easing=CubicBezierEasing(0.2f,0.9f,0.25f,1f)))
+                    BackHandler(terminal) { terminal = false }
+                    if (slide>0f && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-slide) }) {
+                        TerminalScreen { terminal = false }
+                    }
                     ToastPill(app.notice)
                 }
             }
@@ -143,11 +204,14 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         app.visible = true
+        app.terminal.seen(true)
         app.revision++
         app.reconcile()
+        app.link.refresh()
     }
     override fun onStop() {
         app.visible = false
+        app.terminal.seen(false)
         app.reconcile()
         super.onStop()
     }
@@ -165,7 +229,7 @@ class MainActivity : FragmentActivity() {
     SideEffect { owner.protect(code.isNotEmpty() || app.busy) }
     Column(fill.verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=40.dp)) {
         Column(fill.panel(p.field,40).padding(22.dp)) {
-            Orb(84,"work",p.fink)
+            Orb(84,"working",p.fink)
             T("Tandem",34,p.fink,600,ls=-0.035f)
             T("Pair your laptop over Tailscale. Open pairing on your laptop for a QR or code.",16,p.fink)
         }
@@ -175,13 +239,10 @@ class MainActivity : FragmentActivity() {
         if (app.busy) T("Pairing…") else {
             Chip("Scan QR",true) { scanNow() }
             Space(16)
-            val style = OutlinedTextFieldDefaults.colors(focusedTextColor=p.ink,unfocusedTextColor=p.ink,
-                focusedBorderColor=p.acc,unfocusedBorderColor=p.dim,cursorColor=p.acc)
-            OutlinedTextField(host,{ host=it },fill,singleLine=true,colors=style,
-                label={ T("Tailscale IP or .ts.net name",14,p.dim) },keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false))
+            Field(host,{ host=it },"Tailscale IP or .ts.net name",keys=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false))
             Space(8)
-            OutlinedTextField(code,{ owner.protect(it.isNotEmpty()); code=it },fill,singleLine=true,colors=style,visualTransformation=PasswordVisualTransformation(),
-                label={ T("Pairing code",14,p.dim) },keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
+            Field(code,{ owner.protect(it.isNotEmpty()); code=it },"Pairing code",hide=true,
+                keys=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
             Space(14)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Chip("Pair",true) { app.pair(host,code) }
@@ -228,6 +289,14 @@ class MainActivity : FragmentActivity() {
         }
     }
     val detail = feed.agents?.find { it.str("id")==selected }
+    val owner = androidx.activity.compose.LocalActivity.current as? MainActivity
+    LaunchedEffect(owner?.wanted,feed.agents!=null) {
+        val id = owner?.wanted ?: return@LaunchedEffect
+        if (feed.agents?.any { it.str("id")==id }!=true) return@LaunchedEffect
+        owner.wanted = null
+        tab = 1
+        showAgent(id)
+    }
     LaunchedEffect(detail==null) { if (detail==null) selected = null }
     if (detail!=null) {
         PredictiveBackHandler { events ->
@@ -245,7 +314,7 @@ class MainActivity : FragmentActivity() {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
             val covered = detail!=null && !closing
-            CompositionLocalProvider(enter provides direction,palette provides if (covered) p.copy(speed=0.0) else p) {
+            CompositionLocalProvider(enter provides direction,palette provides if (covered) p.copy(speed=0.0,orbs=0.0) else p) {
                 key(tab) {
                     val end = Modifier.padding(bottom=116.dp)
                     when (tab) {

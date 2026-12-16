@@ -83,13 +83,12 @@ private fun snapshot(ctx: Context,w: Float,h: Float,kind: Int,feed: Feed): Bitma
         line(if (v=="—") v else "$v%",16f,h-16,w-32)
     } else {
         val state = if (square) (if (needs!=null && needs>0) "needs" else "work") else agent.str("state")
-        val size = if (square) 56.0 else 40.0
+        val size = if (square) 56f else 40f
         if (state!=null && all!=null) {
             canvas.save()
             canvas.translate(if (square) 12f else 8f,if (square) 12f else (h-40)/2)
-            val d = Dots().apply { shape=p.shape }
-            d.orb(size,state,1.0)
-            d.flush(canvas,ink,0.35,true)
+            // The canvas is scaled to dp already.
+            OrbPainter().draw(canvas,if (square) orbFor(state) else agent.orb(),size,1f,ink,0.6)
             canvas.restore()
         }
         if (square) {
