@@ -26,6 +26,7 @@ import kotlin.math.*
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.*
@@ -39,6 +40,10 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
     Column(fill.verticalScroll(scroll).padding(bottom=116.dp)) {
         Heading("Agents",agents?.let { list -> "${list.count { it.str("state")=="work" }} working" } ?: "—")
         Column(fill.pad()) {
+            if (feed.limits.isNotEmpty()) {
+                Limits(feed.limits)
+                Space(10)
+            }
             if (agents.isNullOrEmpty()) T(if (agents==null) "—" else "No agents")
             val order = listOf("needs","work","idle","done","failed")
             agents.orEmpty().sortedBy { order.indexOf(it.str("state")) }.forEachIndexed { i,a ->
@@ -48,6 +53,40 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
         }
     }
 }
+/** How much of each plan is used, as a row of dots. */
+@Composable private fun Limits(limits: List<Obj>) {
+    val p = palette.current
+    val now = clock.current
+    Column(fill.arrive(0),Arrangement.spacedBy(8.dp)) {
+        for (pair in limits.take(6).chunked(2)) Row(fill,Arrangement.spacedBy(8.dp)) {
+            for (l in pair) Column(Modifier.weight(1f).panel(p.card,28).padding(horizontal=16.dp,vertical=13.dp)) {
+                val used = l.num("used")
+                val part by animateFloatAsState(((used ?: 0.0)/100).toFloat().coerceIn(0f,1f),tween(p.ms(900),easing=css))
+                T(l.title(),13,p.dim,lines=1)
+                Row(verticalAlignment=Alignment.Bottom) {
+                    if (used!=null) Digits(used.whole(),34,p.ink) else Figures(l.used(),34,p.ink)
+                    T(if (used!=null) "% used" else "tokens",13,p.dim,500,Modifier.padding(start=4.dp,bottom=3.dp),1)
+                }
+                Space(6)
+                if (used!=null) {
+                    Canvas(fill.height(8.dp)) {
+                        val n = (size.width/9.dp.toPx()).toInt()
+                        val step = size.width/n
+                        for (i in 0 until n) {
+                            val on = (part*n-i).coerceIn(0f,1f)
+                            drawCircle(if (on>0) p.acc else p.chip,3.dp.toPx()*(0.7f+0.3f*on),Offset(step*(i+0.5f),size.height/2))
+                        }
+                    }
+                    Space(6)
+                }
+                T(l.long("resets_at")?.takeIf { it>now }?.let { "Resets in "+duration(it-now) } ?: if (used==null) "Not counting cached" else "—",13,p.dim,lines=1)
+            }
+        }
+    }
+}
+@Composable fun Mono(s: String,c: Color,m: Modifier=Modifier,lines: Int=Int.MAX_VALUE,n: Int=13) =
+    T(s,n,c,500,m,lines,1.4f,font=FontFamily.Monospace)
+
 @Composable fun AgentCard(a: Obj,small: Boolean,index: Int,bounds: MutableMap<String,Rect>,showAgent: (String)->Unit) {
     val p = palette.current
     val state = a.str("state")
@@ -62,7 +101,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
         .panel(bg,if (small) 30 else 32).clickable(presses,null) { showAgent(id) }
         .padding(start=10.dp,end=if (small) 16.dp else 18.dp,top=if (small) 10.dp else 12.dp,bottom=if (small) 10.dp else 12.dp),
         Arrangement.spacedBy(12.dp),Alignment.CenterVertically) {
-        Orb(if (small || state in listOf("idle","done","failed")) 52 else 84,state,ink)
+        Orb(if (small || state in listOf("idle","done","failed")) 52 else 74,a.orb(),ink)
         Column(Modifier.weight(1f)) {
             if (!small) T(label(state),14,ink,600)
             T(a.str("title") ?: "—",if (small) 16 else 18,ink,600,lines=2,h=if (small) 1.25f else 1.2f,ls=if (small) 0f else -0.02f)
@@ -72,12 +111,40 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                 else -> a.str("activity") ?: "—"
             }
             T(description,14,if (small) ink.copy(alpha=0.75f) else if (need) ink else p.dim,lines=2,h=1.4f)
+            if (!small) {
+                val uses = a.uses()
+                if (uses.isNotEmpty()) T(uses.joinToString(" · "),13,if (need) ink else p.dim,500,Modifier.padding(top=3.dp),1)
+                val command = a.obj("command")
+                if (!need && command!=null) Mono(command.str("text") ?: "—",p.ink,
+                    Modifier.padding(top=8.dp).panel(p.chip,12).padding(horizontal=11.dp,vertical=7.dp),1)
+            }
         }
         if (small) IconAt(5,ink)
     }
 }
 
 @Composable fun Detail(a: Obj,close: ()->Unit) {
+    val id = a.str("id") ?: return
+    val app = appState.current
+    val p = palette.current
+    var talking by remember(id) { mutableStateOf(false) }
+    DisposableEffect(id,app.feed.sharing=="off") {
+        if (app.feed.sharing!="off") app.openTalk(id)
+        onDispose { app.closeTalk() }
+    }
+    val slide by animateFloatAsState(if (talking) 1f else 0f,tween(p.ms(460),easing=CubicBezierEasing(0.2f,0.9f,0.25f,1f)))
+    androidx.activity.compose.BackHandler(talking) { talking = false }
+    Box(Modifier.fillMaxSize()) {
+        if (slide<1f) Box(Modifier.graphicsLayer {
+            translationX = -size.width*0.25f*slide
+            alpha = 1-slide
+        }) { Overview(a,close) { app.buzz(8); talking = true } }
+        if (slide>0f) Box(Modifier.fillMaxSize().graphicsLayer { translationX = size.width*(1-slide) }.background(p.bg)) {
+            Conversation(a) { talking = false }
+        }
+    }
+}
+@Composable private fun Overview(a: Obj,close: ()->Unit,talk: ()->Unit) {
     val p = palette.current
     val app = appState.current
     val state = a.str("state")
@@ -91,7 +158,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
             .padding(start=20.dp,end=20.dp,top=22.dp,bottom=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Box(fill.height(224.dp)) {
                 Box(Modifier.size(48.dp).panel(ink,24).clickable(onClick=close),Alignment.Center) { IconAt(6,bg) }
-                Box(Modifier.align(Alignment.BottomCenter).arrive(0,true)) { Orb(210,state,ink) }
+                Box(Modifier.align(Alignment.BottomCenter).arrive(0,true)) { Orb(210,a.orb(),ink) }
             }
             T(a.str("title") ?: "—",28,ink,600,Modifier.arrive(1,true),h=1.1f,ls=-0.03f,center=true)
             Space(6)
@@ -127,7 +194,43 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                     }
                 }
             }
+            if (app.feed.sharing!="off") {
+                Space(12)
+                val latest = app.feed.talk?.takeIf { it.id==id }?.items?.lastOrNull { it.str("who")=="agent" }?.str("text")
+                Column(fill.arrive(3,true).panel(p.card,30).clickable(onClick=talk).padding(18.dp)) {
+                    Row(fill,Arrangement.SpaceBetween,Alignment.CenterVertically) {
+                        T("Conversation",19,w=600)
+                        IconAt(5,p.ink)
+                    }
+                    Space(4)
+                    if (latest!=null) T(rich(latest,p),15,p.dim,3)
+                    else T(if (app.feed.talk?.items==null) "Opening…" else "Nothing said yet",15,p.dim)
+                }
+            }
+            val command = a.obj("command")
+            if (command!=null && !need) {
+                Space(10)
+                Column(fill.arrive(4,true).panel(p.card,30).padding(18.dp)) {
+                    Row(fill,Arrangement.SpaceBetween) {
+                        T(command.str("note") ?: "Running",w=600,lines=1,m=Modifier.weight(1f))
+                        T(duration(command.long("since")?.let { now-it }),15,p.dim)
+                    }
+                    Space(10)
+                    Mono(command.str("text") ?: "—",p.ink,fill.panel(p.bg,16).padding(14.dp),8,14)
+                    command.long("others")?.takeIf { it>0 }?.let {
+                        Space(8)
+                        T(if (it==1L) "And 1 more command" else "And $it more commands",14,p.dim)
+                    }
+                }
+            }
             Space(10)
+            val uses = a.uses()
+            if (uses.isNotEmpty()) {
+                FlowRow(fill.arrive(5,true),Arrangement.spacedBy(8.dp),Arrangement.spacedBy(8.dp)) {
+                    for (u in uses) T(u,15,p.ink,500,Modifier.panel(p.card,22).padding(horizontal=16.dp,vertical=11.dp),1)
+                }
+                Space(10)
+            }
             val tokens = a.long("tokens")
             val facts = listOf(a.elapsed(now).replace(" ",""),if (tokens!=null && tokens>=1000) "${tokens/1000}k" else tokens.whole(),a.long("subagents").whole())
             Row(fill,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -213,8 +316,8 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
     val p = palette.current
     var mem by remember { mutableStateOf(false) }
     val key = if (mem) "mem" else "cpu"
-    val items = feed.procs.orEmpty().filter { (it.num("cpu") ?: Double.NEGATIVE_INFINITY)>0.3 }
-        .sortedByDescending { it.num(key) }.distinctBy { it.str("name") }
+    val items = feed.procs.orEmpty().filter { it.num(key)!=null }
+        .sortedByDescending { it.num(key) }.distinctBy { it.str("name") }.take(15)
     val peak = items.firstOrNull().num(key)
     val s = feed.stats
     val spec = tween<IntOffset>(p.ms(520),easing=springCurve)

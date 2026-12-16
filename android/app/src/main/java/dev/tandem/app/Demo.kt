@@ -75,6 +75,19 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
         put("updated_at",now-840000)
         put("tokens",listOf(48,126,22,91,203)[i]*1000)
         put("subagents",if (i==1) 2 else 0)
+        put("tool",if (i==2) "codex" else "claude")
+        put("doing",listOf("run","edit","read",null,null)[i])
+        listOf(560L,1900L,410L,390L,null)[i]?.let { put("mem",it*1000000) }
+        listOf(0,21,3,0,null)[i]?.let { put("cpu",it) }
+        put("context",listOf(48,126,88,91,203)[i]*1000)
+        if (i==2) put("window",272000)
+        put("reach",listOf(null,"tmux","queue",null,"resume")[i])
+        if (i==1 || i==2) put("command",buildJsonObject {
+            put("text",if (i==1) "npm test -- auth" else "rg -l \"TODO\" docs")
+            put("note",if (i==1) "Run the sign-in tests" else null)
+            put("since",now-65000)
+            put("others",if (i==1) 1 else 0)
+        })
         if (i==0 && state=="needs") put("approval",buildJsonObject {
             put("id","demo-$tick")
             put("command","npm run db:migrate")
@@ -100,7 +113,11 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
         }
     }
     var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("threads",16) },
-        stats=stats(),agents=agents(),procs=processes(),day=day,online=true,demo=true)
+        stats=stats(),agents=agents(),procs=processes(),day=day,online=true,demo=true,sharing="reply",
+        limits=listOf(Triple("claude","5 hours",48),Triple("claude","Week",27),Triple("codex","5 hours",36),Triple("codex","Week",12)).map { (tool,name,used) -> buildJsonObject {
+            put("tool",tool); put("name",name); put("used",used); put("resets_at",now+(if (name=="Week") 300000000L else 7500000L))
+        } },
+        playing=buildJsonObject { put("app","spotify"); put("title","Tidal pools"); put("artist","Nora Vale"); put("playing",true) })
     init {
         val keys = listOf("batt","cpu","mem","temp","net","disk")
         feed = feed.copy(history=List(6) { k ->
@@ -111,6 +128,30 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
                 else -> (b+sin(i*0.7+keys[k].length)*0.1*random.nextDouble(0.3,1.3)).coerceIn(0.05,1.0)
             } }
         })
+    }
+    private fun line(who: String,text: String,note: String? = null) = buildJsonObject {
+        put("at",now); put("who",who); put("text",text); put("note",note)
+    }
+    private val talks = listOf(
+        listOf(line("you","People get sent back to the login page after signing in. Can you find out why?"),
+            line("tool","Read a file","src/session.ts"),
+            line("agent","Found it. The session cookie is set **after** the redirect, so the next page never sees it. I moved it into `createSession()`."),
+            line("agent","The sessions table needs one new column. Can I run the migration?")),
+        listOf(line("you","Write tests for the sign-in API"),line("tool","Started 2 subagents"),
+            line("agent","I’m covering the happy path, wrong passwords and expired links first."),
+            line("tool","Ran a command","npm test -- auth"),
+            line("agent","32 of 34 pass. The two that fail are about expired links:\n```\nexpected 410, got 200\n```\nThat looks like a real bug, so I’ll fix the code and not the test.")),
+        listOf(line("you","Tidy up the docs"),line("tool","Ran a command","rg -l \"TODO\" docs"),
+            line("agent","14 pages still have open notes. I’ll start with the ones people read most.")),
+        listOf(line("you","Make the page transitions calmer"),line("agent","Done. They now share one spring, and they stop when reduced motion is on.")),
+        listOf(line("you","Split the parser into smaller files"),line("agent","All 212 tests pass. The public API is the same.")))
+    fun openTalk(id: String): Feed {
+        feed = feed.copy(talk=Talk(id,talks.getOrNull(id.toIntOrNull() ?: -1).orEmpty()))
+        return feed
+    }
+    fun tell(words: String): Feed {
+        feed = feed.copy(talk=feed.talk?.let { it.copy(items=it.items.orEmpty()+line("you",words)+line("agent","On it. I’ll fold that into this run.")) })
+        return feed
     }
     fun event(name: String): String {
         val message = when (name) {

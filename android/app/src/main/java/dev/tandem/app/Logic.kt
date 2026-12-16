@@ -61,7 +61,14 @@ data class Feed(
     val laptop: Obj? = null, val stats: Obj? = null, val agents: List<Obj>? = null,
     val procs: List<Obj>? = null, val day: Obj? = null, val seen: Long? = null,
     val online: Boolean = false, val demo: Boolean = false,
-    val history: List<List<Double?>> = List(6) { emptyList() }
+    val history: List<List<Double?>> = List(6) { emptyList() },
+    val limits: List<Obj> = emptyList(), val rates: Obj? = null,
+    /** What the laptop lets a phone do with conversations: off, read or reply. */
+    val sharing: String = "read", val talk: Talk? = null,
+    /** Whether this phone may open a terminal: off, asking or on. */
+    val terminal: Obj? = null,
+    /** What the laptop lets a phone do, what it plays, and how loud. */
+    val can: Obj? = null, val playing: Obj? = null, val controls: Obj? = null
 ) {
     fun update(msg: Obj, now: Long): Feed = when (msg.str("type")) {
         "welcome" -> if (msg.long("protocol") == 1L) copy(laptop = msg.obj("laptop"), online = true,
@@ -70,7 +77,15 @@ data class Feed(
             val s = msg.obj("stats")
             copy(stats = s, seen = now, history = List(6) { (history[it] + s.level(it)).takeLast(48) })
         }
-        "agents" -> copy(agents = msg.list("agents")?.filter { it.str("id") != null }?.distinctBy { it.str("id") })
+        "agents" -> copy(agents = msg.list("agents")?.filter { it.str("id") != null }?.distinctBy { it.str("id") },
+            limits = msg.list("limits").orEmpty())
+        "terminal" -> copy(terminal = msg)
+        "capabilities" -> copy(can = msg.obj("features"))
+        "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media")) else this
+        "controls" -> if (msg.str("source") == "laptop") copy(controls = msg) else this
+        "rates" -> copy(rates = msg.obj("rates"))
+        "sharing" -> copy(sharing = msg.str("agents") ?: "off")
+        "thread" -> if (talk == null || msg.str("id") != talk.id) this else copy(talk = talk.add(msg))
         "procs" -> copy(procs = msg.list("procs"))
         "history" -> copy(day = msg)
         "decided" -> copy(agents = agents?.map {
@@ -80,7 +95,48 @@ data class Feed(
         else -> this
     }
 }
-val names = listOf("Battery","CPU","Memory","Temp","Network","Disk")
+/** The conversation that is open. [items] is null until the laptop has sent it. */
+data class Talk(val id: String, val items: List<Obj>? = null, val more: Boolean = false) {
+    fun add(msg: Obj): Talk {
+        val fresh = msg.list("items").orEmpty()
+        val reset = msg.flag("reset") == true
+        val all = if (reset) fresh else items.orEmpty() + fresh
+        return copy(items = all.takeLast(400), more = if (reset) msg.flag("more") == true else more || all.size > 400)
+    }
+}
+/** Pieces of a message: `code`, **bold**, fenced blocks and plain text. */
+fun pieces(text: String): List<Pair<Char,String>> = buildList {
+    val blocks = text.split(Regex("(?m)^```.*$"))
+    blocks.forEachIndexed { i,b ->
+        if (i%2==1) add('#' to b.trim('\n'))
+        else {
+            var s = b
+            if (i>0) s = s.trimStart()
+            if (i<blocks.lastIndex) s = s.trimEnd()
+            var at = 0
+            for (m in Regex("`([^`\n]+)`|\\*\\*([^*\n]+)\\*\\*").findAll(s)) {
+                if (m.range.first>at) add(' ' to s.substring(at,m.range.first))
+                add(if (m.value[0]=='`') '`' to m.groupValues[1] else '*' to m.groupValues[2])
+                at = m.range.last+1
+            }
+            if (at<s.length) add(' ' to s.substring(at))
+        }
+    }
+}
+fun size(bytes: Long) = if (bytes>=1000000000) (bytes/1e9).one()+" GB" else "${bytes/1000000} MB"
+fun thousands(n: Long) = when {
+    n>=1000000 -> (n/1e6).one()+"M"
+    n>=1000 -> "${n/1000}k"
+    else -> n.toString()
+}
+/** What an agent takes up right now, in a few words. */
+fun Obj.uses(): List<String> {
+    val context = long("context")
+    val window = long("window")?.takeIf { it>0 }
+    return listOfNotNull(long("mem")?.let(::size),num("cpu")?.let { it.whole()+"% CPU" },
+        context?.let { if (window!=null) (it*100.0/window).whole()+"% context" else thousands(it)+" context" })
+}
+val names = listOf("Battery","CPU","Memory","Temp","Network","Disk","Playing","Plan usage")
 val units = listOf("%","%","%","°","MB/s","%")
 fun Obj?.fraction(prefix: String): Double? {
     val total = num(prefix+"_total")?.takeIf { it > 0 } ?: return null
@@ -132,14 +188,69 @@ class Episodes(val active: MutableSet<String> = mutableSetOf()) {
         }
     }
 }
-data class Cell(val id: Int, val row: Int, val column: Int, val span: Int)
-fun layout(tiles: List<Int>): List<Cell> {
-    var cursor = 0
-    return tiles.map {
-        val span = if (it >= 6) 2 else 1
-        if (span == 2 && cursor%2 == 1) cursor++
-        Cell(it%6,cursor/2,cursor%2,span).also { cursor += span }
+/** A tile on the home grid, in cells. The grid is [COLUMNS] wide and as long as it needs to be. */
+data class Tile(val id: Int,val x: Int,val y: Int,val w: Int,val h: Int,val style: Int=0) {
+    fun meets(o: Tile) = x<o.x+o.w && o.x<x+w && y<o.y+o.h && o.y<y+h
+    override fun toString() = "$id:$x,$y,$w,$h,$style"
+}
+val tileStyles = listOf("Number and graph","Graph","Dial","Fill","Number")
+const val COLUMNS = 4
+const val TALLEST = 4
+val firstTiles = listOf(Tile(0,0,0,2,2),Tile(1,2,0,2,2),Tile(6,0,2,4,2),Tile(2,0,4,4,2),Tile(3,0,6,2,2),Tile(4,2,6,2,2))
+/** The closest free place, so that what makes room moves as little as possible. */
+fun spot(t: Tile,taken: List<Tile>): Tile {
+    val end = (taken.maxOfOrNull { it.y+it.h } ?: 0)
+    var best: Tile? = null
+    var least = Int.MAX_VALUE
+    for (y in 0..end) for (x in 0..COLUMNS-t.w) {
+        val c = t.copy(x=x,y=y)
+        val far = (y-t.y)*(y-t.y)*2+(x-t.x)*(x-t.x)
+        if (far<least && taken.none(c::meets)) {
+            best = c
+            least = far
+        }
     }
+    return best ?: t.copy(x=0,y=end)
+}
+/**
+ * Where everything goes when [moved] is put down. Always worked out from the tiles as they were when it was
+ * picked up: starting from the last preview instead makes two tiles swap back and forth under the finger.
+ */
+fun arrange(tiles: List<Tile>,moved: Tile): List<Tile> {
+    val fixed = moved.copy(x=moved.x.coerceIn(0,COLUMNS-moved.w),y=moved.y.coerceAtLeast(0))
+    val others = tiles.filter { it.id!=moved.id }
+    val (hit,free) = others.partition(fixed::meets)
+    val placed = (free+fixed).toMutableList()
+    hit.sortedWith(compareBy(Tile::y,Tile::x)).forEach { placed.add(spot(it,placed)) }
+    return tiles.map { t -> placed.first { it.id==t.id } }
+}
+/** Closes rows that nothing touches any more. */
+fun tidy(tiles: List<Tile>): List<Tile> {
+    val used = tiles.flatMap { it.y until it.y+it.h }.toSet()
+    return tiles.map { t -> t.copy(y=(0 until t.y).count { it in used }) }
+}
+fun readTiles(saved: String?,known: IntRange): List<Tile>? {
+    val out = mutableListOf<Tile>()
+    for (part in (saved ?: return null).split(';').filter { it.isNotBlank() }) {
+        val n = part.split(':',',').map { it.toIntOrNull() ?: return null }
+        if (n.size !in 5..6) return null
+        val t = Tile(n[0],n[1],n[2],n[3],n[4],(n.getOrNull(5) ?: 0).coerceIn(tileStyles.indices))
+        if (t.id !in known || t.w !in 1..COLUMNS || t.h !in 1..TALLEST || t.x !in 0..COLUMNS-t.w || t.y !in 0..200 || out.any { it.id==t.id || it.meets(t) }) continue
+        out.add(t)
+    }
+    return tidy(out)
+}
+/** The list of tiles that versions before the grid saved: 6 and up meant full width. */
+fun oldTiles(saved: String): List<Tile> {
+    val out = mutableListOf(Tile(6,0,0,4,2))
+    var cursor = 0
+    saved.split(',').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..11 } }.distinctBy { it%6 }.forEach {
+        val span = if (it>=6) 2 else 1
+        if (span==2 && cursor%2==1) cursor++
+        out.add(Tile(it%6,cursor%2*2,cursor/2*2+2,span*2,2))
+        cursor += span
+    }
+    return tidy(out)
 }
 
 private fun hash(n: Double): Double {
@@ -185,4 +296,26 @@ fun field(mode: Int,x: Double,y: Double,t: Double,rows: Int,f: Double,charging: 
             if (d>0.33 && d<0.52) (if (a<f) 0.8 else 0.22) else 0.08
         }
     }
+}
+/** A tile with one of its sides pulled by some cells. [sx] and [sy] say which side: -1 left or top, 1 right or bottom. */
+fun stretch(t: Tile,sx: Int,sy: Int,dx: Int,dy: Int): Tile = when {
+    sx>0 -> t.copy(w=(t.w+dx).coerceIn(1,COLUMNS-t.x))
+    sy>0 -> t.copy(h=(t.h+dy).coerceIn(1,TALLEST))
+    sx<0 -> (t.x+dx).coerceIn(0,t.x+t.w-1).let { t.copy(x=it,w=t.x+t.w-it) }
+    else -> (t.y+dy).coerceIn(max(0,t.y+t.h-TALLEST),t.y+t.h-1).let { t.copy(y=it,h=t.y+t.h-it) }
+}
+/** "Claude, 5 hours" */
+fun Obj.title() = (if (str("tool")=="codex") "Codex, " else "Claude, ")+(str("name") ?: "limit").lowercase()
+/** How much of a plan is used, or how many tokens when the tool does not say what the plan allows. */
+fun Obj.used() = num("used")?.let { it.whole()+"%" } ?: long("tokens")?.let(::thousands) ?: "—"
+/** Short enough for the chip in the status bar. */
+fun brief(ms: Long?): String {
+    val m = (ms ?: return "").coerceAtLeast(0)/60000
+    return if (m<60) "${m}m" else if (m<1440) "${m/60}h" else "${m/1440}d"
+}
+/** The one agent worth a place in the Now Bar: the pinned one, then whoever is waiting, then the latest at work. */
+fun featured(agents: List<Obj>,pin: String?): Obj? {
+    agents.firstOrNull { it.str("id")==pin && it.str("state") in listOf("needs","work") }?.let { return it }
+    agents.firstOrNull { it.str("state")=="needs" }?.let { return it }
+    return agents.filter { it.str("state")=="work" }.maxByOrNull { it.long("started_at") ?: 0 }
 }

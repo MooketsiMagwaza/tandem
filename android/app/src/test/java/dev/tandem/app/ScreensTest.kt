@@ -28,26 +28,50 @@ import java.time.Duration
 class ScreensTest {
     @Test fun pairing() = render(-1,"pairing")
     @Test fun home() = render(0,"home")
+    /** Every tile style and size, with music on the laptop. */
+    @Test fun styles() = render(0,"home-styles",grid="0:0,0,2,2,2;1:2,0,2,2,3;6:0,2,4,2;2:0,4,4,3,1;3:0,7,1,1;4:1,7,2,1;5:3,7,1,2,1;7:0,8,3,2")
+    @Test fun files() = render(0,"files","1") {
+        val files = appState.current.link.files
+        if (files.rows.isEmpty()) {
+            files.rows.addAll(listOf(Transfer("a","Holiday video.mp4",84000000,31000000,false,speed=9400000),Transfer("b","Slides.pdf",2100000,2100000,true,"done")))
+            files.queue.add(Pick(android.net.Uri.parse("content://demo/1"),"Coast.jpg",4200000))
+        }
+        FilesScreen {}
+    }
     @Test fun agents() = render(1,"agents")
+    @Test fun agent() = render(1,"agent","1") { Detail(it) {} }
+    @Test fun conversation() = render(1,"conversation","1") { Conversation(it) {} }
+    @Test fun readOnly() = render(1,"read-only","3") { Conversation(it) {} }
     @Test fun running() = render(2,"running")
     @Test fun day() = render(3,"day")
     @Test fun look() = render(4,"look")
 
-    private fun render(tab: Int,name: String) {
+    /** What each tab looks like before the laptop has answered. */
+    @Test fun waitingHome() = render(0,"waiting-home",feed=Feed())
+    @Test fun waitingAgents() = render(1,"waiting-agents",feed=Feed())
+    @Test fun waitingRunning() = render(2,"waiting-running",feed=Feed())
+    @Test fun waitingDay() = render(3,"waiting-day",feed=Feed())
+
+    private fun render(tab: Int,name: String,open: String?=null,grid: String?=null,feed: Feed?=null,content: @androidx.compose.runtime.Composable (Obj)->Unit={}) {
         val driver = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = driver.get()
             val app = activity.app
             if (tab>=0) {
                 app.tryDemo()
-                app.feed = Demo(kotlin.random.Random(7),1735689600000L).feed
+                app.look.edit().putString("grid",grid).commit()
+                val demo = Demo(kotlin.random.Random(7),1735689600000L)
+                app.feed = if (open==null) demo.feed else demo.openTalk(open)
+                if (grid!=null) app.feed = app.feed.copy(history=List(6) { i -> List(48) { 0.45+0.4*kotlin.math.sin(it/5.0+i) } },
+                    playing=parse("""{"app":"spotify","title":"Night Drive","artist":"The Placeholders","playing":true}"""))
+                if (feed!=null) app.feed = feed
             }
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).removeAllViews()
             activity.setContent {
                 val p = Palette(speed=0.0)
                 CompositionLocalProvider(appState provides app,palette provides p,clock provides 1735689600000L) {
                     Box(Modifier.fillMaxSize().background(p.bg)) {
-                        if (tab<0) PairScreen {} else Dashboard(tab)
+                        if (tab<0) PairScreen {} else if (open!=null) content(app.feed.agents!!.first { it.str("id")==open }) else Dashboard(tab)
                     }
                 }
             }
@@ -63,8 +87,8 @@ class ScreensTest {
             assertEquals(3f,view.resources.displayMetrics.density,0.01f)
             val pixels = IntArray(1080*2340)
             image.getPixels(pixels,0,1080,0,0,1080,2340)
-            assertTrue("Empty screen",pixels.count { it==pColor() }>1000)
-            if (tab>=0) {
+            assertTrue("Empty screen",pixels.distinct().size>60)
+            if (tab>=0 && open==null) {
                 // Check the selected pill as well as the image. This catches the
                 // activity content surviving into a second render in the same JVM.
                 val centers = IntArray(5) { i -> (20*3+(i+0.5)*192).toInt() }

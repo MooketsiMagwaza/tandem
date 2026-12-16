@@ -57,13 +57,16 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
     val app = appState.current
     val p = palette.current
     val scope = rememberCoroutineScope()
-    var tiles by remember { mutableStateOf(app.look.getString("layout","0,1,8,3,4").orEmpty()
-        .split(',').mapNotNull { it.toIntOrNull()?.takeIf { id -> id in 0..11 } }.distinctBy { it%6 }) }
-    fun save(values: List<Int>) {
+    var tiles by remember { mutableStateOf(readTiles(app.look.getString("grid",null),names.indices)
+        ?: app.look.getString("layout",null)?.let(::oldTiles) ?: firstTiles) }
+    fun save(values: List<Tile>) {
         tiles = values
-        app.look.edit().putString("layout",values.joinToString(",")).apply()
+        app.look.edit().putString("grid",values.joinToString(";")).apply()
     }
-    Column(fill.verticalScroll(scroll).padding(bottom=116.dp)) {
+    val chosen = remember { mutableIntStateOf(-1) }
+    val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
+    Box(Modifier.fillMaxSize()) {
+    Column(fill.verticalScroll(scroll).padding(bottom=if (editing) 200.dp else 116.dp)) {
         val field by animateColorAsState(p.field,tween(p.ms(500),easing=css))
         Box(fill.height(398.dp).arrive(0).clip(RoundedCornerShape(bottomStart=40.dp,bottomEnd=40.dp)).background(field)) {
             val threshold = with(LocalDensity.current) { 400.dp.roundToPx() }
@@ -72,6 +75,11 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
             Row(fill.padding(start=20.dp,end=20.dp,top=22.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
                 val status = if (feed.online) "Laptop, live" else feed.seen?.let { "Last seen "+duration(clock.current-it)+" ago" } ?: "Laptop offline"
                 T(status,15,p.fink,600)
+                Spacer(Modifier.weight(1f))
+                if (!editing) Box(Modifier.size(52.dp,44.dp).panel(p.fink,22).clickable(onClickLabel="Terminal") { activity?.terminal = true },Alignment.Center) {
+                    T(">_",15,p.field,700,font=androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.height(44.dp).panel(p.fink,22).clickable { edit(!editing) }.padding(horizontal=18.dp),Alignment.Center) {
                     T(if (editing) "Done" else "Edit",14,p.field,600)
                 }
@@ -90,162 +98,45 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
                 AgentCard(needs,true,1,bounds,showAgent)
             }
             Space(10)
-            Grid(tiles,mode,feed,editing,{ edit(true) },::save) {
-                select(it)
-                scope.launch { if (p.speed==0.0) scroll.scrollTo(0) else scroll.animateScrollTo(0) }
+            Grid(tiles,mode,feed,editing,scroll,edit,::save,chosen) {
+                if (it<6) {
+                    select(it)
+                    scope.launch { if (p.speed==0.0) scroll.scrollTo(0) else scroll.animateScrollTo(0) }
+                }
             }
             if (editing) {
                 Space(12)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    for (id in 0..5) if (tiles.none { it%6==id }) Chip("Add "+names[id]) { save(tiles+id) }
+                    for (id in names.indices) if (tiles.none { it.id==id }) Chip("Add "+names[id]) {
+                        save(tiles+spot(Tile(id,0,tiles.maxOfOrNull { it.y+it.h } ?: 0,if (id<6) 2 else 4,2),tiles))
+                    }
+                }
+            } else {
+                Space(14)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if (!app.demo) Chip("Send clipboard") { app.link.files.shareClipboard() }
+                    Chip("Files") { activity?.files = true }
+                    if (feed.can.str("lock")=="on") Chip("Lock laptop") { app.link.tell("lock","Laptop locked") }
                 }
             }
         }
     }
-}
-@Composable private fun Grid(content: List<Int>,mode: Int,feed: Feed,editing: Boolean,
-                             edit: ()->Unit,save: (List<Int>)->Unit,choose: (Int)->Unit) {
-    val p = palette.current
-    val app = appState.current
-    val cells = layout(content)
-    var moving by remember { mutableIntStateOf(-1) }
-    var delta by remember { mutableStateOf(Offset.Zero) }
-    val current by rememberUpdatedState(content)
-    val tap by rememberUpdatedState(choose)
-    val change by rememberUpdatedState(save)
-    val speed by rememberUpdatedState(p.speed)
-    val scope = rememberCoroutineScope()
-    BoxWithConstraints(fill.height(((cells.lastOrNull()?.row?.plus(1) ?: 0)*158).dp)) {
-        val half = (maxWidth+10.dp)/2
-        val px = with(LocalDensity.current) { half.toPx() }
-        val h = with(LocalDensity.current) { 158.dp.toPx() }
-        val margin = with(LocalDensity.current) { 20.dp.toPx() }
-        cells.forEachIndexed { index,cell ->
-            val id = cell.id
-            key(id) {
-                val x by animateFloatAsState(cell.column.toFloat(),tween(if (moving==id) 0 else p.ms(520),easing=springCurve))
-                val y by animateFloatAsState(cell.row.toFloat(),tween(if (moving==id) 0 else p.ms(520),easing=springCurve))
-                val angle = remember { Animatable(0f) }
-                val press = remember { Animatable(1f) }
-                val settle = remember { Animatable(Offset.Zero,Offset.VectorConverter) }
-                LaunchedEffect(editing,p.speed,moving==id,index%2) {
-                    angle.snapTo(0f)
-                    if (editing && p.speed>0 && moving!=id) {
-                        if (index%2==0) angle.snapTo(-0.55f)
-                        while (true) {
-                            angle.animateTo(0.55f,tween(if (angle.value==0f) 160 else 320,easing=CubicBezierEasing(0.42f,0f,0.58f,1f)))
-                            angle.animateTo(-0.55f,tween(320,easing=CubicBezierEasing(0.42f,0f,0.58f,1f)))
-                        }
-                    }
-                }
-                val drag = moving==id
-                Box(Modifier.zIndex(if (drag) 5f else 0f).width(half*cell.span-10.dp).height(148.dp)
-                    .graphicsLayer {
-                        translationX = x*px+(if (drag) delta.x else settle.value.x)
-                        translationY = y*h+(if (drag) delta.y else settle.value.y)
-                        rotationZ = angle.value
-                        scaleX = press.value
-                        scaleY = press.value
-                        if (drag) {
-                            shadowElevation = 22.dp.toPx()
-                            shape = RoundedCornerShape(30.dp)
-                        }
-                    }.arrive(index+2)) {
-                    val selected = id==mode
-                    val bg by animateColorAsState(if (selected) p.field else p.card,tween(p.ms(350),easing=css))
-                    val ink = if (selected) p.fink else p.ink
-                    val dim = if (selected) p.fink else p.dim
-                    Column(Modifier.fillMaxSize().panel(bg,30).pointerInput(id,editing,px) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            if (!editing) {
-                                val result = withTimeoutOrNull(480) {
-                                    while (true) {
-                                        val e = awaitPointerEvent().changes.first()
-                                        val d = e.positionChange()
-                                        if (e.isConsumed || abs(d.x)+abs(d.y)>4*density) return@withTimeoutOrNull false
-                                        if (!e.pressed) break
-                                    }
-                                    true
-                                }
-                                if (result==null) {
-                                    app.buzz(25)
-                                    edit()
-                                } else if (result) {
-                                    app.buzz(10)
-                                    tap(id)
-                                    if (speed>0) scope.launch {
-                                        press.snapTo(0.93f)
-                                        press.animateTo(1f,tween(520,easing=springCurve))
-                                    }
-                                }
-                            } else {
-                                moving = id
-                                delta = Offset.Zero
-                                var cellsNow = layout(current)
-                                fun origin(c: Cell) = Offset(c.column*px,c.row*h)
-                                
-                                try {
-                                    while (true) {
-                                        val e = awaitPointerEvent().changes.first()
-                                        if (!e.pressed) break
-                                        e.consume()
-                                        val here = cellsNow.first { it.id==id }
-                                        val point = origin(here)+e.position
-                                        delta = point-down.position-origin(here)
-                                        val target = cellsNow.indexOfFirst {
-                                            val d = point-origin(it)
-                                            it.id!=id && d.x>margin && d.y>margin &&
-                                                d.x<px*it.span-margin-10*density && d.y<h-margin-10*density
-                                        }
-                                        if (target>=0) {
-                                            val list = current.toMutableList()
-                                            val old = list.indexOfFirst { it%6==id }
-                                            if (old>=0 && target in list.indices) {
-                                                list.add(target,list.removeAt(old))
-                                                change(list)
-                                                cellsNow = layout(list)
-                                                delta = point-down.position-origin(cellsNow.first { it.id==id })
-                                                app.buzz(6)
-                                            }
-                                        }
-                                    }
-                                } finally {
-                                    val from = delta
-                                    moving = -1
-                                    scope.launch {
-                                        settle.snapTo(from)
-                                        settle.animateTo(Offset.Zero,tween(if (speed>0) 520 else 0,easing=springCurve))
-                                    }
-                                }
-                            }
-                        }
-                    }.padding(horizontal=18.dp,vertical=15.dp),Arrangement.SpaceBetween) {
-                        T(names[id],14,dim,500,Modifier.padding(start=if (editing) 26.dp else 0.dp),lines=1)
-                        Row(Modifier.fitReading(),verticalAlignment=Alignment.Bottom) {
-                            val v = feed.stats.value(id)
-                            Digits(v,54,ink)
-                            if (v!="—") T(units[id],15,dim,500,Modifier.padding(start=5.dp,bottom=5.dp),1)
-                        }
-                        Spark(feed.history[id],ink)
-                    }
-                    if (editing) for (side in 0..1) {
-                        Box(Modifier.align(if (side==0) Alignment.TopStart else Alignment.TopEnd)
-                            .offset(if (side==0) (-6).dp else 6.dp,(-6).dp).size(44.dp).panel(p.bg,22)
-                            .padding(4.dp).panel(p.ink,18).clickable {
-                                val next = content.toMutableList()
-                                if (side==0) next.removeAt(index) else next[index]=(next[index]+6)%12
-                                change(next)
-                            },Alignment.Center) { IconAt(7+side,p.bg,18) }
-                    }
-                }
+        val picked = tiles.firstOrNull { it.id==chosen.intValue && it.id<6 }
+        if (editing && picked!=null) Row(Modifier.align(Alignment.BottomCenter).padding(start=16.dp,end=16.dp,bottom=112.dp)
+            .panel(p.ink,30).horizontalScroll(rememberScrollState()).padding(6.dp),Arrangement.spacedBy(4.dp)) {
+            tileStyles.forEachIndexed { i,name ->
+                val on = picked.style==i
+                Box(Modifier.height(44.dp).panel(if (on) p.field else p.ink,22).clickable {
+                    app.buzz(8)
+                    save(tiles.map { if (it.id==picked.id) it.copy(style=i) else it })
+                }.padding(horizontal=14.dp),Alignment.Center) { T(name,14,if (on) p.fink else p.bg,600,lines=1) }
             }
         }
     }
 }
 
 // On a 360 dp screen a two-digit download rate and its unit exceed one column.
-private fun Modifier.fitReading() = this.layout { measurable, limits ->
+internal fun Modifier.fitReading() = this.layout { measurable, limits ->
     val row = measurable.measure(limits.copy(maxWidth=Constraints.Infinity,minWidth=0))
     val ratio = min(1f,limits.maxWidth.toFloat()/row.width.coerceAtLeast(1))
     layout(min(row.width,limits.maxWidth),row.height) {

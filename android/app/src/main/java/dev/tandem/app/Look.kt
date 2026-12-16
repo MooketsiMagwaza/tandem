@@ -149,16 +149,17 @@ import androidx.compose.foundation.text.KeyboardOptions
     T(if (app.stay) "Keep sharing in the background with an ongoing notification." else "Connected only while Tandem is open.",14,p.dim)
     if (app.stay && !app.service) T("Background connection inactive",14,p.acc)
     Section("What this phone shares")
-    T("Battery, temperature, memory, storage, network type, model and Android version.",15,p.dim)
-    Option("Mirror notifications","mirror") { if (it && !access) settings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
-    if (prefs.getBoolean("mirror",false)) {
-        T("Only public alerts from selected apps while unlocked. Private, ongoing and message notifications stay here.",14,p.dim)
-        Space(8)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Chip(if (access) "Manage access" else "Allow access") { settings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
-            Chip("Choose apps") { picker = true }
+    T("Battery, temperature, memory, storage, network type, model and Android version. Turn on what else your laptop may see.",15,p.dim)
+    Space(6)
+    for (f in features) {
+        Option(f.title,"share:${f.key}",true) { app.link.refresh() }
+        when (app.shares(f)) {
+            "needs_permission" -> { T(f.why,14,p.dim); Space(8); Chip("Allow") { activity.allow(f) }; Space(8) }
+            "unsupported" -> T("Not on this phone",14,p.dim)
         }
     }
+    if (access) { Space(8); Chip("Choose which apps") { picker = true } }
+    else Restricted(activity)
     Section("Alerts")
     if (!nm.areNotificationsEnabled()) Chip("Allow notifications",true) {
         activity.requestAlerts()
@@ -180,10 +181,13 @@ import androidx.compose.foundation.text.KeyboardOptions
         }
     }
     if (Build.VERSION.SDK_INT>=36) {
-        Section("Live updates")
-        T("Pin one agent in its details. Android controls promotion.",14,p.dim)
-        Space(8)
-        Chip("Notification settings") { settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+        Section("Now Bar")
+        Option("Show agents in the Now Bar","nowbar",true) { app.signals.refresh(true) }
+        T("Whoever needs you comes first, then the newest one at work. Pin an agent in its details to keep it there.",14,p.dim)
+        if (!nm.canPostPromotedNotifications()) {
+            Space(8)
+            Chip("Allow live notifications") { settings(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS) }
+        }
     }
     Space(20)
     Chip("Forget laptop") { confirm=true }
@@ -200,7 +204,48 @@ import androidx.compose.foundation.text.KeyboardOptions
         AlertDialog(onDismissRequest={ picker=false },containerColor=p.card,title={ T("Choose apps",20,w=600) },
             text={ Column(fill.verticalScroll(rememberScrollState())) {
                 if (packages.isEmpty()) T("No available apps")
-                for ((pkg,name) in packages) Option(name,"app:$pkg")
+                for ((pkg,name) in packages) Option(name,"app:$pkg",true) { app.link.refresh() }
             } },confirmButton={ Chip("Done",true) { picker=false } })
+    }
+}
+
+/** Android blocks these permissions for apps that did not come from a store, until the owner says otherwise. */
+@Composable internal fun Restricted(activity: MainActivity) {
+    val p = palette.current
+    if (Build.VERSION.SDK_INT<33) return
+    Space(10)
+    T("If Android says the setting is restricted: open App info, tap the three dots at the top, then Allow restricted settings.",14,p.dim)
+    Space(8)
+    Chip("App info") { activity.appInfo() }
+}
+/** After pairing: one thing at a time, each with the reason for it. */
+@Composable internal fun SetupScreen() {
+    val app = appState.current
+    val p = palette.current
+    val activity = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
+    app.revision
+    val steps = remember { features.filter { it.needs.isNotEmpty() || it.key=="notifications" } }
+    var step by remember { mutableIntStateOf(0) }
+    while (step<steps.size && app.shares(steps[step]) in listOf("on","unsupported")) step++
+    if (step>=steps.size) return LaunchedEffect(Unit) { app.toggle("setup",true); app.link.refresh() }
+    val f = steps[step]
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=28.dp)) {
+        T("${step+1} of ${steps.size}",14,p.dim)
+        Spacer(Modifier.weight(1f))
+        Column(fill.panel(p.field,40).padding(24.dp)) {
+            Orb(84,"working",p.fink)
+            Space(20)
+            T(f.title,34,p.fink,600,ls=-0.035f)
+            Space(6)
+            T(f.why,17,p.fink)
+        }
+        if (f.listener) Restricted(activity)
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Chip("Allow",true) { activity.allow(f) }
+            Chip("Not now") { step++ }
+        }
+        Space(10)
+        T("You can change all of this in Look.",14,p.dim)
     }
 }
