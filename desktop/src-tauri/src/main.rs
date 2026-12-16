@@ -69,6 +69,18 @@ fn service_tray(window: tauri::WebviewWindow, available: bool) {
     }
 }
 
+/// Shows where files from the phone land. The place is fixed, so a page cannot open anything else.
+#[tauri::command]
+fn open_folder() -> Result<(), String> {
+    let dir = std::path::PathBuf::from(std::env::var_os("HOME").ok_or("No home folder")?).join("Downloads/Tandem");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut child = std::process::Command::new("xdg-open")
+        .arg(&dir)
+        .spawn()
+        .map_err(|_| "No file manager found")?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
@@ -230,6 +242,7 @@ fn main() {
             accent,
             hooks,
             service_tray,
+            open_folder,
             quit
         ])
         .run(tauri::generate_context!())
