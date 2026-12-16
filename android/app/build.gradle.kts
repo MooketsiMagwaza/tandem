@@ -14,6 +14,15 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    buildTypes {
+        release {
+            // Animations are far smoother than in a debug build. Signed with the debug key until there is a store to publish to.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
     testOptions.unitTests.all {
         it.maxHeapSize = "900m"
@@ -37,6 +46,7 @@ dependencies {
     implementation(libs.glance)
     implementation(libs.zxing)
     implementation(libs.http)
+    implementation(libs.terminal)
     implementation(libs.json)
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.18.1")
