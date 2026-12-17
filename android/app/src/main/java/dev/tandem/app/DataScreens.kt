@@ -36,50 +36,43 @@ import java.util.*
 
 private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDefault()).format(Date(it)) } ?: "—"
 @Composable fun Agents(feed: Feed,scroll: ScrollState,bounds: MutableMap<String,Rect>,showAgent: (String)->Unit) {
+    val app = appState.current
+    val p = palette.current
     val agents = feed.agents
+    var only by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val needs = agents.orEmpty().count { it.str("state")=="needs" }
+    val working = agents.orEmpty().count { it.str("state")=="work" }
     Column(fill.verticalScroll(scroll).padding(bottom=116.dp)) {
-        Heading("Agents",agents?.let { list -> "${list.count { it.str("state")=="work" }} working" } ?: "—")
+        Heading("Agents",if (agents==null || !feed.online) "" else if (needs>0) "$needs waiting for you" else if (working>0) "$working working" else "None working")
         Column(fill.pad()) {
-            if (feed.limits.isNotEmpty()) {
-                Limits(feed.limits)
-                Space(10)
+            LinkNote(feed)
+            for ((tool,_) in tools) { PlanCard(feed,tool); Space(8) }
+            Space(4)
+            if (agents==null) {
+                val stage = feed.stage(clock.current)
+                Waiting(if (stage==Stage.Live) "Looking for sessions" else "Your sessions go here",
+                    if (stage==Stage.Live) "Asking Claude and Codex what is open. This can take a few seconds." else "They show up once your laptop answers.",stage!=Stage.Offline)
+                return@Column
             }
-            if (agents.isNullOrEmpty()) T(if (agents==null) "—" else "No agents")
+            if (agents.isEmpty()) {
+                Waiting("No sessions open","Start Claude or Codex on your laptop and it appears here within a few seconds.",false)
+                return@Column
+            }
+            val filters = listOf("" to "All","needs" to if (needs>0) "Needs you, $needs" else "Needs you","claude" to "Claude","codex" to "Codex")
+            Row(Modifier.horizontalScroll(rememberScrollState()),Arrangement.spacedBy(8.dp)) {
+                for ((key,name) in filters) Chip(name,only==key) { app.buzz(8); only = key }
+            }
+            Space(10)
             val order = listOf("needs","work","idle","done","failed")
-            agents.orEmpty().sortedBy { order.indexOf(it.str("state")) }.forEachIndexed { i,a ->
+            val shown = agents.filter { only=="" || it.str("state")==only || (it.str("tool") ?: "claude")==only }
+                .sortedWith(compareBy<Obj> { order.indexOf(it.str("state")) }.thenByDescending { it.long("updated_at") ?: 0 }.thenBy { it.str("id") })
+            if (shown.isEmpty()) {
+                T(if (only=="needs") "Nothing is waiting for you." else "No ${toolName(only)} sessions open.",16,p.dim,m=Modifier.padding(vertical=12.dp))
+                Chip("Show all") { only = "" }
+            }
+            shown.forEachIndexed { i,a ->
                 key(a.str("id")) { AgentCard(a,false,i+1,bounds,showAgent) }
                 Space(10)
-            }
-        }
-    }
-}
-/** How much of each plan is used, as a row of dots. */
-@Composable private fun Limits(limits: List<Obj>) {
-    val p = palette.current
-    val now = clock.current
-    Column(fill.arrive(0),Arrangement.spacedBy(8.dp)) {
-        for (pair in limits.take(6).chunked(2)) Row(fill,Arrangement.spacedBy(8.dp)) {
-            for (l in pair) Column(Modifier.weight(1f).panel(p.card,28).padding(horizontal=16.dp,vertical=13.dp)) {
-                val used = l.num("used")
-                val part by animateFloatAsState(((used ?: 0.0)/100).toFloat().coerceIn(0f,1f),tween(p.ms(900),easing=css))
-                T(l.title(),13,p.dim,lines=1)
-                Row(verticalAlignment=Alignment.Bottom) {
-                    if (used!=null) Digits(used.whole(),34,p.ink) else Figures(l.used(),34,p.ink)
-                    T(if (used!=null) "% used" else "tokens",13,p.dim,500,Modifier.padding(start=4.dp,bottom=3.dp),1)
-                }
-                Space(6)
-                if (used!=null) {
-                    Canvas(fill.height(8.dp)) {
-                        val n = (size.width/9.dp.toPx()).toInt()
-                        val step = size.width/n
-                        for (i in 0 until n) {
-                            val on = (part*n-i).coerceIn(0f,1f)
-                            drawCircle(if (on>0) p.acc else p.chip,3.dp.toPx()*(0.7f+0.3f*on),Offset(step*(i+0.5f),size.height/2))
-                        }
-                    }
-                    Space(6)
-                }
-                T(l.long("resets_at")?.takeIf { it>now }?.let { "Resets in "+duration(it-now) } ?: if (used==null) "Not counting cached" else "—",13,p.dim,lines=1)
             }
         }
     }
@@ -103,7 +96,10 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
         Arrangement.spacedBy(12.dp),Alignment.CenterVertically) {
         Orb(if (small || state in listOf("idle","done","failed")) 52 else 74,a.orb(),ink)
         Column(Modifier.weight(1f)) {
-            if (!small) T(label(state),14,ink,600)
+            if (!small) Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                T(label(state),14,ink,600)
+                if (need) T(toolName(a.str("tool") ?: "claude"),14,ink) else { Mark(a.str("tool") ?: "claude",13,ink); T(toolName(a.str("tool") ?: "claude"),14,p.dim) }
+            }
             T(a.str("title") ?: "—",if (small) 16 else 18,ink,600,lines=2,h=if (small) 1.25f else 1.2f,ls=if (small) 0f else -0.02f)
             val description = when {
                 need && a.obj("approval")==null -> "Answer on your laptop"
@@ -179,6 +175,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                         Space(14)
                         when {
                             !app.feed.online -> T("Laptop offline")
+                            approval.str("id") in app.pending -> T("Sent. Waiting for your laptop to confirm.",15,p.dim)
                             (approval.long("expires_at") ?: 0L)<=now -> T("Request expired")
                             else -> {
                                 val cut = !approval.approvable(now)
@@ -204,7 +201,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                     }
                     Space(4)
                     if (latest!=null) T(rich(latest,p),15,p.dim,3)
-                    else T(if (app.feed.talk?.items==null) "Opening…" else "Nothing said yet",15,p.dim)
+                    else T(if (!app.feed.online) "Shown once your laptop answers" else if (app.feed.talk?.gone==true) "No messages to read yet" else if (app.feed.talk?.items==null) "Opening the conversation" else "Nothing said yet",15,p.dim)
                 }
             }
             val command = a.obj("command")
@@ -256,7 +253,7 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
             T("What it’s been doing",19,w=600)
             Space(10)
             val log = a.list("log")
-            if (log==null) T("—")
+            if (log.isNullOrEmpty()) T("Nothing noted yet",15,p.dim)
             log.orEmpty().forEachIndexed { i,l ->
                 Row(fill.arrive(7+i,true).background(p.chip).padding(top=1.dp).background(p.bg).padding(vertical=11.dp)) {
                     val date = l.long("at")
@@ -312,25 +309,34 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
         T("Hold to approve",16,if (held && animate) p.fink else p.bg,600,center=true)
     }
 }
-@Composable fun Processes(feed: Feed) {
+@Composable fun Processes(feed: Feed,list: androidx.compose.foundation.lazy.LazyListState=rememberLazyListState()) {
     val p = palette.current
     var mem by remember { mutableStateOf(false) }
     val key = if (mem) "mem" else "cpu"
-    val items = feed.procs.orEmpty().filter { it.num(key)!=null }
-        .sortedByDescending { it.num(key) }.distinctBy { it.str("name") }.take(15)
+    // The first reading has no CPU figure yet: that takes two. The names are known, so show them.
+    val measuring = !mem && !feed.procs.isNullOrEmpty() && feed.procs.none { it.num("cpu")!=null }
+    val items = feed.procs.orEmpty().filter { measuring || it.num(key)!=null }
+        .sortedByDescending { it.num(if (measuring) "mem" else key) ?: 0.0 }.distinctBy { it.str("name") }.take(15)
     val peak = items.firstOrNull().num(key)
     val s = feed.stats
-    val spec = tween<IntOffset>(p.ms(520),easing=springCurve)
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=116.dp)) {
+    val spec = tween<IntOffset>(p.ms(320),easing=calm)
+    LazyColumn(Modifier.fillMaxSize(),list,contentPadding=PaddingValues(bottom=116.dp)) {
         item {
-            Heading("Running",if (mem) s.num("mem_used")?.div(1e9).one()+" of "+s.num("mem_total")?.div(1e9).whole()+" GB"
-                else s.num("cpu").whole()+"% CPU in use")
+            Heading("Running",when {
+                !feed.online -> ""
+                mem -> s.num("mem_used")?.let { used -> (used/1e9).one()+(s.num("mem_total")?.let { " of "+(it/1e9).whole() } ?: "")+" GB" }
+                else -> s.num("cpu")?.let { it.whole()+"% CPU in use" }
+            }.orEmpty())
+            Box(Modifier.pad()) { LinkNote(feed) }
             Row(fill.pad().arrive(1),Arrangement.spacedBy(8.dp)) {
                 Chip("By CPU",!mem) { mem=false }
                 Chip("By memory",mem) { mem=true }
             }
             Space(14)
-            if (items.isEmpty()) T(if (feed.procs==null) "—" else "No active processes",m=Modifier.pad())
+            val stage = feed.stage(clock.current)
+            if (feed.procs==null) Waiting(if (stage==Stage.Live) "Measuring what is running" else "Running programs go here",
+                if (stage==Stage.Live) "Two quick samples are needed to work out CPU use." else "The list is live only, so nothing is kept from last time.",stage!=Stage.Offline,Modifier.pad())
+            else if (items.isEmpty()) Waiting("Nothing to list","Your laptop reported no programs.",false,Modifier.pad())
         }
         itemsIndexed(items,key={ _,pr -> pr.str("name") ?: "—" }) { i,pr ->
             val n = pr.num(key)
@@ -345,96 +351,14 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                 Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         T(pr.str("name") ?: "—",16,text,500,lines=1,h=1.2f)
-                        T(pr.str("detail") ?: pr.long("count")?.let { "$it processes" } ?: "—",13,text.copy(alpha=0.75f),lines=1)
+                        T(if (measuring) "Measuring CPU" else pr.str("detail") ?: pr.long("count")?.let { "$it processes" } ?: "",13,text.copy(alpha=0.75f),lines=1)
                     }
                     Figures(when {
-                        n==null -> "—"
+                        n==null -> ""
                         mem -> (n/1e9).one()+" GB"
                         else -> n.one()+"%"
                     },26,p.ink)
                 }
-            }
-        }
-    }
-}
-@Composable fun Day(day: Obj?) {
-    val p = palette.current
-    val app = appState.current
-    var sel by remember { mutableIntStateOf(if (app.demo) 37 else 47) }
-    val values = day.samples("cpu")
-    val start = day.long("start")
-    val step = day.long("step_ms")
-    fun at(i: Int) = if (start==null || step==null) null else start+i*step
-    val runs = day.list("runs")
-    val active = List(48) { i ->
-        val t = at(i)
-        runs?.firstOrNull { r -> t!=null && (r.long("start") ?: Long.MAX_VALUE)<=t && (r.long("end") ?: Long.MAX_VALUE)>t }
-    }
-    val dots = remember { Dots() }
-    fun change(i: Int) {
-        if (sel!=i) {
-            sel = i
-            app.buzz(4)
-        }
-    }
-    Heading("Last 24 hours")
-    Column(fill.pad()) {
-        Column(fill.arrive(1).panel(p.field,36).padding(horizontal=20.dp,vertical=18.dp)) {
-            T(time(at(sel)),16,p.fink)
-            val v = values.getOrNull(sel)
-            Figures(if (v==null) "—" else v.whole()+"%",76,p.fink,-0.07f,0.95f)
-            val run = active[sel]
-            T(when {
-                runs==null || v==null -> "—"
-                run!=null -> "CPU, while “"+(run.str("title") ?: "—")+"” was running"
-                else -> "CPU, with no agents running"
-            },16,p.fink,500,Modifier.heightIn(min=48.dp))
-        }
-        Space(12)
-        Column(fill.arrive(2).panel(p.card,36).padding(start=16.dp,end=16.dp,top=18.dp,bottom=12.dp)) {
-            Canvas(fill.height(270.dp).semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(sel.toFloat(),0f..47f,46)
-                setProgress { change(it.roundToInt().coerceIn(0,47)); true }
-            }.pointerInput(Unit) {
-                awaitEachGesture {
-                    val first = awaitFirstDown()
-                    change(floor(first.position.x/size.width*48).toInt().coerceIn(0,47))
-                    drag(first.id) { change(floor(it.position.x/size.width*48).toInt().coerceIn(0,47)) }
-                }
-            }) {
-                val g = drawContext.canvas.nativeCanvas
-                g.save()
-                g.scale(density,density)
-                dots.shape = p.shape
-                val s = size.width/density/48.0
-                val rows = floor(246/s).toInt()
-                for (c in 0..47) {
-                    val v = values.getOrNull(c)?.div(100)
-                    val run = active[c]!=null
-                    val color = if (c==sel || !run) p.ink else p.acc
-                    val lens = 1+0.35*exp(-(c-sel)*(c-sel)/5.0)
-                    if (v!=null) for (j in 0 until rows) {
-                        val on = v*rows>j
-                        dots.point(dots.high,(c+0.5)*s,246-(j+0.5)*s,s*(if (on) 0.4 else 0.14)*lens)
-                        dots.paint.color = color.toArgb()
-                        dots.paint.alpha = when {
-                            c==sel || on && run -> 255
-                            on -> 140
-                            else -> 36
-                        }
-                        g.drawPath(dots.high,dots.paint)
-                        dots.high.rewind()
-                    }
-                    if (run) {
-                        dots.paint.color = p.acc.toArgb()
-                        g.drawRect((c*s).toFloat(),260f,((c+1)*s+0.5).toFloat(),268f,dots.paint)
-                    }
-                }
-                g.restore()
-            }
-            Space(6)
-            Row(fill,Arrangement.SpaceBetween) {
-                for (i in listOf(0,16,32,47)) T(if (i==47 && at(i)!=null) "Now" else time(at(i)),13,p.dim)
             }
         }
     }

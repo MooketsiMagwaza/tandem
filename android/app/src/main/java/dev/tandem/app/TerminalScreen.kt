@@ -92,7 +92,7 @@ else listOf(0xff3a342f,0xffff6a5c,0xffa8d65c,0xfff0c14b,0xff8c9dff,0xffff9fc8,0x
     fun paste() {
         val text = app.sys<ClipboardManager>().primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty()
         // More than one line can run several commands at once, so look first.
-        if (text.isEmpty()) app.say("Nothing to paste") else if ('\n' in text.trimEnd('\n')) asking = text else emulator.pasteText(text.trimEnd('\n'))
+        if (text.isEmpty()) app.say("Nothing to paste") else if (text.length>16000) app.say("That is too much to paste here") else if ('\n' in text.trimEnd('\n')) asking = text else emulator.pasteText(text.trimEnd('\n'))
     }
     Column(Modifier.fillMaxSize()) {
         Terminal(emulator,Modifier.weight(1f).fillMaxWidth().padding(horizontal=8.dp),initialFontSize=12.sp,
@@ -123,7 +123,7 @@ else listOf(0xff3a342f,0xffff6a5c,0xffa8d65c,0xfff0c14b,0xff8c9dff,0xffff9fc8,0x
     }
     asking?.let { text ->
         AlertDialog(onDismissRequest={ asking=null },containerColor=p.card,title={ T("Paste ${text.trimEnd('\n').lines().size} lines?",20,w=600) },
-            text={ Box(Modifier.heightIn(max=260.dp).verticalScroll(rememberScrollState())) { Mono(text.take(4000),p.ink,fill.panel(p.bg,16).padding(14.dp)) } },
+            text={ Box(Modifier.heightIn(max=260.dp).verticalScroll(rememberScrollState())) { Mono(text,p.ink,fill.panel(p.bg,16).padding(14.dp)) } },
             confirmButton={ Chip("Paste",true) { emulator.pasteText(text); asking=null } },dismissButton={ Chip("Cancel") { asking=null } })
     }
     if (commands) Saved({ commands=false }) {

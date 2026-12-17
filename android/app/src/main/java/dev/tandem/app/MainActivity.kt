@@ -6,6 +6,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -64,6 +65,8 @@ class MainActivity : FragmentActivity() {
     /** Shown over everything else. The connection stays while it is hidden, for up to a minute after leaving the app. */
     var terminal by mutableStateOf(false)
     var files by mutableStateOf(false)
+    /** Turns to a page, once there are pages. */
+    var page: ((Int)->Unit)? = null
     /** The agent a notification asked for, until its page is open. */
     var wanted by mutableStateOf<String?>(null)
     private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { app.link.files.pick(it) }
@@ -139,6 +142,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         if (state==null && intent?.action==TERMINAL) terminal = true
+        if (state==null && intent?.action==FILES) files = true
         if (state==null && intent?.action==AGENT) wanted = intent.getStringExtra("agent")
 
         window.attributes = window.attributes.apply { preferredRefreshRate = 120f }
@@ -196,6 +200,9 @@ class MainActivity : FragmentActivity() {
                     if (slide>0f && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-slide) }) {
                         TerminalScreen { terminal = false }
                     }
+                    // On top of everything, so that no page can pass for a real one.
+                    if (app.demo || app.feed.demo) T("Demo",11,p.fink,600,Modifier.align(Alignment.TopCenter)
+                        .panel(p.field,9).border(1.dp,p.fink,RoundedCornerShape(9.dp)).padding(horizontal=8.dp),center=true)
                     ToastPill(app.notice)
                 }
             }
@@ -256,10 +263,11 @@ class MainActivity : FragmentActivity() {
     val app = appState.current
     val p = palette.current
     val feed = app.feed
-    var tab by remember { mutableIntStateOf(initialTab) }
-    var direction by remember { mutableIntStateOf(0) }
+    val pager = rememberPagerState(initialTab) { 5 }
+    val tab = pager.targetPage
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
     var editing by remember { mutableStateOf(false) }
-    var mode by remember { mutableIntStateOf(app.look.getInt("mode",0)) }
+    var gallery by remember { mutableStateOf(false) }
     val scrolls = listOf(rememberScrollState(),rememberScrollState(),rememberScrollState(),rememberScrollState(),rememberScrollState())
     var selected by remember { mutableStateOf<String?>(null) }
     val bounds = remember { mutableMapOf<String,Rect>() }
@@ -269,10 +277,22 @@ class MainActivity : FragmentActivity() {
     var closing by remember { mutableStateOf(false) }
     fun navigate(i: Int) {
         app.buzz(8)
-        direction = i.compareTo(tab)
-        tab = i
-        if (i!=0) editing = false
+        scope.launch {
+            // Tapping the page you are on takes you back to its top.
+            if (i==pager.currentPage && !pager.isScrollInProgress) { if (i==2) list.animateScrollToItem(0) else scrolls[i].animateScrollTo(0) }
+            else if (p.speed==0.0) pager.scrollToPage(i)
+            else {
+                // A far page starts from next door, instead of rushing past everything in between.
+                if (abs(i-pager.currentPage)>1) pager.scrollToPage(if (i>pager.currentPage) i-1 else i+1)
+                pager.animateScrollToPage(i,animationSpec=tween(320,easing=calm))
+            }
+        }
     }
+    LaunchedEffect(pager.settledPage) {
+        app.page = pager.settledPage
+        if (pager.settledPage!=0) { editing = false; gallery = false }
+    }
+    LaunchedEffect(editing) { if (!editing) app.board.done() }
     fun showAgent(id: String) {
         selected = id
         scope.launch {
@@ -294,8 +314,12 @@ class MainActivity : FragmentActivity() {
         val id = owner?.wanted ?: return@LaunchedEffect
         if (feed.agents?.any { it.str("id")==id }!=true) return@LaunchedEffect
         owner.wanted = null
-        tab = 1
+        pager.scrollToPage(1)
         showAgent(id)
+    }
+    DisposableEffect(owner) {
+        owner?.page = ::navigate
+        onDispose { owner?.page = null }
     }
     LaunchedEffect(detail==null) { if (detail==null) selected = null }
     if (detail!=null) {
@@ -307,37 +331,33 @@ class MainActivity : FragmentActivity() {
                 withContext(NonCancellable) { expansion.animateTo(1f,tween(p.ms(340))) }
             }
         }
-    } else androidx.activity.compose.BackHandler(editing || tab!=0) {
-        if (editing) editing = false else navigate(0)
+    } else androidx.activity.compose.BackHandler(gallery || editing || tab!=0) {
+        if (gallery) gallery = false else if (editing) editing = false else navigate(0)
     }
-    val demo = app.demo || feed.demo
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
             val covered = detail!=null && !closing
-            CompositionLocalProvider(enter provides direction,palette provides if (covered) p.copy(speed=0.0,orbs=0.0) else p) {
-                key(tab) {
+            CompositionLocalProvider(palette provides if (covered) p.copy(speed=0.0,orbs=0.0) else p) {
+                HorizontalPager(pager,Modifier.fillMaxSize(),userScrollEnabled=!editing && !covered) { page ->
                     val end = Modifier.padding(bottom=116.dp)
-                    when (tab) {
-                        0 -> Home(feed,scrolls[0],mode,editing,{ editing=it },{
-                            mode = it
-                            app.look.edit().putInt("mode",it).apply()
-                        },bounds,::showAgent)
+                    Box(Modifier.fillMaxSize()) { when (page) {
+                        0 -> Home(feed,scrolls[0],editing,{ editing=it },{ gallery=true },bounds,::showAgent)
                         1 -> Agents(feed,scrolls[1],bounds,::showAgent)
-                        2 -> Processes(feed)
-                        3 -> Column(fill.verticalScroll(scrolls[3]).then(end)) { Day(feed.day) }
+                        2 -> Processes(feed,list)
+                        3 -> Column(fill.verticalScroll(scrolls[3]).then(end)) { Day(feed) }
                         else -> Column(fill.verticalScroll(scrolls[4]).then(end)) {
                             Look { event ->
                                 app.simulate(event)
-                                mode = if (event=="load") 1 else 0
+                                app.board.set(app.board.layout.show(if (event=="load") 1 else 0))
                                 navigate(0)
                                 scope.launch { scrolls[0].scrollTo(0) }
                             }
                         }
-                    }
+                    } }
                 }
-                Box(Modifier.align(Alignment.BottomCenter)) { Nav(tab,::navigate) }
-                if (demo) T("Demo",11,p.fink,600,Modifier.align(Alignment.TopCenter)
-                    .panel(p.field,9).padding(horizontal=8.dp),center=true)
+                Box(Modifier.align(Alignment.BottomCenter)) { Nav(tab,{ pager.currentPage+pager.currentPageOffsetFraction },::navigate) }
+                val sheet by animateFloatAsState(if (gallery) 1f else 0f,tween(p.ms(380),easing=calm))
+                if (sheet>0f) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-sheet) }) { Gallery(feed) { gallery = false } }
             }
             if (detail!=null) {
                 val origin = bounds[selected]?.translate(-root)

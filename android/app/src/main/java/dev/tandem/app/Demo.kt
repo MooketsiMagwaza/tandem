@@ -26,27 +26,37 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
     private var activity = "Wants to run a database migration"
     private val titles = listOf("Fix login redirect","Write API tests","Tidy up the docs","Portfolio animations","Refactor the parser")
     private val log = mutableListOf("Asked to run a command","Edited session.ts","Found the redirect loop","Started")
-    private val start = now/1800000*1800000-47*1800000
-    private val runs = listOf(3 to 9,20 to 27,33 to 41,44 to 48)
-    private val day = frame("history") {
-        put("start",start)
-        put("step_ms",1800000)
-        put("runs",buildJsonArray {
-            runs.forEachIndexed { i,(a,b) -> add(buildJsonObject {
-                put("title",titles[listOf(4,3,1,0)[i]])
-                put("start",start+a*1800000)
-                put("end",start+b*1800000)
-            }) }
-        })
-        put("cpu",buildJsonArray {
-            repeat(48) { i ->
-                val running = runs.any { i in it.first until it.second }
-                val v = sin((i+2)*127.1)*43758.5
-                val base = if (running) 0.5 else 0.12
-                val range = if (running) 0.38 else 0.14
-                add((base+(v-floor(v))*range-(if (i in 11..18) 0.08 else 0.0)).coerceIn(0.03,0.96)*100)
-            }
-        })
+    fun history(hours: Int): Feed {
+        feed = feed.copy(day=past(hours))
+        return feed
+    }
+    private fun past(hours: Int): Obj {
+        val step = hours*75000L
+        val start = now/step*step-47*step
+        val runs = listOf(Triple(3.0,9.0,4),Triple(20.0,27.0,3),Triple(33.0,41.0,1),Triple(38.5,43.0,2),Triple(44.0,48.0,0))
+        return frame("history") {
+            put("start",start)
+            put("step_ms",step)
+            put("hours",hours)
+            put("runs",buildJsonArray { for ((a,b,i) in runs) add(buildJsonObject {
+                put("title",titles[i])
+                put("tool",if (i==2 || i==3) "codex" else "claude")
+                put("start",start+(a*step).toLong())
+                if (b<48) put("end",start+(b*step).toLong()) else put("end",JsonNull)
+            }) })
+            for ((k,key) in listOf("cpu","mem","temp","battery").withIndex()) put(key,buildJsonArray { repeat(48) { i ->
+                val busy = runs.any { i>=it.first && i<it.second }
+                val v = sin((i+2)*127.1+k*31)*43758.5
+                val noise = v-floor(v)
+                // The laptop slept for a while, so there is a gap.
+                if (i in 13..15) add(JsonNull) else add(when (k) {
+                    0 -> ((if (busy) 0.5 else 0.12)+noise*(if (busy) 0.38 else 0.14)).coerceIn(0.03,0.96)*100
+                    1 -> 48+(if (busy) 24 else 0)+noise*7
+                    2 -> 44+(if (busy) 26 else 0)+noise*8
+                    else -> 100-abs((i*4.3)%130-65)-noise*2
+                }) }
+            })
+        }
     }
     private fun stats() = buildJsonObject {
         put("battery", buildJsonObject {
@@ -113,11 +123,12 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
         }
     }
     var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("threads",16) },
-        stats=stats(),agents=agents(),procs=processes(),day=day,online=true,demo=true,sharing="reply",
+        stats=stats(),agents=agents(),procs=processes(),day=past(24),online=true,demo=true,sharing="reply",
         limits=listOf(Triple("claude","5 hours",48),Triple("claude","Week",27),Triple("codex","5 hours",36),Triple("codex","Week",12)).map { (tool,name,used) -> buildJsonObject {
-            put("tool",tool); put("name",name); put("used",used); put("resets_at",now+(if (name=="Week") 300000000L else 7500000L))
+            put("tool",tool); put("name",name); put("used",used); put("at",now); put("plan",if (tool=="claude") "Pro" else "Plus"); put("resets_at",now+(if (name=="Week") 300000000L else 7500000L))
         } },
-        playing=buildJsonObject { put("app","spotify"); put("title","Tidal pools"); put("artist","Nora Vale"); put("playing",true) })
+        playing=buildJsonObject { put("app","spotify"); put("title","Tidal pools"); put("artist","Nora Vale"); put("playing",true) },heard=true,
+        tools=buildJsonObject { for (t in listOf("claude","codex")) put(t,buildJsonObject { put("installed",true) }) })
     init {
         val keys = listOf("batt","cpu","mem","temp","net","disk")
         feed = feed.copy(history=List(6) { k ->

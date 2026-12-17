@@ -84,7 +84,7 @@ fun Transfer.note(): String {
         if (writing) item {
             Field(words,{ words = it },"Write or paste something",lines=5)
             Space(8)
-            Chip("Send text",true) { files.shareText(words); words = ""; writing = false }
+            Chip("Send text",true) { val problem = files.takesText(words); if (problem!=null) app.say(problem) else { files.shareText(words); words = ""; writing = false } }
         }
         items(files.queue.toList(),{ "q"+it.uri }) { q ->
             Row(fill.animateItem().panel(p.card,22).padding(start=18.dp,end=6.dp).height(60.dp),verticalAlignment=Alignment.CenterVertically) {

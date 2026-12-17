@@ -29,7 +29,7 @@ class ScreensTest {
     @Test fun pairing() = render(-1,"pairing")
     @Test fun home() = render(0,"home")
     /** Every tile style and size, with music on the laptop. */
-    @Test fun styles() = render(0,"home-styles",grid="0:0,0,2,2,2;1:2,0,2,2,3;6:0,2,4,2;2:0,4,4,3,1;3:0,7,1,1;4:1,7,2,1;5:3,7,1,2,1;7:0,8,3,2")
+    @Test fun styles() = render(0,"home-styles",grid="0|4:0,0,2,2,2;1:2,0,2,2,3;6:0,2,4,2;2:0,4,4,3,1;3:0,7,1,1;5:1,7,2,1;7:0,8,4,3;8:0,11,2,1;9:2,11,1,1;10:3,11,1,1")
     @Test fun files() = render(0,"files","1") {
         val files = appState.current.link.files
         if (files.rows.isEmpty()) {
@@ -52,6 +52,18 @@ class ScreensTest {
     @Test fun waitingRunning() = render(2,"waiting-running",feed=Feed())
     @Test fun waitingDay() = render(3,"waiting-day",feed=Feed())
 
+    /** Tried for a while without an answer. */
+    private val gone = Feed(lost=1735689600000L-60000)
+    @Test fun offlineHome() = render(0,"offline-home",feed=Demo(kotlin.random.Random(7),1735689600000L).feed.copy(online=false,agents=null,procs=null,day=null,playing=null,
+        lost=1735689600000L-60000,seen=1735689600000L-720000))
+    @Test fun offlineAgents() = render(1,"offline-agents",feed=gone)
+    @Test fun offlineRunning() = render(2,"offline-running",feed=gone)
+    @Test fun offlineDay() = render(3,"offline-day",feed=gone)
+    /** Connected, but nothing has come in yet, or there is nothing to show. */
+    @Test fun answeredHome() = render(0,"answered-home",feed=Feed(online=true))
+    @Test fun emptyAgents() = render(1,"empty-agents",feed=Feed(online=true,agents=emptyList(),tools=parse("""{"claude":{"installed":true},"codex":{"installed":false}}""")))
+    @Test fun gallery() = render(0,"gallery","1") { Gallery(appState.current.feed) {} }
+
     private fun render(tab: Int,name: String,open: String?=null,grid: String?=null,feed: Feed?=null,content: @androidx.compose.runtime.Composable (Obj)->Unit={}) {
         val driver = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
@@ -59,7 +71,7 @@ class ScreensTest {
             val app = activity.app
             if (tab>=0) {
                 app.tryDemo()
-                app.look.edit().putString("grid",grid).commit()
+                app.look.edit().putString("home",grid).commit()
                 val demo = Demo(kotlin.random.Random(7),1735689600000L)
                 app.feed = if (open==null) demo.feed else demo.openTalk(open)
                 if (grid!=null) app.feed = app.feed.copy(history=List(6) { i -> List(48) { 0.45+0.4*kotlin.math.sin(it/5.0+i) } },

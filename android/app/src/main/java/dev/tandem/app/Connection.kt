@@ -62,6 +62,9 @@ class Tandem : Application() {
     val terminal by lazy { TerminalLink(this,client) }
     val link by lazy { PhoneLink(this,client) }
     val remote by lazy { Remote(this) }
+    /** What each usage meter showed last, so it does not start from nothing whenever its page comes back. */
+    val meters = HashMap<String,Float>()
+    val board by lazy { Board(this) }
     /** What this phone plays, and the cover of what the laptop plays. */
     var mine by mutableStateOf<Track?>(null)
     var cover by mutableStateOf<Pair<String,android.graphics.Bitmap>?>(null)
@@ -79,6 +82,8 @@ class Tandem : Application() {
     private var attempt = 0
     private var next = 0L
     private var historyAt = 0L
+    private var savedAt = 0L
+    private var glanceAt = 0L
     var visible by mutableStateOf(false)
     var service by mutableStateOf(false)
     var feed by mutableStateOf(Feed())
@@ -90,7 +95,9 @@ class Tandem : Application() {
     val signals by lazy { Signals(this) }
     val stay get() = prefs.getBoolean("stay",true)
     val active get() = host != null && (visible || service && stay)
-    private val pending = mutableSetOf<String>()
+    val pending = mutableStateListOf<String>()
+    /** Messages not sent yet, by agent. Kept in memory only, so leaving a page does not lose them. */
+    val drafts = HashMap<String,String>()
     private var simulator: Demo? = null
     private var revoked = false
     /** The message on its way to an agent, and why the last one did not arrive. */
@@ -107,6 +114,7 @@ class Tandem : Application() {
     override fun onCreate() {
         super.onCreate()
         host = prefs.getString("host",null)?.takeIf(::allowed)
+        if (host!=null) restore(prefs.getString("last",null),System.currentTimeMillis())?.let { feed = it }
         revoked = prefs.getBoolean("revoked",false)
         if (revoked) notice = "Access lost. Forget this laptop and pair again."
         signals.channels()
@@ -185,6 +193,7 @@ class Tandem : Application() {
         pending.clear()
         demo = false
         simulator = null
+        page = 0
         feed = Feed()
         follow = null
         sending = null
@@ -207,6 +216,9 @@ class Tandem : Application() {
             }
         }
         if (!stay || host == null || revoked) stopService(Intent(this,LinkService::class.java))
+        // Trying starts now, so that is where patience is counted from.
+        if (active && !demo && !feed.online && socket==null) feed = feed.copy(lost=System.currentTimeMillis())
+        if (feed.online) topics()
         if (!active || revoked) {
             disconnect()
             if (demo && visible) main.postDelayed(tick,1400)
@@ -227,10 +239,10 @@ class Tandem : Application() {
                 if (now-sent >= maxOf(5000L,feed.rates.long("phone") ?: 30000L)) {
                     sendStats()
                 }
-                if (now-historyAt >= 300000 || historyAt==0L) {
-                    historyAt = now
-                    send(frame("get_history") { put("hours",24) })
-                }
+                if (visible && page==3 && now-historyAt>=60000) askHistory()
+                // Out of sight, one reading a minute is enough for the widget and the alerts.
+                if (!visible && now-glanceAt>=60000) { glanceAt = now; topics(true) }
+                if (now-savedAt>=30000) keep()
                 if (now-received >= 15000 && now-pingAt>=15000) {
                     pingAt = now
                     send(frame("ping"))
@@ -244,7 +256,46 @@ class Tandem : Application() {
         sent = SystemClock.elapsedRealtime()
         send(frame("phone_stats") { put("phone",phone()) })
     }
+    /** The page in front. Only what it shows is asked for. */
+    var page = 0
+        set(value) {
+            if (field==value) return
+            field = value
+            topics()
+            if (value==3) askHistory()
+        }
+    /** How many hours the Day page covers. */
+    var span by mutableIntStateOf(24)
+        private set
+    fun look(hours: Int) { span = hours; askHistory() }
+    private fun askHistory() {
+        if (demo) { simulator?.let { feed = it.history(span) }; return }
+        historyAt = SystemClock.elapsedRealtime()
+        send(frame("get_history") { put("hours",span) })
+    }
+    private fun topics(glance: Boolean=false) {
+        if (!demo) send(frame("subscribe") { put("topics",buildJsonArray {
+            add("agents")
+            if (visible || glance) add("stats")
+            if (visible && page==2) add("procs")
+        }) })
+    }
+    /** Remembers the numbers on screen, so the next start has something to show before the laptop answers. */
+    private fun keep() {
+        savedAt = SystemClock.elapsedRealtime()
+        if (host!=null) feed.snapshot()?.let { prefs.edit().putString("last",it.toString()).apply() }
+    }
+    fun retryNow() {
+        if (demo || host==null || revoked || socket!=null && feed.online) return
+        socket?.cancel()
+        socket = null
+        attempt = 0
+        next = 0
+        feed = feed.copy(lost=System.currentTimeMillis())
+        reconcile()
+    }
     private fun disconnect() {
+        if (feed.online) keep()
         if (!active) {
             prefs.edit().remove("offline").apply()
             signals.pause()
@@ -255,7 +306,7 @@ class Tandem : Application() {
         sending?.takeIf { it.problem==null }?.let { sending = it.copy(problem="Connection lost. Check if it arrived.") }
         link.stop()
         if (feed.online) {
-            feed = feed.copy(online=false,playing=null)
+            feed = feed.copy(online=false,playing=null,heard=false,lost=System.currentTimeMillis())
             remote.show(null,null)
             signals.refresh()
         }
@@ -311,9 +362,6 @@ class Tandem : Application() {
             }
             attempt = 0
             historyAt = 0
-            socket?.send(frame("subscribe") {
-                put("topics",buildJsonArray { add("stats"); add("procs"); add("agents") })
-            }.toString())
             sent = 0
         }
         val previous = feed
@@ -324,7 +372,10 @@ class Tandem : Application() {
             "result" -> link.result(m)
             "transfer_cancel" -> link.files.cancel(m.str("id"))
             "media" -> if (m.str("source")=="laptop") remote.update(feed.playing)
+            "stats" -> if (!visible) topics()
             "welcome" -> {
+                topics(true)
+                if (page==3) askHistory()
                 link.start()
                 follow?.let(::openTalk)
             }
@@ -332,7 +383,11 @@ class Tandem : Application() {
                 sending = if (m.flag("ok")==true) null else it.copy(problem=problems[m.str("code")] ?: "Could not send it")
             }
             "error" -> say(if (m.str("code")=="not_allowed") "Your laptop doesn’t allow that" else "Laptop error · "+(m.str("code") ?: "—"))
-            "decided" -> say("Request · "+(m.str("decision") ?: "—"))
+            "decided" -> say(when (m.str("decision")) {
+                "allow" -> "Approved. Back to work."
+                "deny" -> "Denied"
+                else -> "It was answered or ran out before this arrived"
+            })
             "agents" -> {
                 pending.retainAll(feed.agents.orEmpty().mapNotNull { it.obj("approval").str("id") }.toSet())
                 signals.agents(previous.agents,feed.agents)

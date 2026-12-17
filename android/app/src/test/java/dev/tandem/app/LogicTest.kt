@@ -153,14 +153,108 @@ class LogicTest {
     }
     @Test fun tilesResize() {
         val t = Tile(0,1,1,2,2)
-        assertEquals(Tile(0,1,1,3,2),stretch(t,1,0,5,0))
-        assertEquals(Tile(0,0,1,3,2),stretch(t,-1,0,-4,0))
+        assertEquals(Tile(0,0,1,4,2),stretch(t,1,0,5,0))
+        assertEquals(Tile(0,0,1,4,2),stretch(t,-1,0,-4,0))
         assertEquals(Tile(0,1,2,2,1),stretch(t,0,-1,0,3))
-        assertEquals(Tile(0,1,1,2,TALLEST),stretch(t,0,1,0,9))
+        for (id in names.indices) for ((w,h) in sizes(id)) for (x in 0..COLUMNS-w) for ((sx,sy) in listOf(1 to 0,-1 to 0,0 to 1,0 to -1)) for (by in -5..5) {
+            val n = stretch(Tile(id,x,1,w,h),sx,sy,by,by)
+            assertTrue("$n",(n.w to n.h) in sizes(id) && n.x>=0 && n.y>=0 && n.x+n.w<=COLUMNS)
+        }
+    }
+    /** The display's reading is never a tile as well, and no widget is there twice. */
+    private fun whole(l: Layout) {
+        sound(l.tiles)
+        assertTrue("$l",l.tiles.none { it.id==l.display })
+        assertEquals("$l",l.tiles.size,l.tiles.distinctBy { it.id }.size)
+        assertTrue("$l",l.tiles.all { (it.w to it.h) in sizes(it.id) })
+        assertEquals(l,readLayout(l.toString()))
+    }
+    @Test fun homeNeverShowsAnythingTwice() {
+        whole(firstLayout)
+        for (i in 0..5) whole(firstLayout.show(i))
+        val swapped = firstLayout.show(1)
+        assertEquals(1,swapped.display)
+        assertEquals(firstLayout.tiles.first { it.id==1 }.copy(id=0),swapped.tiles.first { it.id==0 })
+        assertEquals(firstLayout,swapped.show(0))
+        assertEquals(firstLayout,firstLayout.show(7))
+        var all = firstLayout
+        for (i in names.indices) { all = all.add(i).add(i); whole(all) }
+        assertEquals(names.indices.toSet(),all.tiles.map { it.id }.toSet()+all.display)
+        for (i in names.indices) whole(all.remove(i))
+        for (i in names.indices) for (by in listOf(-1,1)) whole(all.step(i,by))
+        val order = { l: Layout -> l.tiles.sortedWith(compareBy(Tile::y,Tile::x)).map { it.id } }
+        assertEquals(listOf(2,1),order(firstLayout.step(1,1)).take(2))
+    }
+    @Test fun oldHomesComeAlong() {
+        assertNull(oldLayout(null,null,0))
+        val old = oldLayout("0:0,0,2,2;1:2,0,2,2;6:0,2,4,2;2:0,4,3,3,1;1:0,7,2,2",null,1)!!
+        whole(old)
+        assertEquals(1,old.display)
+        assertEquals(setOf(0,6,2,8),old.tiles.map { it.id }.toSet())
+        assertEquals(1,old.tiles.first { it.id==2 }.style)
+        whole(oldLayout(null,"0,1,8,3,4",0)!!)
+        assertNull(readLayout("9|"))
+        assertNull(readLayout("junk"))
+        whole(readLayout("0|0:0,0,2,2;1:0,0,2,2;2:0,0,3,1")!!)
+    }
+    @Test fun linkStages() {
+        val lost = Feed(lost=1000)
+        assertEquals(Stage.Connecting,Feed().stage(9_000_000))
+        assertEquals(Stage.Connecting,lost.stage(1000+PATIENCE-1))
+        assertEquals(Stage.Offline,lost.stage(1000+PATIENCE))
+        assertEquals(Stage.Live,lost.copy(online=true).stage(9_000_000))
+        assertEquals("Connected. Waiting for usage.",Feed(online=true).waiting(0,"usage","Desk"))
+    }
+    /** What is kept between starts is numbers. Nothing that says what somebody was doing. */
+    @Test fun savedReadingsHoldNoWords() {
+        val feed = Demo().feed.copy(demo=false,seen=1_000_000,laptop=parse("""{"name":"Desk","threads":8,"ip":"1.2.3.4"}"""))
+        val text = feed.snapshot().toString()
+        for (secret in listOf("Fix login","npm","Spotify","spotify","Tidal","Chromium","1.2.3.4")) assertFalse(secret,secret in text)
+        val back = restore(text,1_000_500)!!
+        assertEquals(feed.stats,back.stats)
+        assertEquals("Desk",back.laptop.str("name"))
+        assertEquals(6,back.history.size)
+        assertNull(back.agents)
+        assertFalse(back.online)
+        assertNull(restore(text,1_000_000+86400001L))
+        assertNull(restore("nonsense",0))
+        assertNull(Demo().feed.snapshot())
+    }
+    @Test fun plans() {
+        fun limit(tool: String,name: String,used: Int?,reset: Long,account: String? = null) = buildJsonObject {
+            put("tool",tool); put("name",name); put("used",used); put("resets_at",reset); put("at",0); account?.let { put("account",it) } }
+        val feed = Feed(limits=listOf(limit("claude","5 hours",48,7_200_000,"Main"),limit("claude","Week",27,300_000_000,"Main"),
+            limit("claude","5 hours",3,7_200_000,"Second"),limit("codex","5 hours",90,50)))
+        val claude = feed.shares("claude",1000)
+        assertEquals(listOf("Main","Second"),claude.map { it.first })
+        assertEquals(listOf("48%","27%"),claude[0].second.map { it.line })
+        assertEquals("Resets in 1 h 59 min",claude[0].second[0].note)
+        assertEquals("No report yet",claude[1].second[1].note)
+        // A window that has ended says nothing about the one that began.
+        val codex = feed.shares("codex",1000).single().second
+        assertNull(codex[0].used)
+        assertEquals("Waiting for the first report",codex[0].note)
+        assertEquals(2,Feed().shares("codex",0).single().second.size)
+    }
+    @Test fun dayFigures() {
+        val day = parse("""{"start":0,"step_ms":1000,"hours":24,"cpu":[1,null,5],"mem":[2,3,4],"temp":[],"battery":[],
+            "runs":[{"tool":"claude","title":"a","start":0,"end":3000},{"tool":"claude","title":"b","start":2000,"end":4000},{"tool":"codex","title":"c","start":2500,"end":null}]}""")
+        val v = DayView(day)
+        assertEquals(2,v.last)
+        assertEquals(2,v.covered(0))
+        assertEquals(0,v.low(0))
+        assertEquals(2,v.high(0))
+        assertNull(v.low(2))
+        // Everything that ran in a column counts, and two at once are not two hours.
+        assertEquals(listOf("a","b","c"),v.during(2,2,10000).map { it.first.str("title") })
+        assertEquals(4000L,v.worked("claude",10000))
+        assertEquals(7500L,v.worked("codex",10000))
+        assertNull(DayView(null).last)
+        assertEquals("1 h 20 min",shortly(4_800_000))
     }
     @Test fun tilesAreKept() {
         val styled = firstTiles.map { it.copy(style=1) }
-        assertEquals(styled,readTiles(styled.joinToString(";"),0..7))
+        assertEquals(styled,readTiles(styled.joinToString(";"),names.indices))
         assertEquals(1,readTiles("0:0,0,2,2;99:0,0,1,1;1:0,0,2,2;2:3,0,2,2",0..7)!!.size)
         assertNull(readTiles("nonsense",0..7))
         sound(oldTiles("0,1,8,3,4"))

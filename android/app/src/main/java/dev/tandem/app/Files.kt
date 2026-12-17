@@ -265,9 +265,12 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
             try {
                 link.client.newCall(link.request("/v1/file/$id").header("Content-Range",chunk(start,size)).put(body).build()).execute().use { r ->
                     if (r.code in listOf(403,404,410)) throw Refused("cancelled")
-                    if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                    val told = if (r.code==409) parse(r.body?.string().orEmpty()).long("offset") else null
+                    // An answer got lost on the way, and the laptop knows better how much it has.
+                    if (told!=null && told in 0..size) at = told
+                    else if (r.isSuccessful) at += length
+                    else throw IOException("HTTP ${r.code}")
                 }
-                at += length
                 failures = 0
                 moved(id,at)
                 note(id,name,"Sending to laptop",(at*100/size).toInt(),true)
@@ -287,9 +290,16 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
     }
 
     fun shareText(text: String,done: String = "Sent to your laptop’s clipboard") {
-        if (text.isBlank()) return app.say("Nothing to send")
-        if (text.toByteArray().size>16000) return app.say("That text is too long to send")
+        takesText(text)?.let { return app.say(it) }
         link.tell("clipboard",done) { put("text",text) }
+    }
+    /** Why this text cannot go to the laptop's clipboard, or null when it can. */
+    fun takesText(text: String) = when {
+        text.isBlank() -> "Nothing to send"
+        !app.feed.online -> "Laptop offline"
+        !link.on("clipboard") -> "Clipboard sharing is off"
+        text.toByteArray().size>16000 -> "That text is too long to send"
+        else -> null
     }
     /** Android lets an app read the clipboard only while it is in front. */
     fun shareClipboard() {
