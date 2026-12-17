@@ -101,12 +101,21 @@ pub fn poll(home: &Path) -> (Vec<Agent>, Vec<Limit>) {
     };
     all.retain(|p, _| recent.iter().any(|(r, _)| r == p));
     let mut agents = Vec::new();
-    let mut limits: (i64, Vec<Limit>) = Default::default();
+    let mut limits: Vec<Limit> = Vec::new();
     for (path, changed) in recent {
         let s = all.entry(path.clone()).or_default();
         let complete = s.update(&path).unwrap_or(false);
-        if s.limits_at > limits.0 {
-            limits = (s.limits_at, s.limits.clone());
+        // Each window on its own: a newer report that leaves one out does not take the other away.
+        for l in &s.limits {
+            let l = Limit {
+                at: Some(s.limits_at),
+                ..l.clone()
+            };
+            match limits.iter_mut().find(|o| o.name == l.name) {
+                Some(o) if o.at < l.at => *o = l,
+                None => limits.push(l),
+                _ => (),
+            }
         }
         if agents.len() < NEWEST
             && let Some(mut a) = s.agent(complete)
@@ -128,10 +137,9 @@ pub fn poll(home: &Path) -> (Vec<Agent>, Vec<Limit>) {
             agents.push(a);
         }
     }
-    limits
-        .1
-        .retain(|l| l.resets_at.is_none_or(|t| t > crate::now()));
-    (agents, limits.1)
+    limits.retain(|l| l.resets_at.is_none_or(|t| t > crate::now()));
+    limits.sort_by_key(|l| l.name == "Week");
+    (agents, limits)
 }
 fn plain(content: &Value) -> Option<String> {
     let text = content
@@ -228,6 +236,9 @@ fn limits(v: &Value) -> Vec<Limit> {
                 used: Some(w["used_percent"].as_f64()?.clamp(0., 100.)),
                 tokens: None,
                 resets_at: w["resets_at"].as_i64().map(|s| s * 1000),
+                at: None,
+                account: None,
+                plan: None,
             })
         })
         .collect()

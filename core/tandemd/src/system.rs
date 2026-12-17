@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::process::Stdio;
 use tokio::process::Command;
 use zbus::{Connection, Proxy, zvariant::OwnedValue};
-fn executable(name: &str) -> bool {
+pub fn executable(name: &str) -> bool {
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .any(|p| p.join(name).is_file())
 }
@@ -268,7 +268,9 @@ impl ksni::Tray for Tray {
             .into(),
             StandardItem {
                 label: "Ring phone".into(),
-                activate: Box::new(|t: &mut Self| t.0.lock().unwrap().emit(Event::Ring)),
+                activate: Box::new(|t: &mut Self| {
+                    t.0.lock().unwrap().ring();
+                }),
                 ..Default::default()
             }
             .into(),
@@ -430,6 +432,7 @@ async fn watch(s: Shared) {
                 .iter()
                 .any(|(id, f)| state.online(id) && f["clipboard"] == "on")
                 && !state.dir.join("clipboard.off").exists()
+                && state.dir.join("clipboard.auto").exists()
         };
         if enabled {
             clipboard(s.clone()).await
