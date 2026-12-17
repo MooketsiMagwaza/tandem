@@ -53,7 +53,7 @@ private fun why(a: Obj,sharing: String) = when {
         }
         Box(Modifier.weight(1f)) {
             if (lines.isEmpty() && sending==null) Box(Modifier.fillMaxSize(),Alignment.Center) {
-                T(if (!app.feed.online) "Laptop offline" else if (talk?.items==null) "Opening…" else "Nothing said yet",15,p.dim)
+                T(if (!app.feed.online) "Laptop offline" else if (talk?.gone==true) "This session has no conversation Tandem can read yet. It appears after the first message." else if (talk?.items==null) "Opening the conversation" else "Nothing said yet",15,p.dim,m=Modifier.padding(horizontal=32.dp),center=true)
             }
             LazyColumn(Modifier.fillMaxSize(),list,PaddingValues(horizontal=16.dp,vertical=12.dp),true,
                 Arrangement.spacedBy(10.dp,Alignment.Bottom)) {
@@ -76,7 +76,8 @@ private fun why(a: Obj,sharing: String) = when {
     val app = appState.current
     val p = palette.current
     val problem = app.sending?.takeIf { it.agent==id }?.problem
-    var words by remember(id) { mutableStateOf("") }
+    var words by remember(id) { mutableStateOf(app.drafts[id].orEmpty()) }
+    LaunchedEffect(words) { app.drafts[id] = words }
     // Give the words back, unless something new was typed meanwhile.
     LaunchedEffect(problem) { if (problem!=null && words.isEmpty()) words = app.sending?.text.orEmpty() }
     val ready = words.isNotBlank() && (app.sending==null || problem!=null) && app.feed.online

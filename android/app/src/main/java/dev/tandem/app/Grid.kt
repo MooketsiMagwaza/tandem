@@ -17,6 +17,7 @@ import androidx.compose.ui.hapticfeedback.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 import kotlinx.coroutines.*
@@ -30,9 +31,12 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
  * The tiles on the home screen. Hold one to pick it up and it follows the finger exactly; the others make room once.
  * Let go and it stays selected, with a handle on each side to resize it.
  */
-@Composable internal fun Grid(tiles: List<Tile>,mode: Int,feed: Feed,editing: Boolean,scroll: ScrollState,
-                              edit: (Boolean)->Unit,save: (List<Tile>)->Unit,chosenState: MutableIntState,choose: (Int)->Unit) {
+@Composable internal fun Grid(feed: Feed,editing: Boolean,scroll: ScrollState,
+                              edit: (Boolean)->Unit,chosenState: MutableIntState,choose: (Int)->Unit) {
     val app = appState.current
+    val board = app.board
+    val tiles = board.layout.tiles
+    fun save(next: List<Tile>) = board.set(board.layout.copy(tiles=next))
     val density = LocalDensity.current
     val screen = LocalWindowInfo.current.containerSize.height
     val feel = LocalHapticFeedback.current
@@ -55,8 +59,9 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
         val rows = shown.maxOfOrNull { it.y+it.h } ?: 0
         // While something is held there is a spare row to drop it in.
         val tall by animateDpAsState((rowHeight+gap)*(rows+if (held>=0) 2 else 0),spring(stiffness=400f))
-        fun drop() {
-            preview?.let { save(tidy(it)) }
+        /** Keeps the new order, or puts everything back when the gesture was taken away. */
+        fun drop(keep: Boolean=true) {
+            if (keep) preview?.let { save(tidy(it)) }
             held = -1
             edge = 0f
             base = null
@@ -119,9 +124,9 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                     }
                     hover()
                 }
-                fun release() {
+                fun release(keep: Boolean) {
                     val from = at
-                    scope.launch { place.snapTo(from); drop() }
+                    scope.launch { place.snapTo(from); drop(keep) }
                 }
                 Box(Modifier.zIndex(if (moving) 3f else if (chosen==t.id) 2f else 0f)
                     .onGloballyPositioned { top = it.positionInRoot().y }
@@ -138,7 +143,18 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                             }
                         }
                     }) {
-                    Box(Modifier.fillMaxSize().pointerInput(t.id) {
+                    Box(Modifier.fillMaxSize().semantics {
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction("Move earlier") { board.set(board.layout.step(t.id,-1)); true },
+                            CustomAccessibilityAction("Move later") { board.set(board.layout.step(t.id,1)); true },
+                            CustomAccessibilityAction("Next size") {
+                                val all = sizes(t.id)
+                                val (w,h) = all[(all.indexOf(t.w to t.h)+1)%all.size]
+                                board.set(mend(board.layout.display,board.layout.tiles.map { if (it.id==t.id) it.copy(w=w,h=h) else it })); true
+                            },
+                            CustomAccessibilityAction("Remove") { board.set(board.layout.remove(t.id)); true })
+                        onClick(if (t.id<6) "Show on the big display" else "Open") { choose(t.id); true }
+                    }.pointerInput(t.id) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             // Held still for a moment, or straight away while editing the tile that is selected.
@@ -152,18 +168,23 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                             feel.performHapticFeedback(HapticFeedbackType.LongPress)
                             pick()
                             edit(true)
-                            try { drag(lifted.id,::follow) } finally { release() }
+                            var whole = false
+                            try { whole = drag(lifted.id,::follow) } finally { release(whole) }
                         }
-                    }) { TileFace(t,feed,t.id==mode) }
+                    }) {
+                        TileFace(t,feed)
+                        // While editing, a widget's own buttons would only get in the way.
+                        if (editing) Box(Modifier.matchParentSize())
+                    }
                     if (editing) {
                         if (chosen==t.id && !moving) Handles(t,cellX,cellY,{ base = live; base }) { next,done ->
-                            if (done) { drop() } else if (next!=preview) {
+                            if (done) drop(next!=null) else if (next!=preview) {
                                 feel.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                 preview = next
                             }
                         }
                         if (!moving) Box(Modifier.align(Alignment.TopStart).offset((-8).dp,(-8).dp).size(44.dp)
-                            .clickable(onClickLabel="Remove "+names[t.id]) { save(tidy(live.filter { it.id!=t.id })) },Alignment.Center) {
+                            .clickable(onClickLabel="Remove "+names[t.id]) { app.buzz(10); board.set(board.layout.remove(t.id)) },Alignment.Center) {
                             Box(Modifier.size(28.dp).panel(palette.current.ink,14),Alignment.Center) { IconAt(7,palette.current.bg,16) }
                         }
                     }
@@ -183,7 +204,7 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
         var pulled = Offset.Zero
         // The handle moves with the tile it resizes, so the way it has travelled is added back.
         detectDragGestures(onDragStart={ from = start(); pulled = Offset.Zero },
-            onDragEnd={ change(null,true) },onDragCancel={ change(null,true) }) { c,by ->
+            onDragEnd={ change(from,true) },onDragCancel={ change(null,true) }) { c,by ->
             c.consume()
             pulled += by
             from?.let { all -> change(arrange(all,stretch(all.first { it.id==t.id },way.x.toInt(),way.y.toInt(),
@@ -192,18 +213,27 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
     },Alignment.Center) { Box(Modifier.size(16.dp).panel(p.bg,8).padding(2.5.dp).panel(p.acc,8)) }
 }
 
-@Composable private fun TileFace(t: Tile,feed: Feed,selected: Boolean) {
+@Composable internal fun TileFace(t: Tile,feed: Feed) {
     val p = palette.current
     if (t.id==6) return PlayingTile(t,feed)
     if (t.id==7) return UsageTile(t,feed)
-    val bg by animateColorAsState(if (selected) p.field else p.card,tween(p.ms(350)))
-    val ink = if (selected) p.fink else p.ink
-    val dim = if (selected) p.fink else p.dim
+    if (t.id>7) return ActionTile(t,feed)
+    val bg = p.card
+    val ink = p.ink
+    val dim = p.dim
     val value = feed.stats.value(t.id)
+    val none = value=="—"
     val small = t.w==1
-    @Composable fun reading(size: Int) = Row(Modifier.fitReading(),verticalAlignment=Alignment.Bottom) {
+    val stage = feed.stage(clock.current)
+    // A number that is missing says why. A dash would leave you guessing.
+    val why = if (feed.stats!=null) (if (t.id==3) "No sensor" else if (t.id==0) "No battery" else if (feed.online) "Measuring" else "No reading") else when (stage) {
+        Stage.Live -> "Waiting"
+        Stage.Connecting -> "Connecting"
+        Stage.Offline -> "Offline"
+    }
+    @Composable fun reading(size: Int) = if (none) T(why,if (small) 11 else if (size>40) 18 else 15,ink,600,lines=1) else Row(Modifier.fitReading(),verticalAlignment=Alignment.Bottom) {
         Digits(value,size,ink)
-        if (value!="—") T(units[t.id],if (size>40) 15 else 12,dim,500,Modifier.padding(start=3.dp,bottom=(size/11).dp),1)
+        T(units[t.id],if (size>40) 15 else 12,dim,500,Modifier.padding(start=3.dp,bottom=(size/11).dp),1)
     }
     if (t.h==1) {
         if (small) Column(Modifier.fillMaxSize().panel(bg,26).padding(horizontal=10.dp,vertical=9.dp),Arrangement.SpaceBetween) {
@@ -216,16 +246,21 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
         }
         return
     }
+    if (none) return Column(Modifier.fillMaxSize().panel(bg,30).padding(horizontal=if (small) 12.dp else 18.dp,vertical=15.dp),Arrangement.SpaceBetween) {
+        T(names[t.id],if (small) 12 else 14,dim,500,lines=1)
+        reading(54)
+        Lattice(fill.height(if (t.h>2) 81.dp else 27.dp),ink,feed.stats==null && stage!=Stage.Offline)
+    }
     if (t.style>0) return Column(Modifier.fillMaxSize().panel(bg,30).drawBehind {
         if (t.style==3) fillDots((feed.stats.level(t.id) ?: 0.0).toFloat(),ink)
     }.padding(horizontal=if (small) 12.dp else 18.dp,vertical=15.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             T(names[t.id],if (small) 12 else 14,dim,500,Modifier.weight(1f),1)
-            if (t.style==1 && !small) T(value+(if (value=="—") "" else units[t.id]),14,ink,600,lines=1)
+            if (t.style==1 && !small) T(value+units[t.id],14,ink,600,lines=1)
         }
         when (t.style) {
             1 -> { Space(8); Graph(feed.history[t.id],ink,Modifier.weight(1f)) }
-            2 -> Dial(feed.stats.level(t.id),ink,Modifier.weight(1f)) { reading(if (small) 20 else if (t.h>2 && t.w>2) 54 else 32) }
+            2 -> Dial(feed.stats.level(t.id),ink,Modifier.weight(1f)) { reading(if (small) 20 else if (t.h>2 && t.w>2) 54 else if (t.id==4) 22 else 32) }
             3 -> { Spacer(Modifier.weight(1f)); reading(if (small) 30 else 54) }
             else -> Box(Modifier.weight(1f).fillMaxWidth(),Alignment.CenterStart) { reading(if (small) 30 else if (t.h>2 && t.w>2) 110 else 64) }
         }
@@ -234,16 +269,6 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
         T(names[t.id],if (small) 12 else 14,dim,500,lines=1)
         reading(if (small) 30 else 54)
         Spark(feed.history[t.id],ink,4+(t.h-2)*10)
-    }
-}
-@Composable private fun UsageTile(t: Tile,feed: Feed) {
-    val p = palette.current
-    Column(Modifier.fillMaxSize().panel(p.card,30).padding(horizontal=if (t.w==1) 10.dp else 18.dp,vertical=if (t.h==1) 9.dp else 14.dp),Arrangement.SpaceEvenly) {
-        if (feed.limits.isEmpty()) T("No plan usage yet",14,p.dim,lines=2)
-        for (l in feed.limits.take(if (t.h==1) 1 else t.h*2-1)) Row(verticalAlignment=Alignment.CenterVertically) {
-            if (t.w>1) T(l.title(),14,p.dim,500,Modifier.weight(1f),1)
-            T(l.used(),if (t.w==1) 15 else 17,p.ink,600,lines=1)
-        }
     }
 }
 /** The whole tile as a graph: columns of dots, newest on the right. */

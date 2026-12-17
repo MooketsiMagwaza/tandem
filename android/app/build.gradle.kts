@@ -13,6 +13,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        // Every phone that can run Tandem has a 64-bit ARM chip. -Puniversal also covers the emulator.
+        if (!providers.gradleProperty("universal").isPresent) ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
         release {

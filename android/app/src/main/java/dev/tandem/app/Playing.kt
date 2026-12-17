@@ -120,7 +120,12 @@ class Remote(private val app: Tandem) {
         }
         if (side==null) return@Box Column(Modifier.padding(if (t.w==1) 10.dp else 18.dp)) {
             T("Playing",if (t.w==1) 12 else 14,p.dim,500,lines=1)
-            if (t.w>1 && t.h>1) T(if (app.listens() || app.demo) "Nothing is playing on your phone or laptop" else "Allow Now playing in Look to see this phone’s music",16,p.ink,m=Modifier.padding(top=6.dp))
+            if (t.w>1 && t.h>1) T(when {
+                !feed.online -> "Nothing on this phone. Your laptop is out of reach."
+                !feed.heard && !app.demo -> "Asking your laptop what it plays"
+                !app.listens() && !app.demo -> "Nothing on your laptop. Allow Now playing in Look to see this phone too."
+                else -> "Nothing is playing on your phone or laptop"
+            },16,p.ink,m=Modifier.padding(top=6.dp))
         }
         val where = ((if (phone) near?.app else far.str("app"))?.replaceFirstChar { it.uppercase() }?.let { "$it, " }.orEmpty())+(if (phone) "this phone" else "laptop")
         @Composable fun button(icon: String,name: String,big: Boolean=false) = Box(Modifier.size(if (big) 48.dp else 44.dp)

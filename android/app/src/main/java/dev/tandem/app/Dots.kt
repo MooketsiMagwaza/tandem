@@ -147,6 +147,8 @@ private class MatrixView(context: Context): Moving(context) {
     private var lastWave = -100.0
     private var downX = 0f
     private var downY = 0f
+    private var gone = false
+    private var hopeful = false
     private var charging = false
     private var mode = 0
     private var cols = 54
@@ -157,22 +159,23 @@ private class MatrixView(context: Context): Moving(context) {
     private var stamped = ""
     private var snap = true
 
-    fun bind(feed: Feed,selected: Int,p: Palette) {
+    fun bind(feed: Feed,selected: Int,p: Palette,coming: Boolean) {
+        hopeful = coming
         mode = selected
         cols = p.cols
         speed = p.speed
         batch.shape = p.shape
         ink = p.fink.toArgb()
         faint = if (p.theme==5) 0.36f else 0.34f
-        alpha = if (feed.online) 1f else 0.38f
+        alpha = if (feed.online || feed.stats==null) 1f else 0.5f
         val s = feed.stats
         charging = s.obj("battery").str("state")=="charging"
         for (k in 0..5) goal[k] = s.level(k) ?: Double.NaN
         targets = s.samples("cores").map { (it ?: Double.NaN)/100 }.toDoubleArray()
         if (targets.size!=cores.size) cores = targets.copyOf()
         val value = s.value(mode)
-        text = if (mode==4 || value=="—") value else value+units[mode]
-        contentDescription = names[mode]+" "+text
+        text = if (value=="—") "" else if (mode==4) value else value+units[mode]
+        contentDescription = names[mode]+" "+text.ifEmpty { "not known yet" }
         prepare()
         invalidate()
     }
@@ -186,7 +189,7 @@ private class MatrixView(context: Context): Moving(context) {
             val i = e.actionIndex
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN -> {
-                    if (i==0) { downX = e.x; downY = e.y }
+                    if (i==0) { downX = e.x; downY = e.y; gone = false }
                     fluid.press(e.getPointerId(i),e.getX(i)/cell,e.getY(i)/cell)
                     lastWave = android.os.SystemClock.uptimeMillis()*0.001
                     waves[wave] = e.getX(i)/cell.toDouble()
@@ -196,10 +199,10 @@ private class MatrixView(context: Context): Moving(context) {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     for (k in 0 until e.pointerCount) fluid.move(e.getPointerId(k),e.getX(k)/cell,e.getY(k)/cell)
-                    // Up and down still scrolls the page. Sideways, a held press or two fingers belong to the dots.
-                    val x = abs(e.x-downX)
-                    if (e.pointerCount>1 || e.eventTime-e.downTime>220 || x>8*density && x>abs(e.y-downY))
+                    // Up and down scrolls the page, and sideways turns it. A held press or two fingers belong to the dots.
+                    if (e.pointerCount>1 || e.eventTime-e.downTime>260 && !gone)
                         parent?.requestDisallowInterceptTouchEvent(true)
+                    else if (hypot(e.x-downX,e.y-downY)>8*density) gone = true
                 }
                 MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> fluid.releaseAll()
                 MotionEvent.ACTION_POINTER_UP -> fluid.release(e.getPointerId(i))
@@ -231,8 +234,10 @@ private class MatrixView(context: Context): Moving(context) {
         val bitmap = requireNotNull(stamp)
         bitmap.eraseColor(0)
         font.textSize = rows*0.6f
-        font.textSize = min(font.textSize,font.textSize*cols*0.86f/font.measureText(text))
-        android.graphics.Canvas(bitmap).drawText(text,cols*0.5f,rows*0.51f-(font.ascent()+font.descent())*0.5f,font)
+        if (text.isNotEmpty()) {
+            font.textSize = min(font.textSize,font.textSize*cols*0.86f/font.measureText(text))
+            android.graphics.Canvas(bitmap).drawText(text,cols*0.5f,rows*0.51f-(font.ascent()+font.descent())*0.5f,font)
+        }
         bitmap.getPixels(pixels,0,cols,0,0,cols,rows)
     }
     override fun paint(canvas: android.graphics.Canvas,seconds: Double): Long? {
@@ -257,7 +262,8 @@ private class MatrixView(context: Context): Moving(context) {
             val swayX = life*0.26f*sin(t*0.7+j*0.24).toFloat()
             val liftY = life*0.12f*sin(t*0.43-j*0.17).toFloat()
             for (c in 0 until cols) {
-                var v = if (levels[mode].isNaN() && mode!=1) 0.1
+                // Nothing to draw yet: a light passes over the empty field while there is hope of a reading.
+                var v = if (levels[mode].isNaN()) (if (hopeful && !still) 0.22+0.6*exp(-((c+j*0.5)/(cols+rows*0.5)-((t*0.42)%1.5-0.25)).pow(2)*70) else 0.22)
                     else field(mode,(c+0.5)/cols,(j+0.5)/rows,t,rows,levels[mode],charging,cores)
                 var x = c+0.5f+swayX
                 var y = j+0.5f+liftY+life*0.24f*sin(t*0.55+c*0.2).toFloat()
@@ -301,8 +307,8 @@ private class MatrixView(context: Context): Moving(context) {
 /** [k] per frame at 60 frames a second, whatever the display runs at. */
 private fun ease(k: Double,seconds: Double) = 1-(1-k).pow(seconds*60)
 
-@Composable fun Matrix(feed: Feed,mode: Int,p: Palette) {
-    AndroidView(factory={ MatrixView(it) },modifier=Modifier.fillMaxSize(),update={ it.bind(feed,mode,p) })
+@Composable fun Matrix(feed: Feed,mode: Int,p: Palette,coming: Boolean=true) {
+    AndroidView(factory={ MatrixView(it) },modifier=Modifier.fillMaxSize(),update={ it.bind(feed,mode,p,coming) })
 }
 
 /** Draws one moment of an orb. [width] is in pixels. */

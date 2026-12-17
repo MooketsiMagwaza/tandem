@@ -68,20 +68,26 @@ data class Feed(
     /** Whether this phone may open a terminal: off, asking or on. */
     val terminal: Obj? = null,
     /** What the laptop lets a phone do, what it plays, and how loud. */
-    val can: Obj? = null, val playing: Obj? = null, val controls: Obj? = null
+    val can: Obj? = null, val playing: Obj? = null, val controls: Obj? = null,
+    /** What is known about each coding tool, even before it reports any use. */
+    val tools: Obj? = null,
+    /** When the link was lost, or when trying began. Null means trying has only just begun. */
+    val lost: Long? = null,
+    /** Whether the laptop has said what it plays. Silence is not the same as nothing playing. */
+    val heard: Boolean = false
 ) {
     fun update(msg: Obj, now: Long): Feed = when (msg.str("type")) {
-        "welcome" -> if (msg.long("protocol") == 1L) copy(laptop = msg.obj("laptop"), online = true,
+        "welcome" -> if (msg.long("protocol") == 1L) copy(laptop = msg.obj("laptop"), online = true, lost = null,
             seen = now, demo = msg.flag("demo") == true) else this
         "stats" -> {
             val s = msg.obj("stats")
             copy(stats = s, seen = now, history = List(6) { (history[it] + s.level(it)).takeLast(48) })
         }
         "agents" -> copy(agents = msg.list("agents")?.filter { it.str("id") != null }?.distinctBy { it.str("id") },
-            limits = msg.list("limits").orEmpty())
+            limits = msg.list("limits").orEmpty(), tools = msg.obj("tools"))
         "terminal" -> copy(terminal = msg)
         "capabilities" -> copy(can = msg.obj("features"))
-        "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media")) else this
+        "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media"), heard = true) else this
         "controls" -> if (msg.str("source") == "laptop") copy(controls = msg) else this
         "rates" -> copy(rates = msg.obj("rates"))
         "sharing" -> copy(sharing = msg.str("agents") ?: "off")
@@ -96,12 +102,12 @@ data class Feed(
     }
 }
 /** The conversation that is open. [items] is null until the laptop has sent it. */
-data class Talk(val id: String, val items: List<Obj>? = null, val more: Boolean = false) {
+data class Talk(val id: String, val items: List<Obj>? = null, val more: Boolean = false, val gone: Boolean = false) {
     fun add(msg: Obj): Talk {
         val fresh = msg.list("items").orEmpty()
         val reset = msg.flag("reset") == true
         val all = if (reset) fresh else items.orEmpty() + fresh
-        return copy(items = all.takeLast(400), more = if (reset) msg.flag("more") == true else more || all.size > 400)
+        return copy(gone = msg.flag("gone") == true, items = all.takeLast(400), more = if (reset) msg.flag("more") == true else more || all.size > 400)
     }
 }
 /** Pieces of a message: `code`, **bold**, fenced blocks and plain text. */
@@ -136,7 +142,7 @@ fun Obj.uses(): List<String> {
     return listOfNotNull(long("mem")?.let(::size),num("cpu")?.let { it.whole()+"% CPU" },
         context?.let { if (window!=null) (it*100.0/window).whole()+"% context" else thousands(it)+" context" })
 }
-val names = listOf("Battery","CPU","Memory","Temp","Network","Disk","Playing","Plan usage")
+val names = listOf("Battery","CPU","Memory","Temp","Network","Disk","Playing","Plan usage","Files","Clipboard","Lock laptop")
 val units = listOf("%","%","%","°","MB/s","%")
 fun Obj?.fraction(prefix: String): Double? {
     val total = num(prefix+"_total")?.takeIf { it > 0 } ?: return null
@@ -196,7 +202,69 @@ data class Tile(val id: Int,val x: Int,val y: Int,val w: Int,val h: Int,val styl
 val tileStyles = listOf("Number and graph","Graph","Dial","Fill","Number")
 const val COLUMNS = 4
 const val TALLEST = 4
-val firstTiles = listOf(Tile(0,0,0,2,2),Tile(1,2,0,2,2),Tile(6,0,2,4,2),Tile(2,0,4,4,2),Tile(3,0,6,2,2),Tile(4,2,6,2,2))
+val firstTiles = listOf(Tile(1,0,0,2,2),Tile(2,2,0,2,2),Tile(6,0,2,4,2),Tile(7,0,4,4,2),Tile(8,0,6,2,2),Tile(3,2,6,2,2))
+/** Every widget there is, with what the gallery says about it. The first size is the one it arrives with. */
+val widgets = listOf(
+    0 to "Charge and time left",1 to "How hard it is working",2 to "Memory in use",3 to "How warm it runs",
+    4 to "Download speed",5 to "Space in use",6 to "Music on either device",7 to "Claude and Codex, side by side",
+    8 to "Send and receive",9 to "Send what you copied",10 to "Lock it from here")
+private val readings = listOf(2 to 2,4 to 2,4 to 3,4 to 4,2 to 3,2 to 1,4 to 1,1 to 1)
+fun sizes(id: Int): List<Pair<Int,Int>> = when (id) {
+    in 0..5 -> readings
+    6 -> listOf(4 to 2,4 to 3,2 to 2,4 to 1)
+    7 -> listOf(4 to 2,4 to 3)
+    else -> listOf(2 to 2,2 to 1,4 to 1,1 to 1)
+}
+/** The closest size the widget can really show. */
+fun size(id: Int,w: Int,h: Int) = sizes(id).minBy { (a,b) -> abs(a-w)*2+abs(b-h)*2+(if (a==w || b==h) 0 else 1) }
+/** What Home looks like: one big display, and at most one of each widget. The display's reading is never a tile too. */
+data class Layout(val display: Int,val tiles: List<Tile>) {
+    fun add(id: Int): Layout {
+        if (id==display || tiles.any { it.id==id }) return this
+        val (w,h) = sizes(id).first()
+        return copy(tiles=tidy(tiles+spot(Tile(id,0,tiles.maxOfOrNull { it.y+it.h } ?: 0,w,h),tiles)))
+    }
+    fun remove(id: Int) = copy(tiles=tidy(tiles.filter { it.id!=id }))
+    /** The tile and the display trade places, so nothing is shown twice and nothing disappears. */
+    fun show(id: Int) = if (id !in 0..5 || id==display) this else
+        copy(display=id,tiles=tiles.filter { it.id!=display }.map { if (it.id==id) it.copy(id=display) else it })
+    /** One step earlier or later in reading order, for whoever cannot drag. */
+    fun step(id: Int,by: Int): Layout {
+        val order = tiles.sortedWith(compareBy(Tile::y,Tile::x)).toMutableList()
+        val i = order.indexOfFirst { it.id==id }
+        val j = i+by
+        if (i<0 || j !in order.indices) return this
+        order.add(j,order.removeAt(i))
+        val placed = mutableListOf<Tile>()
+        for (t in order) {
+            val floor = placed.lastOrNull()?.y ?: 0
+            placed.add(generateSequence(floor) { it+1 }.firstNotNullOf { y ->
+                (0..COLUMNS-t.w).map { t.copy(x=it,y=y) }.firstOrNull { c -> placed.none(c::meets) } })
+        }
+        return copy(tiles=placed)
+    }
+    override fun toString() = "$display|"+tiles.joinToString(";")
+}
+val firstLayout = Layout(0,firstTiles)
+/** Reads what was saved and mends it: no doubles, no overlaps, only sizes a widget can show. */
+fun readLayout(saved: String?): Layout? {
+    val parts = saved?.split('|') ?: return null
+    val display = parts.first().toIntOrNull()?.takeIf { it in 0..5 } ?: return null
+    return mend(display,readTiles(parts.getOrNull(1) ?: "",names.indices) ?: return null)
+}
+fun mend(display: Int,tiles: List<Tile>): Layout {
+    val placed = mutableListOf<Tile>()
+    for (t in tiles.filter { it.id!=display }.distinctBy { it.id }.sortedWith(compareBy(Tile::y,Tile::x))) {
+        val (w,h) = size(t.id,t.w,t.h)
+        placed.add(spot(t.copy(x=t.x.coerceIn(0,COLUMNS-w),w=w,h=h),placed))
+    }
+    return Layout(display,tidy(placed))
+}
+/** Homes from before the widget gallery. Files was a button below the tiles then, so it comes along as a tile. */
+fun oldLayout(grid: String?,list: String?,mode: Int): Layout? {
+    val tiles = readTiles(grid,names.indices) ?: list?.let(::oldTiles) ?: return null
+    return mend(mode.coerceIn(0,5),tiles).add(8)
+}
 /** The closest free place, so that what makes room moves as little as possible. */
 fun spot(t: Tile,taken: List<Tile>): Tile {
     val end = (taken.maxOfOrNull { it.y+it.h } ?: 0)
@@ -298,11 +366,14 @@ fun field(mode: Int,x: Double,y: Double,t: Double,rows: Int,f: Double,charging: 
     }
 }
 /** A tile with one of its sides pulled by some cells. [sx] and [sy] say which side: -1 left or top, 1 right or bottom. */
-fun stretch(t: Tile,sx: Int,sy: Int,dx: Int,dy: Int): Tile = when {
-    sx>0 -> t.copy(w=(t.w+dx).coerceIn(1,COLUMNS-t.x))
-    sy>0 -> t.copy(h=(t.h+dy).coerceIn(1,TALLEST))
-    sx<0 -> (t.x+dx).coerceIn(0,t.x+t.w-1).let { t.copy(x=it,w=t.x+t.w-it) }
-    else -> (t.y+dy).coerceIn(max(0,t.y+t.h-TALLEST),t.y+t.h-1).let { t.copy(y=it,h=t.y+t.h-it) }
+fun stretch(t: Tile,sx: Int,sy: Int,dx: Int,dy: Int): Tile {
+    // Only sizes the widget can show. The side that is not pulled stays put, unless the widget would leave the screen.
+    val low = t.y+t.h
+    val want = if (sx!=0) t.w+sx*dx else t.h+sy*dy
+    val (w,h) = sizes(t.id).filter { sy>=0 || it.second<=low }
+        .minByOrNull { (w,h) -> if (sx!=0) abs(w-want)*8+abs(h-t.h) else abs(h-want)*8+abs(w-t.w) } ?: return t
+    val x = if (sx<0) max(0,t.x+t.w-w) else min(t.x,COLUMNS-w)
+    return t.copy(x=x,y=if (sy<0) low-h else t.y,w=w,h=h)
 }
 /** "Claude, 5 hours" */
 fun Obj.title() = (if (str("tool")=="codex") "Codex, " else "Claude, ")+(str("name") ?: "limit").lowercase()
@@ -318,4 +389,79 @@ fun featured(agents: List<Obj>,pin: String?): Obj? {
     agents.firstOrNull { it.str("id")==pin && it.str("state") in listOf("needs","work") }?.let { return it }
     agents.firstOrNull { it.str("state")=="needs" }?.let { return it }
     return agents.filter { it.str("state")=="work" }.maxByOrNull { it.long("started_at") ?: 0 }
+}
+
+/** One window of one plan, ready to draw. */
+data class Share(val name: String,val used: Double?,val line: String,val note: String)
+/** Two plans, always in the same order and always both there, whatever has been reported. */
+fun Feed.shares(tool: String,now: Long): List<Pair<String?,List<Share>>> {
+    val mine = limits.filter { (it.str("tool") ?: "claude")==tool }
+    // Tokens come over other spans than the plan's windows, so they keep their own names.
+    val counted = mine.filter { it.num("used")==null && it.long("tokens")!=null }
+    if (counted.isNotEmpty() && mine.none { it.num("used")!=null }) return listOf(null to counted.take(2).map {
+        Share(it.str("name") ?: "Used",null,thousands(it.long("tokens")!!)+" tokens","Share of the plan unknown") })
+    return mine.groupBy { it.str("account") }.ifEmpty { mapOf(null to emptyList()) }.map { (account,all) ->
+        account to listOf("5 hours","Week").map { name ->
+            val l = all.firstOrNull { it.str("name")==name }
+            val used = l.num("used")
+            val reset = l.long("resets_at")
+            val at = l.long("at")
+            when {
+                l==null -> Share(name,null,"—","No report yet")
+                used==null || reset!=null && reset<=now -> Share(name,null,"New","Waiting for the first report")
+                else -> Share(name,used,used.whole()+"%",when {
+                    reset!=null -> "Resets in "+shortly(reset-now)
+                    used==0.0 -> "Not started"
+                    at!=null -> "As of "+ago(now-at)
+                    else -> "Reset time unknown"
+                })
+            }
+        }
+    }
+}
+fun shortly(ms: Long): String {
+    val m = ms.coerceAtLeast(0)/60000
+    return when {
+        m<1 -> "less than a minute"
+        m<60 -> "$m min"
+        m<1440 -> "${m/60} h"+(if (m%60>0) " ${m%60} min" else "")
+        else -> "${m/1440} d"+(if (m%1440>=60) " ${m%1440/60} h" else "")
+    }
+}
+/** The oldest report on a card, once it is old enough to matter. */
+fun Feed.reported(tool: String,now: Long) = limits.filter { it.str("tool")==tool && it.num("used")!=null }
+    .mapNotNull { it.long("at") }.maxOrNull()?.let { now-it }?.takeIf { it>1800000 }
+
+/** What the Day page shows, worked out from one history message. */
+class DayView(day: Obj?) {
+    val start = day.long("start")
+    val step = day.long("step_ms")
+    val hours = day.long("hours")?.toInt() ?: step?.let { (it/75000).toInt() }
+    val series = listOf("cpu","mem","temp","battery").map(day::samples)
+    val runs = day.list("runs").orEmpty().filter { it.long("start")!=null }
+    fun at(i: Int) = if (start==null || step==null) null else start+i*step
+    val last = (47 downTo 0).firstOrNull { i -> series.any { it.getOrNull(i)!=null } }
+    fun covered(k: Int) = series[k].count { it!=null }
+    fun low(k: Int) = series[k].withIndex().filter { it.value!=null }.minByOrNull { it.value!! }?.index
+    fun high(k: Int) = series[k].withIndex().filter { it.value!=null }.maxByOrNull { it.value!! }?.index
+    /** How long each run lasted within some columns. Every run that touches them counts, not only the first. */
+    fun during(from: Int,to: Int,now: Long): List<Pair<Obj,Long>> {
+        val a = at(from) ?: return emptyList()
+        val b = min(at(to+1)!!,now)
+        return runs.mapNotNull { r ->
+            val length = min(r.long("end") ?: now,b)-max(r.long("start")!!,a)
+            if (length>0) r to length else null
+        }
+    }
+    /** Time with at least one session of [tool] at work, so two at once do not count double. */
+    fun worked(tool: String,now: Long): Long {
+        var total = 0L
+        var until = at(0) ?: return 0
+        for ((r,_) in during(0,47,now).filter { it.first.str("tool")==tool }.sortedBy { it.first.long("start") }) {
+            val a = max(r.long("start")!!,until)
+            val b = min(r.long("end") ?: now,now)
+            if (b>a) { total += b-a; until = b }
+        }
+        return total
+    }
 }

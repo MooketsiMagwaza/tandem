@@ -132,7 +132,7 @@ fun Modifier.pad() = padding(horizontal=16.dp)
         T(summary,14,p.dim,m=Modifier.weight(1f).wrapContentWidth(Alignment.End),lines=1)
     }
 }
-private val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
+internal val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
 @Composable fun Modifier.arrive(index: Int,detail: Boolean=false): Modifier {
     val p = palette.current
     val direction = enter.current
@@ -152,7 +152,8 @@ private val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
     val path = remember(i) {
         val strings = listOf("M2 20h20","","M4 6h16M4 12h11M4 18h6","M4 19v-5M9 19V9M14 19v-8M19 19V5",
             "M4 8h9M19 8h1M4 16h1M11 16h9","M9 5l7 7-7 7","M15 5l-7 7 7 7",
-            "M6 6l12 12M18 6L6 18","M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16")
+            "M6 6l12 12M18 6L6 18","M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16",
+            "M7 20V5M3.5 8.5L7 5l3.5 3.5M17 4v15M13.5 15.5L17 19l3.5-3.5","M8 5H5v16h14V5h-3M9 3h6v4H9Z","M5 11h14v10H5ZM8 11V7a4 4 0 0 1 8 0v4")
         requireNotNull(androidx.core.graphics.PathParser.createPathFromPathData(strings[i])).also {
             when (i) {
                 0 -> it.addRoundRect(4f,5f,20f,16f,2f,2f,android.graphics.Path.Direction.CW)
@@ -185,20 +186,19 @@ private val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
         g.restore()
     }
 }
-@Composable fun Nav(tab: Int,select: (Int)->Unit) {
+/** [place] is where the pages are, in tabs. It is read while drawing, so the bar moves along with the finger. */
+@Composable fun Nav(tab: Int,place: ()->Float={ tab.toFloat() },select: (Int)->Unit) {
     val p = palette.current
-    // Without overshoot: at either end it would leave the bar and be cut off.
-    val pos by animateFloatAsState(tab.toFloat(),tween(p.ms(360),easing=calm))
     val color by animateColorAsState(p.field,tween(p.ms(500),easing=css))
     Box(fill.padding(14.dp).height(70.dp).shadow(14.dp,RoundedCornerShape(35.dp))
         .panel(p.ink,35).padding(6.dp)) {
-        Box(Modifier.fillMaxWidth(0.2f).fillMaxHeight().graphicsLayer { translationX = size.width*pos }.panel(color,29))
+        Box(Modifier.fillMaxWidth(0.2f).fillMaxHeight().graphicsLayer { translationX = size.width*place().coerceIn(0f,4f) }.panel(color,29))
         Row(Modifier.fillMaxSize()) {
             listOf("Home","Agents","Running","Day","Look").forEachIndexed { i,s ->
                 val on = tab==i
                 val k by animateFloatAsState(if (on) 1f else 0f,tween(p.ms(360),easing=calm))
                 val ink by animateColorAsState(if (on) p.fink else p.bg,tween(p.ms(300),easing=css))
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(29.dp)).clickable { select(i) },
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(29.dp)).semantics { selected = on; role = Role.Tab }.clickable { select(i) },
                     Arrangement.Center,Alignment.CenterHorizontally) {
                     IconAt(i,ink,m=Modifier.graphicsLayer {
                         scaleX = 1+0.12f*k
