@@ -192,6 +192,14 @@ async fn agents() {
         "no_way_in"
     );
 
+    // copying to the phone is off until it is turned on, and the choice is kept
+    for auto in [true, false] {
+        send(&mut desk, json!({"type":"set_clipboard","auto":auto})).await;
+        let v = until(&mut desk, "clipboard", |v| v["type"] == "clipboard").await;
+        assert_eq!(v["auto"], auto);
+        assert_eq!(home.join("tandem/clipboard.auto").exists(), auto);
+    }
+
     // rates
     let rates = json!({"stats":500,"procs":1000,"agents":2000,"phone":5000,"link":5000});
     send(&mut desk, json!({"type":"set_rates","rates":rates})).await;
@@ -202,7 +210,10 @@ async fn agents() {
         rates
     );
     send(&mut desk, json!({"type":"subscribe","topics":["stats"]})).await;
-    until(&mut desk, "stats", |v| v["type"] == "stats").await;
+    // The latest reading comes at once, and the next one closes a turn already under way.
+    for _ in 0..2 {
+        until(&mut desk, "stats", |v| v["type"] == "stats").await;
+    }
     let begun = std::time::Instant::now();
     for _ in 0..4 {
         until(&mut desk, "stats", |v| v["type"] == "stats").await;

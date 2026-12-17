@@ -178,7 +178,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                 .values()
                 .map(|f| json!({"type":"capabilities","features":f}))
                 .chain(s.link.events.values().cloned())
-                .chain([s.terminals()])
+                .chain([s.terminals(), s.clipboard()])
                 .collect::<Vec<_>>()
         };
         for msg in msgs {
@@ -232,7 +232,16 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                           let mut s=shared.lock().unwrap();
                if topics.iter().any(|t|t=="procs"){s.watchers-=1}
                topics=new;
-               if topics.iter().any(|t|t=="procs"){s.watchers+=1}watching.1=topics.iter().any(|t|t=="procs");
+               let procs=topics.iter().any(|t|t=="procs");
+               if procs {
+                   s.watchers += 1;
+                   // An old list would pass for a live one, so ask for a new one instead.
+                   if s.watchers == 1 && !s.demo { s.procs = Value::Null; s.paced.notify_waiters() }
+                   else if !s.procs.is_null() { s.direct(key, json!({"type":"procs","procs":s.procs})) }
+               }
+               watching.1=procs;
+               // The latest reading, so the page has something to show before the next turn.
+               if topics.iter().any(|t|t=="stats") && now()-s.stats.at<3000 { s.direct(key, json!({"type":"stats","stats":s.stats})) }
                drop(s);
                                           (id=="local"&&topics.iter().any(|t|t=="phone")).then(||shared.lock().unwrap().phone())
                                       }
@@ -249,7 +258,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                                   let key = agent.clone();
                                                   follow = tokio::task::spawn_blocking(move || crate::thread::Follow::open(home.as_ref(), &tool, &key)).await.ok()?;
                                                   look = Instant::now();
-                                                  follow.is_none().then(|| json!({"type":"thread","id":agent,"reset":true,"more":false,"items":[]}))
+                                                  follow.is_none().then(|| json!({"type":"thread","id":agent,"reset":true,"more":false,"gone":true,"items":[]}))
                                               }
                                               _ => Some(error("not_allowed")),
                                           }
@@ -305,7 +314,6 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                   Event::All(v) => Some(v),
                                   Event::Stats if subscribed("stats") => Some(json!({"type":"stats","stats":s.stats})),
                                   Event::Procs if subscribed("procs") => Some(json!({"type":"procs","procs":s.procs})),
-                                  Event::Ring if id!="local" => Some(json!({"type":"ring"})),
                                   Event::Phone if id=="local"&&subscribed("phone") => Some(s.phone()),
                                   _ => None
                               }
@@ -514,7 +522,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
     let history = if demo {
         History::default()
     } else {
-        History::load(&dir)?
+        History::load(&dir, now())
     };
     let s = Arc::new(Mutex::new(State {
         port,
@@ -537,6 +545,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         pending: Default::default(),
         agents: None,
         limits: vec![],
+        tools: Value::Null,
         rates,
         paced: Default::default(),
         sharing,
@@ -641,7 +650,7 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
                 }
             });
         }
-        let save = {
+        {
             let mut s = shared.lock().unwrap();
             if demo {
                 crate::demo::update(&mut s, turn - 1)
@@ -653,15 +662,11 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
                 saved = Some(seconds / 30);
                 let stats = s.stats.clone();
                 s.history.sample(&stats);
-                (!demo).then(|| (s.dir.join("history.json"), serde_json::to_vec(&s.history)))
-            } else {
-                None
+                let dir = s.dir.clone();
+                if !demo && s.history.store(&dir).is_err() {
+                    eprintln!("Could not save history")
+                }
             }
-        };
-        if let Some((path, Ok(bytes))) = save
-            && auth::save(&path, &bytes).is_err()
-        {
-            eprintln!("Could not save history")
         }
     }
 }

@@ -114,6 +114,9 @@ fn tokens(bases: &[PathBuf]) -> Vec<Limit> {
                 used: None,
                 tokens: Some(n),
                 resets_at: None,
+                at: Some(now),
+                account: None,
+                plan: None,
             })
         })
         .collect()
@@ -145,27 +148,121 @@ fn plan(state: &Path, now: i64) -> Vec<Limit> {
             {
                 out.push(Limit {
                     tool: "claude".into(),
-                    name: if i == 0 {
-                        name.into()
-                    } else {
-                        format!("{name}, account {}", i + 1)
-                    },
+                    name: name.into(),
                     used: Some(used.clamp(0., 100.)),
                     tokens: None,
                     resets_at,
+                    at: limits["at"].as_i64(),
+                    account: (i > 0).then(|| format!("Account {}", i + 1)),
+                    plan: None,
                 })
             }
         }
     }
     out
 }
-pub fn poll(state: &Path, bases: &[PathBuf]) -> Vec<Limit> {
-    let known = plan(state, crate::now());
-    if known.is_empty() {
-        tokens(bases)
-    } else {
-        known
+/// Omarchy keeps a record of every plan for its own panel, asked for with each tool's own sign-in. Reading it
+/// gives exact figures without Tandem ever touching a password or key. Email addresses in it are left there.
+fn omarchy(home: &Path, tool: &str, now: i64) -> Option<(Vec<Limit>, Option<String>)> {
+    let state =
+        std::env::var_os("XDG_STATE_HOME").map_or_else(|| home.join(".local/state"), PathBuf::from);
+    let file = state.join(format!("omarchy/agents/usage/{tool}.json"));
+    record(
+        &serde_json::from_slice(&std::fs::read(file).ok()?).ok()?,
+        tool,
+        now,
+    )
+}
+fn record(v: &Value, tool: &str, now: i64) -> Option<(Vec<Limit>, Option<String>)> {
+    let accounts = v["accounts"].as_array().filter(|a| a.len() > 1);
+    let one = [
+        json!({"limits":v["limits"],"fetchedAt":v["limitsFetchedAt"],"plan":v["tierLabel"],"usageStatusText":v["usageStatusText"]}),
+    ];
+    let mut out = Vec::new();
+    let mut note = None;
+    for a in accounts.map_or(&one[..], |a| &a[..]) {
+        let first = out.len();
+        let text = |k: &str| a[k].as_str().filter(|t| !t.is_empty() && !t.contains('@'));
+        let at = a["fetchedAt"].as_i64().filter(|t| *t > 0);
+        for w in a["limits"].as_array().into_iter().flatten() {
+            let label = w["label"].as_str().unwrap_or_default().to_lowercase();
+            let name = if label.contains("week") || label.contains("7-day") {
+                "Week"
+            } else if label.contains("5-hour") || label.contains("5h") {
+                "5 hours"
+            } else {
+                continue;
+            };
+            // A model can have a week of its own. The plan's comes first.
+            if out[first..].iter().any(|l: &Limit| l.name == name) {
+                continue;
+            }
+            let resets_at = w["resetsAt"]
+                .as_str()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|t| t.timestamp_millis());
+            // Past its reset the old share is wrong, and nobody has said what the new one is.
+            let over = resets_at.is_some_and(|t| t <= now);
+            out.push(Limit {
+                tool: tool.into(),
+                name: name.into(),
+                used: w["percent"]
+                    .as_f64()
+                    .filter(|_| !over)
+                    .map(|p| (p * 100.).clamp(0., 100.)),
+                tokens: None,
+                resets_at: resets_at.filter(|_| !over),
+                at,
+                account: accounts
+                    .and(text("label"))
+                    .map(|t| t.chars().take(24).collect()),
+                plan: text("plan").map(|t| t.chars().take(24).collect()),
+            })
+        }
+        note = note.or_else(|| text("usageStatusText").map(String::from));
     }
+    (!out.is_empty()).then_some((out, note))
+}
+pub fn poll(
+    state: &Path,
+    home: &Path,
+    bases: &[PathBuf],
+    codex: Vec<Limit>,
+) -> (Vec<Limit>, Value) {
+    let now = crate::now();
+    let mut all = Vec::new();
+    let mut tools = json!({});
+    for (tool, own) in [("claude", plan(state, now)), ("codex", codex)] {
+        let (mut limits, note) = omarchy(home, tool, now).unwrap_or_default();
+        // The tool's own report wins once it is newer, window by window. With several accounts there is no
+        // telling whose it is.
+        if limits.iter().all(|l| l.account.is_none()) {
+            for l in own {
+                match limits
+                    .iter_mut()
+                    .find(|o| o.name == l.name && l.account.is_none())
+                {
+                    Some(o) if o.at < l.at || o.used.is_none() => {
+                        *o = Limit {
+                            plan: o.plan.take(),
+                            ..l
+                        }
+                    }
+                    Some(_) => (),
+                    None => limits.push(l),
+                }
+            }
+        }
+        if tool == "claude" && limits.is_empty() {
+            limits = tokens(bases)
+        }
+        let here = !limits.is_empty()
+            || crate::system::executable(tool)
+            || home.join(format!(".{tool}")).is_dir();
+        tools[tool] = json!({"installed":here,"note":note});
+        all.extend(limits)
+    }
+    (all, tools)
 }
 /// Keeps the plan figures Claude Code hands its status line, and nothing else from it. Returns the line to show.
 pub fn statusline(input: &str, state: &Path, account: &str) -> String {
@@ -177,11 +274,15 @@ pub fn statusline(input: &str, state: &Path, account: &str) -> String {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .filter(Value::is_object)
             .unwrap_or(json!({}));
-        let mut kept = json!({});
+        let mut kept = json!({"at":crate::now()});
         for k in ["five_hour", "seven_day"] {
             kept[k] = json!({"used_percentage":limits[k]["used_percentage"],"resets_at":limits[k]["resets_at"]});
         }
-        if all[account] != kept {
+        let news = ["five_hour", "seven_day"]
+            .iter()
+            .any(|k| all[account][*k] != kept[*k])
+            || crate::now() - all[account]["at"].as_i64().unwrap_or(0) > 60_000;
+        if news {
             all[account] = kept;
             // Several sessions write at once. A rename keeps each version whole.
             let tmp = state.join(format!(".claude-limits.{}", std::process::id()));
@@ -241,4 +342,35 @@ fn plan_figures() {
             .contains("secret")
     );
     assert_eq!(statusline("not json", dir.path(), "main"), "");
+}
+#[test]
+fn omarchy_record() {
+    let now = 1_700_000_000_000;
+    let window = |label: &str, percent: f64, at: &str| json!({"label":label,"percent":percent,"resetsAt":at});
+    let (list, note) = record(
+        &json!({"accounts":[
+            {"label":"Main","email":"me@example.com","plan":"Pro","fetchedAt":now-5000,"limits":[window("Session (5-hour)",0.,""),window("Weekly (7-day)",0.93,"2030-01-03T04:00:00+00:00")]},
+            {"label":"me@example.com","plan":"Pro","fetchedAt":now-9000,"usageStatusText":"Limits paused","limits":[window("Session (5-hour)",0.6,"2001-01-01T00:00:00+00:00"),window("Weekly (7-day)",0.2,""),window("Opus weekly",0.9,"")]}
+        ]}),
+        "claude",
+        now,
+    )
+    .unwrap();
+    assert_eq!(
+        list.iter()
+            .map(|l| (l.name.as_str(), l.used))
+            .collect::<Vec<_>>(),
+        [
+            ("5 hours", Some(0.)),
+            ("Week", Some(93.)),
+            ("5 hours", None),
+            ("Week", Some(20.))
+        ]
+    );
+    assert_eq!(list[0].account.as_deref(), Some("Main"));
+    assert!(!serde_json::to_string(&list).unwrap().contains('@'));
+    assert_eq!(note.as_deref(), Some("Limits paused"));
+    let one = json!({"tierLabel":"Plus","limitsFetchedAt":now,"limits":[window("5h window",0.125,"2030-01-01T00:00:00+00:00")]});
+    let (list, _) = record(&one, "codex", now).unwrap();
+    assert_eq!((list[0].used, list[0].account.as_ref()), (Some(12.5), None));
 }

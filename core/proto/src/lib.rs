@@ -61,6 +61,10 @@ pub enum Client {
     SetRates {
         rates: Rates,
     },
+    /// Whether what is copied on the laptop goes to the phone by itself.
+    SetClipboard {
+        auto: bool,
+    },
     /// What phones may do with conversations. Set on the laptop only.
     SetSharing {
         agents: Sharing,
@@ -322,6 +326,14 @@ pub struct Limit {
     #[serde(default)]
     pub tokens: Option<u64>,
     pub resets_at: Option<i64>,
+    /// When the tool said so.
+    #[serde(default)]
+    pub at: Option<i64>,
+    /// Which account, when there is more than one.
+    #[serde(default)]
+    pub account: Option<String>,
+    #[serde(default)]
+    pub plan: Option<String>,
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Approval {
@@ -417,6 +429,9 @@ pub enum Server {
         volume_ring: Option<f64>,
         dnd: Option<bool>,
     },
+    Clipboard {
+        auto: bool,
+    },
     Welcome {
         protocol: u8,
         laptop: Laptop,
@@ -433,6 +448,9 @@ pub enum Server {
         agents: Option<Vec<Agent>>,
         #[serde(default)]
         limits: Vec<Limit>,
+        /// By tool: installed, and what the owner can do when a figure is missing.
+        #[serde(default)]
+        tools: Value,
     },
     Rates {
         rates: Rates,

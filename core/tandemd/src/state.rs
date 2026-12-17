@@ -24,7 +24,6 @@ pub enum Event {
     Agents,
     Phone,
     All(Value),
-    Ring,
     Revoke(String),
     Stats,
     Procs,
@@ -54,6 +53,8 @@ pub struct State {
     pub pending: Requests,
     pub agents: Option<Vec<Agent>>,
     pub limits: Vec<Limit>,
+    /// What is known about each coding tool, whether or not it has reported any use.
+    pub tools: Value,
     pub rates: Rates,
     /// Wakes the loops that wait for the next turn, so a new rate counts at once.
     pub paced: Arc<Notify>,
@@ -125,14 +126,24 @@ impl State {
             }
             list
         });
-        json!({"type":"agents","agents":agents,"limits":self.limits})
+        json!({"type":"agents","agents":agents,"limits":self.limits,"tools":self.tools})
     }
-    pub fn phone(&self) -> Value {
-        let p = self
-            .phones
+    /// The phone on screen, and the only one that anything is sent to.
+    pub fn current(&self) -> Option<&String> {
+        self.phones
             .iter()
             .max_by_key(|(id, p)| (self.online(id), p.seen))
-            .map(|(_, v)| v);
+            .map(|(id, _)| id)
+    }
+    pub fn ring(&self) -> bool {
+        let Some(id) = self.current().filter(|id| self.online(id)) else {
+            return false;
+        };
+        self.emit(Event::Device(id.clone(), json!({"type":"ring"})));
+        true
+    }
+    pub fn phone(&self) -> Value {
+        let p = self.current().and_then(|id| self.phones.get(id));
         let mut notes: Vec<_> = p.into_iter().flat_map(|v| v.notes.values()).collect();
         notes.sort_by_key(|n| std::cmp::Reverse(n.at));
         let mut msg = json!({"type":"phone","online":self.demo||self.connections.keys().any(|id|id!="local"),"seen_at":p.and_then(|v|v.seen),"phone":p.and_then(|v|v.phone.as_ref()),"notifications":notes});
@@ -147,6 +158,10 @@ impl State {
             }
         }
         msg
+    }
+    /// Whether what is copied here goes to the phone by itself. Off until somebody turns it on.
+    pub fn clipboard(&self) -> Value {
+        json!({"type":"clipboard","auto":self.dir.join("clipboard.auto").exists()})
     }
     pub fn device_list(&self) -> Value {
         let devices: Vec<_> = self
@@ -272,10 +287,9 @@ impl State {
             Hello { .. } | GetHistory { .. } => return bad(),
             _ if !local => return denied(),
             RingPhone => {
-                if !self.connections.keys().any(|k| k != "local") {
+                if !self.ring() {
                     return Some(error("offline"));
                 }
-                self.emit(Event::Ring)
             }
             PairStart => {
                 let (code, msg) = Code::start(self.port);
@@ -338,6 +352,18 @@ impl State {
                 self.emit(Event::All(json!({"type":"sharing","agents":agents})));
                 self.emit(Event::Agents)
             }
+            SetClipboard { auto } => {
+                let path = self.dir.join("clipboard.auto");
+                let done = if auto {
+                    auth::save(&path, b"").is_ok()
+                } else {
+                    !path.exists() || std::fs::remove_file(&path).is_ok()
+                };
+                if !done {
+                    return bad();
+                }
+                self.emit(Event::Desktop(self.clipboard()))
+            }
             _ => return denied(),
         }
         None
@@ -348,10 +374,16 @@ pub async fn watch(state: Shared) {
     let mut trees = crate::process::Trees::default();
     loop {
         let start = tokio::time::Instant::now();
-        let (mut agents, limits) = {
-            let dir = state.lock().unwrap().dir.clone();
-            agents::poll(dir).await
-        };
+        // Asking every tool for its sessions can take a while. How much is used is known at once.
+        let dir = state.lock().unwrap().dir.clone();
+        if let Some((limits, tools)) = agents::usage(dir).await {
+            let mut s = state.lock().unwrap();
+            if s.limits != limits || s.tools != tools {
+                (s.limits, s.tools) = (limits, tools);
+                s.emit(Event::Agents)
+            }
+        }
+        let mut agents = agents::poll().await;
         // Adding up memory reads a file per process, so only while somebody looks.
         if let Some(list) = agents.as_mut()
             && !state.lock().unwrap().connections.is_empty()
@@ -376,11 +408,8 @@ pub async fn watch(state: Shared) {
             if let Some(list) = &agents {
                 s.history.observe(list, now())
             }
-            if serde_json::to_value(&s.agents).ok() != serde_json::to_value(&agents).ok()
-                || s.limits != limits
-            {
+            if serde_json::to_value(&s.agents).ok() != serde_json::to_value(&agents).ok() {
                 s.agents = agents;
-                s.limits = limits;
                 s.emit(Event::Agents)
             }
             if s.connections.is_empty() {

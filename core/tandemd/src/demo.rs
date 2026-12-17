@@ -85,6 +85,24 @@ pub fn update(s: &mut State, tick: u64) {
         }];
         s.history.observe(&list, now());
         s.agents = Some(list);
+        s.limits = [
+            ("claude", "5 hours", 48., 80),
+            ("claude", "Week", 27., 5000),
+            ("codex", "5 hours", 32., 190),
+            ("codex", "Week", 61., 6000),
+        ]
+        .map(|(tool, name, used, minutes)| proto::Limit {
+            tool: tool.into(),
+            name: name.into(),
+            used: Some(used),
+            tokens: None,
+            resets_at: Some(now() + minutes * 60_000),
+            at: Some(now()),
+            account: None,
+            plan: None,
+        })
+        .into();
+        s.tools = json!({"claude":{"installed":true},"codex":{"installed":true}});
         s.emit(Event::Agents)
     }
 }

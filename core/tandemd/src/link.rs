@@ -88,7 +88,7 @@ impl State {
                     .as_object_mut()?
                     .remove("_local_file")
                     .and_then(|x| x.as_str().map(std::path::PathBuf::from));
-                let Some(peer) = self.connections.keys().find(|s| *s != "local").cloned() else {
+                let Some(peer) = self.current().filter(|s| self.online(s)).cloned() else {
                     return Some(fail(&req, "offline"));
                 };
                 let feature = match v["action"].as_str().unwrap_or("") {

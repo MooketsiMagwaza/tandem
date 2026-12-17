@@ -244,8 +244,9 @@ pub async fn file(
         if (id == "local") == t.incoming && write {
             return Err(Code::FORBIDDEN);
         }
+        // Sent again because the answer got lost. It is all here.
         if write && t.path.is_some() {
-            return Err(Code::CONFLICT);
+            return Ok(axum::Json(json!({"offset":t.size})).into_response());
         }
         let fd = if let Some(p) = &t.path {
             std::fs::File::open(p)
@@ -344,8 +345,12 @@ pub async fn file(
         .ok()
         .and_then(|x| x.checked_add(1))
         .ok_or(bad)?;
-    if total.parse() != Ok(size) || begin.parse() != Ok(offset) || stop > size || stop <= offset {
+    if total.parse() != Ok(size) || stop > size {
         return Err(bad);
+    }
+    // The other side lost count. Say where to go on from.
+    if begin.parse() != Ok(offset) || stop <= offset {
+        return Ok((Code::CONFLICT, axum::Json(json!({"offset":offset}))).into_response());
     }
     use futures_util::StreamExt;
     let mut stream = body.into_data_stream();

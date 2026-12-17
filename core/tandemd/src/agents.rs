@@ -105,10 +105,18 @@ pub fn accounts(home: &Path) -> Vec<PathBuf> {
     found.truncate(6);
     found
 }
-pub async fn poll(state: PathBuf) -> (Option<Vec<Agent>>, Vec<Limit>) {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
-        return (None, vec![]);
-    };
+/// How much of each plan is used, and whether the tools are here at all.
+pub async fn usage(state: PathBuf) -> Option<(Vec<Limit>, Value)> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    tokio::task::spawn_blocking(move || {
+        let (_, codex) = crate::codex::poll(&home);
+        crate::usage::poll(&state, &home, &accounts(&home), codex)
+    })
+    .await
+    .ok()
+}
+pub async fn poll() -> Option<Vec<Agent>> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
     let bases = accounts(&home);
     let mut all: Vec<Agent> = Vec::new();
     let mut answered = false;
@@ -149,17 +157,12 @@ pub async fn poll(state: PathBuf) -> (Option<Vec<Agent>>, Vec<Limit>) {
             a.reach = crate::talk::reach(a, &panes);
         }
     }
-    let (codex, limits) = tokio::task::spawn_blocking(move || {
-        let (agents, codex) = crate::codex::poll(&home);
-        let mut limits = crate::usage::poll(&state, &bases);
-        limits.extend(codex);
-        (agents, limits)
-    })
-    .await
-    .unwrap_or_default();
+    let codex = tokio::task::spawn_blocking(move || crate::codex::poll(&home).0)
+        .await
+        .unwrap_or_default();
     answered |= !codex.is_empty();
     all.extend(codex);
-    (answered.then_some(all), limits)
+    answered.then_some(all)
 }
 pub async fn away() -> bool {
     let session = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());

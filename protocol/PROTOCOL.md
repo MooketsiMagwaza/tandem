@@ -26,6 +26,8 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"get_history","hours":24}`
 - *local* `{"type":"ring_phone"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
 - *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
+- `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once
+- `{"type":"set_clipboard","auto":bool}` (laptop only) sends what is copied to the phone by itself; answered with `{"type":"clipboard","auto"}`. Off at first
 - `{"type":"thread_open","id"}` follows one agent's conversation and replaces the one before; `{"type":"thread_close"}` stops
 - `{"type":"agent_say","id","text"}`, at most 8000 characters
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
@@ -34,13 +36,13 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"welcome","protocol":1,"laptop":{"name","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
 - `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
 - `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
-- `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","resets_at"}]}` on connect and on change. `limits` says how much of a plan is used, in percent; only Codex writes this down.
+- `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
 - `{"type":"rates","rates":Rates}` and `{"type":"sharing","agents"}` on connect and on change
 - `{"type":"delay","device_id","ms"}` to desktops: how long a phone took to answer the last ping
-- `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool.
+- `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool. `gone` means there is no conversation to read.
 - `{"type":"said","id","ok","code"}` answers `agent_say`: `no_way_in`, `answer_first`, `gone`, `not_allowed`, `bad_request`, `failed`
 - `{"type":"phone","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
-- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"runs":[{"title","start","end"}]}`, 48 points for 24 h, nulls for gaps, `end` null if still going
+- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
 - `{"type":"decided","approval_id","decision":"allow|deny|expired","by"}`
 - `{"type":"away","mode","active"}`
 - `{"type":"ring"}` to phones
@@ -110,7 +112,7 @@ Events, relayed to the other side: `{"type":"call","call":{"state":"ringing|acti
 Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSocket.
 - `PUT /v1/blob/<hash>` and `GET /v1/blob/<hash>`, bearer token. Checked against the hash, 20 MiB each, held in memory only (128 MiB, least recently used out,
   gone after 1 h). `HEAD` lets a sender skip what is already there. Only image types are accepted. An evicted blob is 404 and the client asks again.
-- `PUT /v1/file/<transfer_id>` with `Content-Range`, and `GET` with `Range`, bearer token, streamed, 4 GiB limit. A transfer id is random, belongs to one
+- `PUT /v1/file/<transfer_id>` with `Content-Range` (a piece that does not follow on gets 409 and `{"offset"}` to go on from), and `GET` with `Range`, bearer token, streamed, 4 GiB limit. A transfer id is random, belongs to one
   offer and one pair of devices, and expires after 1 h. The size must match before the partial file is renamed into place.
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
