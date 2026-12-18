@@ -38,11 +38,13 @@ export function terminal(state, demo, send, go) {
         el('i'),
         el('span', 'Terminal open on ' + open.map((t) => t.name ?? 'a phone').join(' and ')),
         el('small', ago(open[0].since)),
-        button('End', () => {
-          for (const t of open)
-            if (!send('terminal_end', { id: t.id }) && demo) state.terminals = []
-          if (demo) update()
-        }),
+        // One button each: ending the wrong one could stop somebody's work.
+        ...open.map((t) =>
+          button(open.length > 1 ? 'End ' + (t.name ?? 'phone') : 'End', () => {
+            if (!send('terminal_end', { id: t.id }) && demo) state.terminals = state.terminals.filter((o) => o !== t)
+            if (demo) update()
+          }),
+        ),
       )
     else
       bar.replaceChildren(
