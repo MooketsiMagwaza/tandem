@@ -1,8 +1,10 @@
-import qr from './qrcode.mjs'
 import { $, $$, L, T, an, say } from './common.mjs'
 import { ago, dash } from './store.mjs'
+import { stage } from './figures.mjs'
 
-function showQR(uri) {
+/** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
+async function showQR(uri) {
+  const { default: qr } = await import('./qrcode.mjs')
   const code = qr(0, 'M')
   code.addData(uri)
   code.make()
@@ -169,7 +171,6 @@ export function settings(state, demo, send, look, home) {
   function update(type) {
     share()
     $('#badge').hidden = !(demo || state.demo)
-    $('#disconnected').hidden = demo || state.online
     $('#status').textContent = demo
       ? 'Demo'
       : state.online
@@ -181,8 +182,10 @@ export function settings(state, demo, send, look, home) {
         ? 'Laptop, live'
         : state.stats
           ? 'Last seen ' + ago(state.stats.at) + ' ago'
-          : 'Laptop, offline'
-    $('#laptop').classList.toggle('offline', !demo && !state.online)
+          : stage(state) === 'offline'
+            ? 'Laptop, offline'
+            : 'Connecting'
+    $('#laptop').classList.toggle('offline', !demo && !state.online && state.stats != null)
     $('#pairb').disabled = $('#pair').disabled = !state.online
 
     $('#alerts').hidden = !state.phone?.notifications?.length || !state.online
@@ -265,12 +268,13 @@ export function settings(state, demo, send, look, home) {
     }
     if (type === 'pairing') canvasOK = false
     if (type === 'pairing')
-      try {
-        showQR(state.pairing.uri)
-        canvasOK = true
-      } catch {
-        say('QR unavailable. Type the code.')
-      }
+      showQR(state.pairing.uri).then(
+        () => {
+          canvasOK = true
+          pairView()
+        },
+        () => say('QR unavailable. Type the code.'),
+      )
     pairView()
   }
   setInterval(() => {

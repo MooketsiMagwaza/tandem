@@ -8,7 +8,7 @@ const root = path.join(import.meta.dirname, '../ui'),
   out = process.argv[2],
   wait = (ms) => new Promise((r) => setTimeout(r, ms))
 if (out) fs.mkdirSync(out, { recursive: true })
-const types = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' }
+const types = { '.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const server = http.createServer((q, r) => {
   const p = path.normalize(new URL(q.url, 'http://x').pathname)
   fs.readFile(path.join(root, p === '/' ? 'index.html' : p), (e, b) =>

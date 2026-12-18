@@ -13,6 +13,9 @@ export const local = async () => {
   return mockCredentials
 }
 
+/** Working out what every program uses costs the laptop something, so it is only asked for while it is shown. */
+export const topics = (state) => ['stats', 'agents', 'phone', ...(state.page === 'processes' ? ['procs'] : [])]
+
 export function connect(state, update) {
   let ws,
     attempt = 0,
@@ -70,7 +73,7 @@ export function connect(state, update) {
         }
         if (m.type === 'welcome') {
           attempt = 0
-          send('subscribe', { topics: ['stats', 'procs', 'agents', 'phone'] })
+          send('subscribe', { topics: topics(state) })
           send('devices')
           send('get_history', { hours: 24 })
         }

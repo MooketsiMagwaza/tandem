@@ -616,7 +616,7 @@ export function phoneLink(state, demo, send, go) {
       quick.append(b)
     }
     if (!reason('clipboard')) {
-      const clip = button('Send clipboard', () => sync(false))
+      const clip = button('Send clipboard', () => sync())
       clip.id = 'send-clip'
       quick.append(clip)
     }
@@ -681,7 +681,7 @@ export function phoneLink(state, demo, send, go) {
       if (ok) say('It’s on your phone’s clipboard')
       return ok
     },
-    clipboard: () => sync(false),
+    clipboard: () => sync(),
     open: () => (invoke ? invoke('open_folder').catch((e) => say(String(e))) : say('Files land in Downloads/Tandem')),
   })
   const stops = new Map(),
@@ -713,22 +713,24 @@ export function phoneLink(state, demo, send, go) {
         }
         while (at < file.size && !stopped) {
           const end = Math.min(file.size, at + 1048576)
+          let told
           if (!demo && !state.online) throw Error('Offline')
           if (demo) await new Promise((r) => setTimeout(r, 90))
           else if (invoke)
-            await invoke('upload', {
+            told = await invoke('upload', {
               id,
               start: at,
               size: file.size,
               bytes: Array.from(new Uint8Array(await file.slice(at, end).arrayBuffer())),
             })
           else
-            await mockBytes('file/' + id, {
+            told = await mockBytes('file/' + id, {
               method: 'PUT',
               headers: { 'Content-Range': 'bytes ' + at + '-' + (end - 1) + '/' + file.size },
               body: file.slice(at, end),
             })
-          at = end
+          // When an answer got lost on the way, the service knows better how much it has.
+          at = Number.isSafeInteger(told) ? checkpoint(at, told, file.size) : end
           if (!stopped) board({ id, sent: at, state: 'active' })
         }
         // The service has all of it. From here its own messages say how far the phone is.
@@ -763,63 +765,43 @@ export function phoneLink(state, demo, send, go) {
   })
   document.addEventListener('alerts', home)
 
-  let lastDigest,
-    busy = false,
-    queued = false
-  function option(name, label, initial = false) {
-    const input = el('input', '')
-    input.type = 'checkbox'
-    input.checked = localStorage[name] == null ? initial : localStorage[name] === 'true'
-    input.onchange = () => {
-      localStorage[name] = input.checked
-    }
-    const line = el('label', '', 'device')
-    line.append(words(...label), input)
-    $('#features').append(line)
-    return input
+  // The service does the copying, so it works with this window closed, and there is one setting for it.
+  const auto = el('input', '')
+  auto.type = 'checkbox'
+  const line = el('label', '', 'device')
+  line.append(words('Send what I copy', 'Straight to the phone, without asking'), auto)
+  $('#features').append(line)
+  auto.disabled = !demo
+  auto.onchange = () => {
+    if (demo) return
+    // It shows as on only once the service says so.
+    const want = auto.checked
+    auto.checked = !want
+    if (!send('set_clipboard', { auto: want })) say('Tandem’s service isn’t running')
   }
-  const auto = option('autoClip', ['Send what I copy', 'Straight to the phone'])
-  async function sync(automatic) {
-    if (busy) {
-      queued = automatic
-      return
-    }
+  async function sync() {
     if (reason('clipboard')) return
-    busy = true
     try {
-      const payload = demo ? { text: 'A walk at six' } : await invoke('clipboard')
-      const digest = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(JSON.stringify(payload)),
-      )
-      const key = Array.from(new Uint8Array(digest)).join('-')
-      if (automatic && lastDigest === key) {
-        lastDigest = key
-        return
-      }
-      if (automatic && (!auto.checked || reason('clipboard'))) return
-      lastDigest = key
-      await request('clipboard', payload)
-      if (!automatic) say('Clipboard sent')
+      await request('clipboard', demo ? { text: 'A walk at six' } : await invoke('clipboard'))
+      say('Clipboard sent')
     } catch (e) {
-      if (!automatic) say(typeof e === 'string' ? e : 'Clipboard unavailable')
-    } finally {
-      busy = false
-      if (queued) {
-        queued = false
-        sync(true)
-      }
+      say(typeof e === 'string' ? e : 'Clipboard unavailable')
     }
   }
-  if (invoke && !demo)
-    window.addEventListener('clipboard-change', () => {
-      if (auto.checked && !reason('clipboard')) sync(true)
-    })
   function progress(m) {
     if (reason('files') || !m.id || known.get(m.id)?.local) return
     board({ id: m.id, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction })
   }
   function update(m) {
+    if (m.type === 'clipboard') {
+      // The switch used to be kept here. Whoever had turned it on keeps it.
+      if (localStorage.autoClip === 'true' && !m.auto) send('set_clipboard', { auto: true })
+      localStorage.removeItem('autoClip')
+      auto.checked = m.auto === true
+      auto.disabled = false
+      return
+    }
+    if (m.type === 'offline') auto.disabled = true
     if (m.type === 'transfer' && m.state === 'active') waiting.retry(m.id, m.sent)
     if (m.type === 'transfer' && ['cancelled', 'done'].includes(m.state)) waiting.forget(m.id)
     if (m.type === 'transfer') return progress(m)

@@ -105,6 +105,7 @@ fn exchange(
     let msg = soup::Message::new(if body.is_some() { "PUT" } else { "GET" }, url)
         .map_err(|_| "Bad endpoint")?;
     msg.set_flags(soup::MessageFlags::NO_REDIRECT);
+    let sending = body.is_some();
     let headers = msg.request_headers().ok_or("Headers unavailable")?;
     headers.append("Authorization", &format!("Bearer {token}"));
     if let Some((header, bytes)) = body {
@@ -118,7 +119,8 @@ fn exchange(
     let bytes = client
         .send_and_read(&msg, None::<&soup::gio::Cancellable>)
         .map_err(|_| "Service unavailable")?;
-    if !matches!(
+    // A piece that does not follow on is answered with where to go on from.
+    if !(sending && msg.status() == soup::Status::Conflict) && !matches!(
         msg.status(),
         soup::Status::Ok
             | soup::Status::Created
@@ -145,7 +147,7 @@ async fn blob(hash: String) -> Result<tauri::ipc::Response, String> {
     .map_err(|_| "Image unavailable")?
 }
 #[tauri::command]
-async fn upload(id: String, start: u64, size: u64, bytes: Vec<u8>) -> Result<(), String> {
+async fn upload(id: String, start: u64, size: u64, bytes: Vec<u8>) -> Result<Option<u64>, String> {
     if id.len() != 36
         || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
         || bytes.is_empty()
@@ -166,7 +168,7 @@ async fn upload(id: String, start: u64, size: u64, bytes: Vec<u8>) -> Result<(),
                 bytes,
             )),
         )
-        .map(|_| ())
+        .map(|answer| serde_json::from_slice::<serde_json::Value>(&answer).ok()?["offset"].as_u64())
     })
     .await
     .map_err(|_| "Upload failed")?
@@ -212,10 +214,6 @@ fn main() {
             });
             // The application owns the session bus name throughout the GTK loop.
             std::mem::forget(instance);
-            let clip = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
-            clip.connect_owner_change(move |_, _| {
-                let _ = win.eval("dispatchEvent(new Event('clipboard-change'))");
-            });
             if env::var_os("TANDEM_MEASURE").is_some() {
                 win_size(app)?;
                 app.get_webview_window("main")

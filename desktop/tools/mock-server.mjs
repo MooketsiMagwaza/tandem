@@ -88,12 +88,12 @@ export async function serve(port = 8788) {
     }
     if (path === '/v1/health') return res.end(encode({ ok: true, protocol: 1 }))
     const file = path === '/' ? 'index.html' : path.slice(1)
-    if (!/^(fonts\/)?[a-z0-9-]+\.(html|css|mjs|woff2)$/.test(file)) return res.writeHead(404).end()
+    if (!/^((fonts|logos)\/)?[a-z0-9-]+\.(html|css|mjs|svg|woff2)$/.test(file)) return res.writeHead(404).end()
     try {
       const data = await readFile(new URL('../ui/' + file, import.meta.url))
       res.setHeader(
         'Content-Type',
-        { html: 'text/html', css: 'text/css', mjs: 'text/javascript', woff2: 'font/woff2' }[
+        { html: 'text/html', css: 'text/css', mjs: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' }[
           file.split('.').pop()
         ],
       )

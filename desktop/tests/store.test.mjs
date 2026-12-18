@@ -5,7 +5,6 @@ import {
   receive,
   readings,
   metrics,
-  history,
   canApprove,
   agent,
   backoff,
@@ -77,16 +76,6 @@ test('Phone units and modes follow the wire format', () => {
   assert.equal(m.disk.v(), '50')
   assert.equal(m.temp.v(), '32')
   assert.equal(m.batt.v(), '58')
-})
-test('History keeps gaps and open runs', () => {
-  const h = history({
-    cpu: [0, null, 80],
-    start: 100,
-    step_ms: 10,
-    runs: [{ start: 120, end: null, title: 'Run' }],
-  })
-  assert.deepEqual(h.cpu.slice(0, 4), [0, null, 0.8, null])
-  assert.deepEqual(h.runs, [[2, 48, 'Run']])
 })
 test('Reconnect delay doubles, saturates and resets', () => {
   assert.deepEqual([0, 1, 2, 6, 22, 0].map(backoff), [500, 1000, 2000, 30000, 30000, 500])

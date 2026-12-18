@@ -144,6 +144,7 @@ export function agent(a, now = Date.now()) {
     kids: a.subagents,
     doing: a.doing,
     tool: a.tool ?? 'claude',
+    at: a.updated_at ?? 0,
     model: a.model,
     cpu: a.cpu ?? null,
     mem: a.mem ?? null,
@@ -165,17 +166,6 @@ export function canApprove(a, now = Date.now()) {
     a.expires_at > now
   )
 }
-export function history(h) {
-  const slot = (t) => (t - h.start) / h.step_ms
-  return {
-    cpu: Array.from({ length: 48 }, (_, i) => (h.cpu?.[i] == null ? null : h.cpu[i] / 100)),
-    runs: (h.runs ?? []).map((r) => [
-      slot(r.start),
-      r.end == null ? 48 : slot(r.end),
-      r.title ?? dash,
-    ]),
-  }
-}
 export function store() {
   return {
     online: false,
@@ -187,17 +177,22 @@ export function store() {
     pairing: null,
     history: null,
     procs: null,
+    tools: null,
+    limits: null,
+    // When the link was lost, or when trying began to fail.
+    lost: null,
   }
 }
 export function receive(state, m) {
   switch (m?.type) {
     case 'welcome':
       if (m.protocol !== 1) return false
-      Object.assign(state, { online: true, laptop: m.laptop, away: m.away, demo: m.demo === true })
+      Object.assign(state, { online: true, lost: null, laptop: m.laptop, away: m.away, demo: m.demo === true })
       break
     case 'agents':
       state.agents = m.agents
       state.limits = m.limits ?? []
+      state.tools = m.tools ?? {}
       break
     case 'rates':
     case 'stats':
@@ -225,6 +220,7 @@ export function receive(state, m) {
     case 'offline':
       Object.assign(state, {
         online: false,
+        lost: state.lost ?? Date.now(),
         pairing: null,
         terminals: [],
         phone: state.phone && { ...state.phone, online: false, notifications: [] },
@@ -242,6 +238,7 @@ export function receive(state, m) {
     case 'delay':
     case 'thread':
     case 'said':
+    case 'clipboard':
       break
     default:
       return false
