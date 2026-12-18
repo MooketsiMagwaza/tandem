@@ -1,19 +1,35 @@
 import { $, $$, clamp, reduce, ic, I, T, L, an, flip, roll, fit, dot } from './common.mjs'
 import { ago } from './store.mjs'
 import { Fluid } from './fluid.mjs'
-export function panel(root, { M, H, S }, phone = false) {
+import { mend, swap } from './figures.mjs'
+const first = {
+  laptop: { v: 2, hero: 'batt', items: [['cpu', 0], ['mem', 0], ['plans', 1], ['temp', 0], ['files', 0]] },
+  phone: { v: 2, hero: 'batt', items: [['mem', 0], ['disk', 0], ['temp', 1]] },
+}
+/** `extra` are tiles that are not readings, `why` words a missing one, and `coming` says if there is hope of it. */
+export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
   const key = phone ? 'phoneTiles' : 'laptopTiles'
   const get = (selector) => root.querySelector(selector.replace('#', phone ? '#p-' : '#'))
   const all = (selector) => [...root.querySelectorAll(selector.replace('#', phone ? '#p-' : '#'))]
-  let mode = 'batt',
-    tiles = [
-      ['batt', 0],
-      ['cpu', 0],
-      ['mem', 1],
-      ['temp', 0],
-      ['net', 0],
-    ],
+  const known = [...Object.keys(M), ...Object.keys(extra)],
+    start = first[phone ? 'phone' : 'laptop'],
+    name = (k) => (M[k] ?? extra[k]).n,
+    none = (k) => M[k].v() === '—' || M[k].f() == null
+  let stored = null
+  try {
+    stored = JSON.parse(localStorage[key])
+  } catch {}
+  // Every change makes a new layout, so going back is only a matter of keeping the old ones.
+  let layout = mend(stored, known, Object.keys(M), start),
+    past = [],
     edit = false
+  function set(next, keep = true) {
+    if (keep && next !== layout) past = [...past, layout].slice(-10)
+    layout = next
+    try {
+      localStorage[key] = JSON.stringify(layout)
+    } catch {}
+  }
   /* the display */
   let grid = null,
     maskKey = '',
@@ -32,9 +48,10 @@ export function panel(root, { M, H, S }, phone = false) {
   let lev = {}
   for (const k in M) lev[k] = M[k].f()
   function field(x, y, t, r) {
-    const f = lev[mode]
-    if (f == null) return 0.13
-    if (mode == 'batt') {
+    const f = lev[layout.hero]
+    // Nothing to draw yet: a light passes over the empty field while there is hope of a reading.
+    if (f == null) return coming() ? 0.2 + 0.6 * Math.exp(-(((x + y * 0.4) / 1.4 - ((t * 0.42) % 1.5) + 0.25) ** 2) * 70) : 0.2
+    if (layout.hero == 'batt') {
       const s =
         1 - f * 0.98 + Math.sin(x * 7 + t * 1.6) * 0.022 + Math.sin(x * 13 - t * 2.3) * 0.012
       if (y < s) return 0.14
@@ -46,7 +63,7 @@ export function panel(root, { M, H, S }, phone = false) {
       }
       return v
     }
-    if (mode == 'cpu') {
+    if (layout.hero == 'cpu') {
       if (!S.core2?.length) return 0.13
       const p = x * S.core2.length,
         i = Math.min(S.core2.length - 1, Math.floor(p)),
@@ -54,15 +71,15 @@ export function panel(root, { M, H, S }, phone = false) {
       if (e < 0.12) return 0
       return 1 - y < S.core2[i] ? 0.85 : 0.13
     }
-    if (mode == 'mem') {
+    if (layout.hero == 'mem') {
       const q = (Math.floor((1 - y) * 12) + x) / 12
       return q < f ? 0.6 + 0.25 * Math.sin(x * 14 + y * 9 - t * 1.5) : 0.13
     }
-    if (mode == 'temp') {
+    if (layout.hero == 'temp') {
       const d = Math.hypot((x - 0.5) * 1.1, y - 1.05)
       return clamp(f * 1.75 - d + Math.sin(d * 22 - t * 3) * 0.13, 0.1, 1)
     }
-    if (mode == 'net') {
+    if (layout.hero == 'net') {
       const l = Math.floor((y * r) / 2),
         h = hash(l + 3),
         q = x * 0.8 - t * (0.12 + f * 0.5) * (0.5 + h) + h * 7
@@ -104,7 +121,8 @@ export function panel(root, { M, H, S }, phone = false) {
       cols = Math.ceil(W / s - 0.01),
       rows = Math.ceil(Hh / s - 0.01)
     if (!grid || grid.cols !== cols || grid.rows !== rows) regrid(cols, rows)
-    const txt = M[mode].v() == '—' ? '—' : mode == 'net' ? M.net.v() : M[mode].v() + M[mode].u,
+    const mode = layout.hero,
+      txt = none(mode) ? '' : layout.hero == 'net' ? M.net.v() : M[mode].v() + M[mode].u,
       top = get('#dots').nextElementSibling,
       cap = top.nextElementSibling
     // The figure sits in the space the caption and Edit leave free.
@@ -120,7 +138,7 @@ export function panel(root, { M, H, S }, phone = false) {
       const o = off.getContext('2d', { willReadFrequently: true })
       let z = Math.min(rows * 0.6, room * 1.2)
       o.font = `800 ${z}px Inter,sans-serif`
-      z = Math.min(z, (z * cols * 0.86) / o.measureText(txt).width)
+      z = Math.min(z, (z * cols * 0.86) / (o.measureText(txt).width || 1))
       o.font = `800 ${z}px Inter,sans-serif`
       o.textAlign = 'center'
       o.textBaseline = 'alphabetic'
@@ -196,8 +214,11 @@ export function panel(root, { M, H, S }, phone = false) {
     for (let c = 0; c < n; c++)
       for (let j = 0; j < 4; j++) {
         const v = c < off ? (S.heavy != null ? h[0] : null) : h[c - off]
-        if (v == null) continue
         const y = Hh - 4 - j * 7.3
+        if (v == null) {
+          dot(lo, c * 7 + 3.5, y, 1)
+          continue
+        }
         v * 4 > j + 0.35 || j == 0 ? dot(g, c * 7 + 3.5, y, 2.5) : dot(lo, c * 7 + 3.5, y, 1)
       }
     g.fill()
@@ -206,48 +227,79 @@ export function panel(root, { M, H, S }, phone = false) {
     g.globalAlpha = 1
   }
   const tileHTML = ([k, w]) =>
-    `<div class="tile${w ? ' wide' : ''}" data-id="${k}"><button class="m" aria-label="${M[k].n}"><span class="n">${M[k].n}</span><span class="v"><span class="num"></span><small>${M[k].u}</small></span><canvas></canvas></button><button class="x hide" aria-label="Hide ${M[k].n}">${ic(I.x)}</button><button class="x size" aria-label="Resize ${M[k].n}">${ic(I.wide)}</button></div>`
+    `<div class="tile${w || extra[k]?.wide ? ' wide' : ''}${extra[k] ? ' extra' : ''}" data-id="${k}"><button class="m" aria-label="${name(k)}">${
+      extra[k] ? `<span class="n">${name(k)}</span></button><div class="what"></div>` : `<span class="n">${name(k)}</span><span class="v"><span class="num"></span><small>${M[k].u}</small></span><canvas></canvas></button>`
+    }<button class="x hide" aria-label="Remove ${name(k)}">${ic(I.x)}</button>${extra[k]?.wide ? '' : `<button class="x size" aria-label="Resize ${name(k)}">${ic(I.wide)}</button>`}</div>`
   function drawTiles() {
-    if (!tiles.some(([k]) => k === mode) && tiles.length) mode = tiles[0][0]
-    try {
-      localStorage[key] = JSON.stringify(tiles)
-    } catch {}
-    get('#tiles').innerHTML = tiles.map(tileHTML).join('')
-    const h = Object.keys(M).filter((k) => !tiles.some((t) => t[0] == k))
-    get('#add').innerHTML = edit
-      ? h.map((k) => `<button class="chip" data-add="${k}">Add ${M[k].n}</button>`).join('')
-      : ''
+    get('#tiles').innerHTML = layout.items.map(tileHTML).join('')
+    const left = known.filter((k) => k !== layout.hero && !layout.items.some((t) => t[0] === k)),
+      add = get('#add')
+    add.className = edit ? 'shelf' : ''
+    add.replaceChildren()
+    if (edit) {
+      const bar = document.createElement('div')
+      bar.className = 'chips'
+      for (const [text, off, act] of [
+        ['Undo', !past.length, () => ((layout = past.at(-1)), (past = past.slice(0, -1)), set(layout, false))],
+        ['Reset', JSON.stringify(layout) === JSON.stringify(start), () => set(structuredClone(start))],
+      ]) {
+        const b = document.createElement('button')
+        b.className = 'chip'
+        b.textContent = text
+        b.disabled = off
+        b.onclick = () => flip(box, () => (act(), drawTiles()))
+        bar.append(b)
+      }
+      const title = document.createElement('strong')
+      title.textContent = left.length ? 'Widgets to add' : 'Every widget is on this page'
+      add.append(title, bar)
+      for (const k of left) {
+        const b = document.createElement('button')
+        b.className = 'offer'
+        b.dataset.add = k
+        for (const [tag, text] of [
+          ['span', name(k)],
+          ['b', extra[k] ? '' : none(k) ? why(k) : M[k].v() + (M[k].u.length > 1 ? '' : M[k].u)],
+          ['small', 'Add'],
+        ])
+          b.append(Object.assign(document.createElement(tag), { textContent: text }))
+        add.append(b)
+      }
+    }
     live()
   }
   function live() {
     if (!root.offsetWidth || !get('#dots').offsetWidth) return
     for (const e of all('#tiles .tile')) {
       const k = e.dataset.id
-      e.classList.toggle('on', k == mode)
-      const b = e.querySelector('.num')
+      if (extra[k]) {
+        extra[k].draw(e.querySelector('.what'))
+        continue
+      }
+      const b = e.querySelector('.num'),
+        gap = none(k)
       b.style.display = 'flex'
-      roll(b, M[k].v())
-      e.querySelector('small').hidden = M[k].v() == '—'
-      e.querySelector('.m').setAttribute('aria-label', `${M[k].n} ${M[k].v()}${M[k].u}`)
+      e.classList.toggle('none', gap)
+      roll(b, gap ? why(k) : M[k].v())
+      e.querySelector('small').hidden = gap
+      e.querySelector('.m').setAttribute('aria-label', `${M[k].n} ${gap ? why(k) : M[k].v() + M[k].u}. Show on the big display`)
       spark(e.querySelector('canvas'), k)
     }
-    const c = M[mode].c()
-    get('#live').title = phone
-      ? (S.model ?? '—') + ' · ' + (S.network ?? '—') + ' · ' + ago(S.seen)
-      : get('#live').textContent
+    const mode = layout.hero
+    const gap = none(mode),
+      c = (gap ? [M[mode].n + ': ' + why(mode).toLowerCase(), ''] : M[mode].c()).map((t) => (t === '—' ? '' : t))
+    const network = { wifi: 'Wi-Fi', mobile: 'Mobile', none: 'No network', other: 'Other network' }[S.network],
+      seen = S.seen == null ? null : ago(S.seen).replace('Now', 'Just now')
+    if (phone) get('#live').title = [S.model, network, seen].filter(Boolean).join(' · ')
     const power = phone && mode === 'batt' && S.charging != null
-    get('#c1').textContent = phone && !power ? (S.model ?? '—') : c[0]
-    get('#c2').textContent = phone && !power
-      ? ({ wifi: 'Wi-Fi', mobile: 'Mobile', none: 'No network', other: 'Other' }[S.network] ??
-          '—') +
-        ' · ' +
-        (S.seen == null ? '—' : ago(S.seen).replace('Now', 'Just now'))
-      : c[1]
-    get('#dots').setAttribute('aria-label', `${M[mode].n} ${M[mode].v()}${M[mode].u}`)
+    get('#c1').textContent = phone && !power && !gap ? (S.model ?? M[mode].n) : c[0]
+    get('#c2').textContent = phone && !power && !gap ? [network, seen].filter(Boolean).join(' · ') : c[1]
+    get('#dots').setAttribute('aria-label', `${M[mode].n} ${gap ? why(mode) : M[mode].v() + M[mode].u}`)
   }
   /* tiles: tap, hold, drag */
   function setEdit(v) {
     edit = v
+    if (!v) past = []
     try {
       if (v) localStorage[key + 'Kept'] = 1
     } catch {}
@@ -289,10 +341,11 @@ export function panel(root, { M, H, S }, phone = false) {
     el.style.translate = ''
     el.classList.remove('drag')
     an(el, [{ translate: tr || '0 0' }, { translate: '0 0' }])
+    if (dr.items) {
+      set({ ...layout, items: dr.items })
+      drawTiles()
+    }
     dr = null
-    try {
-      localStorage[key] = JSON.stringify(tiles)
-    } catch {}
     skipClick = true
   }
   box.addEventListener('pointermove', (e) => {
@@ -319,7 +372,7 @@ export function panel(root, { M, H, S }, phone = false) {
       dr.x += el.offsetLeft - l0
       dr.y += el.offsetTop - t0
       el.style.translate = `${e.clientX - dr.x}px ${e.clientY - dr.y}px`
-      tiles = [...box.children].map((c) => tiles.find((t) => t[0] == c.dataset.id))
+      dr.items = [...box.children].map((c) => layout.items.find((t) => t[0] === c.dataset.id))
       navigator.vibrate?.(6)
     }
   })
@@ -333,15 +386,14 @@ export function panel(root, { M, H, S }, phone = false) {
     const k = el.dataset.id
     if (e.target.closest('.hide')) {
       flip(box, () => {
-        tiles = tiles.filter((t) => t[0] != k)
+        set({ ...layout, items: layout.items.filter((t) => t[0] !== k) })
         drawTiles()
       })
       return
     }
     if (e.target.closest('.size')) {
       flip(box, () => {
-        const t = tiles.find((t) => t[0] == k)
-        t[1] = t[1] ? 0 : 1
+        set({ ...layout, items: layout.items.map((t) => (t[0] === k ? [k, t[1] ? 0 : 1] : t)) })
         drawTiles()
       })
       return
@@ -350,10 +402,12 @@ export function panel(root, { M, H, S }, phone = false) {
       skipClick = false
       return
     }
-    mode = k
+    const i = layout.items.findIndex((t) => t[0] === k)
+    if (extra[k]) return extra[k].open()
+    select(k)
     navigator.vibrate?.(10)
-    an(el, [{ scale: 0.93 }, { scale: 1 }])
-    live()
+    const now = box.querySelector(`[data-id="${layout.items[i]?.[0]}"]`)
+    if (now) an(now, [{ scale: 0.93 }, { scale: 1 }])
     root
       .closest('.screen')
       .scrollTo({ top: 0, behavior: reduce || L.speed == '0' ? 'auto' : 'smooth' })
@@ -365,19 +419,21 @@ export function panel(root, { M, H, S }, phone = false) {
       el = e.target.closest('.tile')
     if (!d || !el) return
     e.preventDefault()
-    const i = tiles.findIndex((t) => t[0] == el.dataset.id),
-      j = clamp(i + d, 0, tiles.length - 1)
+    const items = [...layout.items],
+      i = items.findIndex((t) => t[0] === el.dataset.id),
+      j = clamp(i + d, 0, items.length - 1)
     flip(box, () => {
-      ;[tiles[i], tiles[j]] = [tiles[j], tiles[i]]
+      ;[items[i], items[j]] = [items[j], items[i]]
+      set({ ...layout, items })
       drawTiles()
     })
     box.children[j].querySelector('.m').focus()
   })
   get('#add').addEventListener('click', (e) => {
-    const k = e.target.dataset.add
+    const k = e.target.closest('[data-add]')?.dataset.add
     if (k)
       flip(box, () => {
-        tiles.push([k, 0])
+        set({ ...layout, items: [...layout.items, [k, extra[k]?.wide ? 1 : 0]] })
         drawTiles()
       })
   })
@@ -419,25 +475,17 @@ export function panel(root, { M, H, S }, phone = false) {
   }
   for (const k of ['pointerup', 'pointercancel', 'pointerleave']) shown.addEventListener(k, letGo)
   function cycle(d) {
-    const ks = tiles.map((q) => q[0])
+    // Only what is on the page, so a flick never brings in or drops a widget.
+    const ks = Object.keys(M).filter((k) => k === layout.hero || layout.items.some((t) => t[0] === k))
     if (ks.length < 2) return
-    mode = ks[(ks.indexOf(mode) + d + ks.length) % ks.length]
+    select(ks[(ks.indexOf(layout.hero) + d + ks.length) % ks.length])
     navigator.vibrate?.(8)
-    live()
     if (quiet()) paint(clock, true)
   }
-
-  if (phone)
-    tiles = [
-      ['batt', 0],
-      ['mem', 0],
-      ['disk', 0],
-      ['temp', 0],
-    ]
-  try {
-    const saved = JSON.parse(localStorage[key])
-    if (Array.isArray(saved) && saved.every(([k]) => Object.hasOwn(M, k))) tiles = saved
-  } catch {}
+  function select(k) {
+    set(swap(layout, k), edit)
+    drawTiles()
+  }
   function paint(t, snap) {
     clock = t
     if (!get('#dots').offsetWidth) return
@@ -459,7 +507,9 @@ export function panel(root, { M, H, S }, phone = false) {
     try {
       if (localStorage[key + 'Kept']) return
     } catch {}
-    tiles = tiles.filter(([k]) => k !== 'batt')
+    if (layout.hero === 'batt') set(swap(layout, 'cpu'), false)
+    set({ ...layout, items: layout.items.filter(([k]) => k !== 'batt') }, false)
+    if (layout.items.some(([k]) => k === 'cpu') && layout.hero === 'cpu') set({ ...layout, items: layout.items.filter(([k]) => k !== 'cpu') }, false)
     drawTiles()
   }
   // Runs after layout and before the browser paints, so a cleared or stretched canvas is never seen.
@@ -468,7 +518,7 @@ export function panel(root, { M, H, S }, phone = false) {
     const next = shown.clientWidth + 'x' + shown.clientHeight + 'x' + box.clientWidth
     if (next === shape || !shown.clientWidth) return
     shape = next
-    for (const e of all('#tiles .tile')) spark(e.querySelector('canvas'), e.dataset.id)
+    for (const e of all('#tiles .tile:not(.extra)')) spark(e.querySelector('canvas'), e.dataset.id)
     paint(clock, quiet())
   }).observe(root)
   return {
@@ -479,9 +529,7 @@ export function panel(root, { M, H, S }, phone = false) {
     get editing() {
       return edit
     },
-    select(k) {
-      mode = k
-    },
+    select,
     reset() {
       maskKey = ''
     },

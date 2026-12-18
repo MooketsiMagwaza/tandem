@@ -180,20 +180,26 @@ export function simulation({ clamp, rnd, hash }) {
     c: w * 24,
   }))
   P.push({ n: 'cargo build', d: 'compiling', w: 0, m: 0.1, c: 0 })
-  const runs = [
-    [3, 9, 'Refactor the parser'],
-    [20, 27, 'Portfolio animations'],
-    [33, 41, 'Write API tests'],
-    [44, 48, 'Fix login redirect'],
-  ]
-  const D = Array.from({ length: 48 }, (_, i) => {
-    const r = runs.find((r) => i >= r[0] && i < r[1])
-    return clamp(
-      (r ? 0.5 : 0.12) + hash(i + 2) * (r ? 0.38 : 0.14) + (i > 10 && i < 19 ? -0.08 : 0),
-      0.03,
-      0.96,
-    )
-  })
+  /** The laptop slept for a while, so there is a gap. */
+  function history(hours) {
+    const step_ms = hours * 75000,
+      start = Math.floor(Date.now() / step_ms) * step_ms - 47 * step_ms,
+      runs = [[3, 9, 4], [20, 27, 3], [33, 41, 1], [38.5, 43, 2], [44, null, 0]]
+    const line = (k, value) =>
+      Array.from({ length: 48 }, (_, i) =>
+        i > 12 && i < 16 ? null : value(runs.some(([a, b]) => i >= a && i < (b ?? 48)), hash(i + 2 + k * 31), i),
+      )
+    return {
+      type: 'history', start, step_ms, hours,
+      cpu: line(0, (busy, n) => (busy ? 50 + n * 38 : 12 + n * 14)),
+      mem: line(1, (busy, n) => 48 + (busy ? 24 : 0) + n * 7),
+      temp: line(2, (busy, n) => 44 + (busy ? 26 : 0) + n * 8),
+      battery: line(3, (_, n, i) => 100 - Math.abs(((i * 4.3) % 130) - 65) - n * 2),
+      runs: runs.map(([a, b, i]) => ({
+        tool: A[i].tool ?? 'claude', title: A[i].t, start: start + a * step_ms, end: b == null ? null : start + b * step_ms,
+      })),
+    }
+  }
   A[0].request = { command: 'npm run db:migrate', id: 'demo', expires_at: Infinity }
   const min = 60000,
     at = (m) => Date.now() - m * min
@@ -227,10 +233,10 @@ export function simulation({ clamp, rnd, hash }) {
     ],
   }
   const limits = [
-    { tool: 'claude', name: '5 hours', used: 48, resets_at: Date.now() + 131 * min },
-    { tool: 'claude', name: 'Week', used: 27, resets_at: Date.now() + 6900 * min },
-    { tool: 'codex', name: '5 hours', used: 34, resets_at: Date.now() + 97 * min },
-    { tool: 'codex', name: 'Week', used: 61, resets_at: Date.now() + 5200 * min },
+    { tool: 'claude', name: '5 hours', used: 48, at: Date.now(), resets_at: Date.now() + 131 * min },
+    { tool: 'claude', name: 'Week', used: 27, at: Date.now(), resets_at: Date.now() + 6900 * min },
+    { tool: 'codex', name: '5 hours', used: 34, at: Date.now(), resets_at: Date.now() + 97 * min },
+    { tool: 'codex', name: 'Week', used: 61, at: Date.now(), resets_at: Date.now() + 5200 * min },
   ]
   let n = 0
   function tick() {
@@ -251,5 +257,5 @@ export function simulation({ clamp, rnd, hash }) {
       H[k].shift()
     }
   }
-  return { S, H, M, A, P, runs, D, talks, limits, left, tick }
+  return { S, H, M, A, P, history, talks, limits, left, tick }
 }

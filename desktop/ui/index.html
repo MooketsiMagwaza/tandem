@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="prototype.css" />
     <link rel="stylesheet" href="desktop.css" />
     <link rel="stylesheet" href="dock.css" />
+    <link rel="stylesheet" href="pages.css" />
     <script type="module" src="app.mjs"></script>
   </head>
   <body>
@@ -17,7 +18,9 @@
 
         <section class="screen on" id="home">
           <div role="status" id="disconnected" hidden>
-            <span id="why">Service isn’t running. Start <code>tandemd run</code></span>
+            <i class="lattice"></i>
+            <div><strong id="why"></strong><p id="whynot"></p></div>
+            <button class="chip" id="startit">Start it</button>
             <button class="chip" id="try">Try the demo</button>
           </div>
           <div id="panels">
@@ -25,7 +28,7 @@
               <div class="hero">
                 <canvas id="dots" role="img" aria-label="Dot display"></canvas>
                 <div class="bar">
-                  <span id="live">Connecting…</span><button id="editb">Edit</button>
+                  <span id="live">Connecting</span><button id="editb">Edit</button>
                 </div>
                 <div class="cap"><strong id="c1"></strong><span id="c2"></span></div>
               </div>
@@ -78,6 +81,12 @@
             <p id="agsum"></p>
           </div>
           <div id="limits"></div>
+          <div class="chips" id="agfilter">
+            <button class="chip" data-only="" aria-pressed="true">All</button
+            ><button class="chip" data-only="needs">Needs you</button
+            ><button class="chip" data-only="claude">Claude</button
+            ><button class="chip" data-only="codex">Codex</button>
+          </div>
           <div class="pad" id="aglist"></div>
         </section>
 
@@ -102,24 +111,7 @@
 
         <section class="screen" id="day">
           <div class="top"><h2>Last 24 hours</h2></div>
-          <div class="pad">
-            <div class="read">
-              <span id="rt"></span><b id="rv"></b>
-              <p id="rw"></p>
-            </div>
-            <div
-              class="plot"
-              id="plot"
-              tabindex="0"
-              role="slider"
-              aria-label="Time of day"
-              aria-valuemin="0"
-              aria-valuemax="47"
-            >
-              <canvas id="hist"></canvas>
-              <div class="hrs" id="hrs"></div>
-            </div>
-          </div>
+          <div class="pad"></div>
         </section>
 
         <section class="screen" id="look">
@@ -242,8 +234,8 @@
         <dialog>
           <h2>Shortcuts</h2>
           <p>1–7 · Home, Phone, Files, Agents, Running, Day, Look</p>
-          <p>E · Edit tiles</p>
-          <p>Arrow keys · Move tiles in edit mode or scrub Day</p>
+          <p>E · Edit widgets</p>
+          <p>Arrow keys · Move widgets while editing, or move through Day</p>
           <p>Space · Hold to approve</p>
           <p>Esc · Back</p>
           <p>? · Shortcuts</p>
