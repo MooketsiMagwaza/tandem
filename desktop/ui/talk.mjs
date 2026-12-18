@@ -69,12 +69,12 @@ export function conversation(demo, send, sample) {
     } else for (const [tag, t] of parts(i.text ?? '')) e.append(el(tag, t))
     return e
   }
-  function add(items, reset, more) {
+  function add(items, reset, more, gone) {
     const follow = reset || atEnd()
     if (reset) {
       list.replaceChildren()
       if (more) list.append(el('p', 'Earlier messages stay on the laptop', 'none'))
-      if (!items.length) list.append(el('p', 'Nothing said yet', 'none'))
+      if (!items.length) list.append(el('p', gone ? 'Tandem can’t read a conversation here yet. It appears after the first message.' : 'Nothing said yet', 'none'))
     } else if (items.length) list.querySelector('.none:only-child')?.remove()
     // Our own message is already shown. It is replaced by the real one when the agent has it.
     if (items.some((i) => i.who === 'you')) list.querySelector('.sending')?.remove()
@@ -90,7 +90,12 @@ export function conversation(demo, send, sample) {
     text.style.height = 'auto'
     text.style.height = Math.min(text.scrollHeight, 140) + 'px'
   }
-  text.oninput = size
+  /** Words not sent yet, by agent, for as long as the app is open. */
+  const drafts = new Map()
+  text.oninput = () => {
+    size()
+    if (agent) drafts.set(agent.id, text.value)
+  }
   text.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
@@ -110,6 +115,7 @@ export function conversation(demo, send, sample) {
     an(e2, [{ translate: '60px 0', scale: 0.8, opacity: 0 }, { translate: '0 0', scale: 1, opacity: 1 }])
     waiting = { id: agent.id, words, row: e2 }
     text.value = ''
+    drafts.delete(agent.id)
     size()
     go.disabled = true
     if (demo) {
@@ -120,7 +126,7 @@ export function conversation(demo, send, sample) {
     }
   }
   function update(m) {
-    if (m.type === 'thread' && m.id === agent?.id) add(m.items ?? [], m.reset, m.more)
+    if (m.type === 'thread' && m.id === agent?.id) add(m.items ?? [], m.reset || m.gone, m.more, m.gone)
     if (m.type === 'offline' && waiting) m = { type: 'said', id: waiting.id, ok: false }
     if (m.type === 'said' && waiting && m.id === waiting.id) {
       if (!m.ok) {
@@ -148,13 +154,14 @@ export function conversation(demo, send, sample) {
     agent = a
     waiting = null
     go.disabled = false
-    text.value = ''
-    list.replaceChildren(el('p', 'Opening…', 'none'))
+    text.value = drafts.get(a.id) ?? ''
+    size()
+    list.replaceChildren(el('p', 'Opening the conversation', 'none'))
     if (demo) {
       const items = sample?.[a.id] ?? []
       add(items.slice(0, -1), true)
       if (items.length) timers.push(setTimeout(() => add(items.slice(-1)), 1600))
-    } else if (!send('thread_open', { id: a.id })) add([], true)
+    } else if (!send('thread_open', { id: a.id })) list.firstChild.textContent = 'Shown once Tandem’s service answers'
   }
   function close() {
     timers.forEach(clearTimeout)
