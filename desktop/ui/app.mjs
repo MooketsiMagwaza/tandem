@@ -18,7 +18,7 @@ import { panel } from './panel.mjs'
 import { stage, names, toolName, shortly } from './figures.mjs'
 import { plans, mark } from './plans.mjs'
 import { day } from './day.mjs'
-import { connect } from './socket.mjs'
+import { connect, topics } from './socket.mjs'
 import { settings } from './settings.mjs'
 import { orbFor } from './orbs.mjs'
 import { terminal } from './terminal.mjs'
@@ -317,7 +317,8 @@ function go(k) {
     b = $('#' + k)
   a.classList.remove('on')
   b.classList.add('on')
-  tab = k
+  tab = state.page = k
+  if ((k === 'processes') !== (a === $('#processes'))) send('subscribe', { topics: topics(state) })
   if (k === 'link') $('#dock').prepend($('#mobile'))
   if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').append($('#mobile'))
   // What is wrong is said on whatever page is open.
