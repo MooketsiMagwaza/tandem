@@ -51,7 +51,7 @@ Auto uses logind locked or idle hints. If logind is unavailable Auto keeps the p
 
 ## Data and deployment
 
-CPU and network rates need two observations. Process CPU is a share of the entire machine. Memory uses PSS where readable and RSS otherwise. The battery collector uses the first present battery. History stores 30-second samples for seven days, with run titles and times. History queries return 48 aligned buckets with null gaps. At 24 hours each bucket spans 30 minutes.
+CPU and network rates need two observations. Process CPU is a share of the entire machine. Memory uses PSS where readable and RSS otherwise. The battery collector uses the first present battery. History appends 30-second samples to `samples.csv` for seven days. `runs.json` keeps when an agent worked, with a hashed id. Titles are never written. History queries return 48 aligned buckets with null gaps. At 24 hours each bucket spans 30 minutes.
 
 Keep the state directory private. Notifications, approval commands and transcript-derived details stay in memory. The local credential is the protocol-required 0600 file.
 
@@ -63,7 +63,7 @@ Run the service in the graphical user's session. It uses the session bus for fre
 
 - `tandemd bar --json` prints one status object with text, tooltip, class, charging, network and online fields. Refresh it from a status bar timer.
 - `tandemd send FILE` offers a regular file to the connected phone. Keep the source in place until the receiver finishes. Acceptance means the phone accepted the offer. It still needs to download the bytes.
-- The tray menu opens the window, rings the phone or sends the clipboard. Auto clipboard sending needs an online phone advertising clipboard on and a compositor supporting wl-paste --watch. The watcher accepts data events and checks advertised types for sensitive and password manager hints. The service supports plain text and image blobs.
+- The tray menu opens the window, rings the phone or sends the clipboard. Sending what is copied without being asked is off until it is turned on in the window, which creates `clipboard.auto`. It needs an online phone advertising clipboard on and a compositor supporting wl-paste --watch. The watcher accepts data events and checks advertised types for sensitive and password manager hints. The service supports plain text and image blobs.
 - The phone advertises current feature states. Desktop requests use phone_do. The router rewrites the request ID for transit, binds it to the target device, restores the original ID on return and expires unanswered requests after 15 seconds. The first connected phone in the connection map is the fallback target for requests without a device selector. Use one connected phone for unambiguous routing.
 - The laptop accepts laptop_do from paired phones for lock, volume, MPRIS actions, clipboard and file offers. Volume uses the default audio sink. Seek uses the current MPRIS track ID. Local file artwork is cached as an image blob. The laptop sends null for unavailable readings.
 - Empty marker files in the service state directory disable individual features. Names are clipboard.off, files.off, media.off, volume.off, lock.off, notifications.off and battery.off. Remove a marker to re-enable the feature. The disconnect.on marker enables the ten-minute disconnect alert. Low battery and full alerts trigger on crossings of 20% and 100%.

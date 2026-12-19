@@ -1,3 +1,109 @@
-# Tandem
+<p align="center"><img src="desktop/src-tauri/icons/tandem.svg" width="104" alt=""></p>
+<h1 align="center">Tandem</h1>
+<p align="center">Your laptop and your phone, each able to see the other.<br>
+Battery, music, files, notifications, and every Claude Code and Codex session, over your own private network.</p>
+<p align="center">
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/SECURITY.md">Security</a> ·
+  <a href="protocol/PROTOCOL.md">Protocol</a> ·
+  <a href="docs/TESTING.md">Testing</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Your laptop and your phone, each able to see the other. See [SPEC.md](SPEC.md).
+![The desktop app: laptop and phone side by side, with tiles for CPU, memory and plan usage](docs/images/desktop-home.png)
+
+I leave coding agents running on my laptop and walk away. Tandem started as a way to see from my phone whether they were
+still working, and to answer when one asked for permission. It grew into a link between the two machines that goes both ways.
+
+There is no account, no server of mine and no cloud push. The phone and the laptop talk directly over [Tailscale](https://tailscale.com).
+
+## What it does
+
+| On the phone | On the laptop |
+|---|---|
+| ![Home on the phone](docs/images/phone-home.png) | ![Agents on the desktop](docs/images/desktop-agents.png) |
+
+- **See the laptop from anywhere.** Battery, CPU, memory, temperature, network and disk on a dot-matrix display you can push around with a finger.
+- **Watch your agents.** Every Claude Code and Codex session: what it is doing, the command it runs, its conversation as it is written.
+- **Answer them.** Hold to approve a command, confirmed with a fingerprint. Reply to a session that runs in tmux, or to Codex.
+- **Know what is left of your plans.** Claude and Codex side by side: five hours, the week, and when each starts again.
+- **Look back.** Four readings on one chart for 6 hours, a day or a week, with a line for every agent that was at work.
+- **Use the phone from the laptop.** Notifications you can answer and dismiss, messages, calls, music, volume, photos, find my phone.
+- **Move things across.** Files both ways with speed and time left, and the clipboard when you ask for it.
+- **Open a real terminal** on the laptop from the phone, once you allow that phone on the laptop itself.
+- **Make it yours.** Widgets to add, move and resize, six colours, three dot shapes, and motion from still to lively.
+
+| Day | Agents | Widgets |
+|---|---|---|
+| ![Four readings over 24 hours as dots](docs/images/phone-day.png) | ![Plan usage and sessions on the phone](docs/images/phone-agents.png) | ![The widget gallery](docs/images/phone-widgets.png) |
+
+Every picture shows the built-in demo. Nothing in them is real data.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Laptop
+    D[Desktop app<br>Tauri, plain HTML and JS] <-->|WebSocket on loopback| S[tandemd<br>Rust service]
+    C[Claude Code] -->|hooks| S
+    X[Codex] <-->|its own local interface| S
+    P["/proc, /sys, D-Bus"] --> S
+  end
+  subgraph Phone
+    A[Android app<br>Kotlin, Compose]
+  end
+  S <-->|WebSocket over Tailscale| A
+```
+
+`tandemd` does the work and keeps running with the window closed. The desktop app and the phone are both ordinary clients of it
+and speak [one small protocol](protocol/PROTOCOL.md). [Architecture](docs/ARCHITECTURE.md) has the details.
+
+## Try it
+
+The demo needs no phone, no service and no account:
+
+```sh
+node desktop/tools/mock-server.mjs     # then open http://127.0.0.1:8788/?demo
+```
+
+On the phone, choose **Try the demo** on the first screen.
+
+## Install
+
+You need Linux with systemd, stable Rust, WebKitGTK 4.1, an Android 12 or newer phone, and Tailscale on both.
+
+```sh
+cd core && cargo build --release --locked && cd ..
+cd desktop/src-tauri && cargo build --release --locked && cd ..
+./install.sh                             # both programs, into ~/.local/bin
+tandemd service print > ~/.config/systemd/user/tandemd.service
+systemctl --user enable --now tandemd
+```
+
+Then build the phone app with `cd android && ./gradlew :app:assembleRelease`, install it, and scan the code from **Look → Phone → Pair a phone**.
+`packaging/deb.sh` makes a Debian package. [Releasing](docs/RELEASING.md) covers both.
+
+Approving Claude's commands from the phone needs its hooks: `tandemd hooks print` shows them, `tandemd hooks install` adds them and keeps a copy of your settings.
+
+## The code
+
+| Folder | What | Built with |
+|---|---|---|
+| [`core/`](core) | The service: readings, agents, pairing, files, terminal | Rust, tokio, axum |
+| [`desktop/`](desktop) | The laptop window | Tauri 2, HTML, CSS and JavaScript with no bundler or packages |
+| [`android/`](android) | The phone app | Kotlin, Jetpack Compose |
+| [`protocol/`](protocol) | What they say to each other | One page |
+
+## Honest limits
+
+- Linux only on the laptop side. The desktop window builds on Windows, but there is no service for it.
+- Android does not let an app read the phone's total CPU load, so the phone shows battery, memory, storage and temperature.
+- A Claude session in a plain terminal window can be read but not written to. Start it inside tmux to reply.
+- Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
+- Tested on one phone, a Galaxy S23, plus an emulator.
+
+## Licence
+
+[MIT](LICENSE). Fonts, libraries and marks that belong to others are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Tandem is not made by, or connected to, Anthropic, OpenAI or Tailscale.

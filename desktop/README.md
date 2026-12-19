@@ -4,7 +4,7 @@ Run the following commands from `desktop/`. The native app uses Tauri 2, Rust, G
 
 ```sh
 cd src-tauri
-CARGO_BUILD_JOBS=3 cargo build
+cargo build
 ./target/debug/tandem-desktop
 ```
 
@@ -15,13 +15,13 @@ Use **Look → Return to live** to leave the in-window simulation.
 
 ## Using the app
 
-- Select a tile to change its display. Hold or press **E** to edit. Drag or use the arrow keys to move a focused tile. Hide and resize buttons appear in edit mode. Use the chips after the tiles to restore hidden metrics. Each device remembers its own layout.
+- Select a tile and it trades places with the big display, so nothing is shown twice. Hold or press **E** to edit. Drag or use the arrow keys to move a focused widget. Remove and resize buttons appear while editing, and the widgets that are left are offered underneath, with Undo and Reset. Each device remembers its own layout.
 - From 760 px, Home shows both devices. In a narrow window, open **Look → View phone** to reach the second display. Use **Pair a phone** to request a QR and a ten-minute code. The code and QR come from the service. The phone must enable mirroring to deliver notifications.
 - The Away buttons send Auto, On or Off to the service. The active status reflects its reply. Look also shows the local Claude hook configuration and the install command. The native check reads hook entries in `~/.claude/settings.json`. It detects direct hook commands, including the permission event. It cannot verify hook execution or detect shell wrappers. The theme option reads the Omarchy accent on enable and on window focus. It starts off.
-- Use **1–5** for the five tabs, **Esc** to go back, **?** to see the shortcuts and **Q** to quit. Tab to an approval button and hold Space or Enter for the full approval interval. Releasing early cancels. A cut-off command can only be approved at the laptop.
-- Use Left and Right on the Day slider. Gaps represent unavailable CPU samples. Bright ribbons mark agent runs.
+- Use **1–7** for the seven pages, **Esc** to go back, **?** to see the shortcuts and **Q** to quit. Tab to an approval button and hold Space or Enter for the full approval interval. Releasing early cancels. A cut-off command can only be approved at the laptop.
+- Day shows CPU, memory, temperature and battery for 6 hours, 24 hours or 7 days. Left and Right move through it. Gaps mean the laptop was off or asleep. Lines under the chart are agents at work.
 
-The client uses protocol v1. Reconnect delay starts at 500 ms and doubles to 30 seconds. A welcome resets it. Disconnects dim the displays, retain recent readings and disable decisions. Look and tile layouts use local storage. Device credentials, commands, log strings and notifications stay in memory. The native content security policy limits socket connections to the loopback service.
+The client uses protocol v1. Reconnect delay starts at 500 ms and doubles to 30 seconds. A welcome resets it. Disconnects dim the displays, retain recent readings and disable decisions. A card on every page says when the service is not running and offers to start it. Look and widget layouts use local storage. Device credentials, commands, log strings and notifications stay in memory. The native content security policy limits socket connections to the loopback service.
 
 ## Browser checks
 
@@ -47,7 +47,7 @@ The script starts its own mock and Chromium using a temporary profile and the De
 
 ```sh
 cd src-tauri
-CARGO_BUILD_JOBS=3 cargo build --release --locked
+cargo build --release --locked
 ```
 
 The custom protocol feature is on by default. From `desktop/`, `./install.sh` installs the binary in `~/.local/bin`, the desktop entry and the icons under the user data directory. The launcher expects `~/.local/bin` on PATH. The installer only installs desktop files.
@@ -57,5 +57,6 @@ The custom protocol feature is on by default. From `desktop/`, `./install.sh` in
 The markup, styles, animation math and simulation originate in `../design/prototype.html`. The companion frame and widget gallery in the reference belong to the design presentation. The native window uses the desktop layout in SPEC. The small demo badge stays visible on every demo screen.
 
 - `ui/prototype.css` and `ui/desktop.css` hold the original component styles and desktop rules. The two panel instances share `panel.mjs`. Drawing and transition helpers are in `common.mjs`. Simulation data lives in `demo.mjs`.
+- `ui/figures.mjs` decides what the pages say and how Home is laid out. `plans.mjs` and `day.mjs` draw the plan cards and the Day page.
 - `ui/store.mjs` handles wire data, metrics, decisions and retry math. `socket.mjs` manages the connection. `settings.mjs` handles devices, QR and settings. `app.mjs` binds the screens and keyboard events.
 - Doto and Inter Latin variable fonts are bundled with their OFL texts in `ui/fonts/`. The QR encoder is Kazuhiko Arase’s qrcode-generator 2.0.4, bundled under MIT in `ui/qrcode.mjs` with `ui/qr-MIT.txt`.
