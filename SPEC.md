@@ -1,4 +1,7 @@
-# Tandem
+# Tandem, as first planned
+
+This is the plan the first version was built from, kept for the record. Where it and the program differ, the program is right:
+see [Architecture](docs/ARCHITECTURE.md), the [protocol](protocol/PROTOCOL.md) and the [decisions](docs/decisions).
 
 Three programs, one private network (Tailscale).
 
