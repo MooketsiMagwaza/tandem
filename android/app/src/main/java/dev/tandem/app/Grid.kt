@@ -162,7 +162,8 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                             val lifted = if (now) awaitTouchSlopOrCancellation(down.id) { c,_ -> c.consume() } else awaitLongPressOrCancellation(down.id)
                             if (lifted==null) {
                                 val up = currentEvent.changes.firstOrNull { it.id==down.id }
-                                if (up!=null && !up.pressed && !up.isConsumed) { if (picked) chosen = t.id else { app.buzz(10); choose(t.id) } }
+                                // A quick swipe can end before the pages take it over. Only a finger that stayed put is a tap.
+                                if (up!=null && !up.pressed && !up.isConsumed && (up.position-down.position).getDistance()<viewConfiguration.touchSlop) { if (picked) chosen = t.id else { app.buzz(10); choose(t.id) } }
                                 return@awaitEachGesture
                             }
                             feel.performHapticFeedback(HapticFeedbackType.LongPress)
