@@ -197,6 +197,11 @@ class LogicTest {
         assertNull(readLayout("junk"))
         whole(readLayout("0|0:0,0,2,2;1:0,0,2,2;2:0,0,3,1")!!)
     }
+    @Test fun pasteHidesNothing() {
+        assertEquals("ls",pasted("ls\r\n"))
+        assertEquals("ls\nrm x",pasted("ls\rrm x"))
+        assertEquals("a[201~b\tc",pasted("a\u001b[201~b\tc\u0007"))
+    }
     @Test fun linkStages() {
         val lost = Feed(lost=1000)
         assertEquals(Stage.Connecting,Feed().stage(9_000_000))

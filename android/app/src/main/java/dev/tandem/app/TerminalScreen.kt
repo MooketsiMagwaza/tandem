@@ -81,6 +81,8 @@ else listOf(0xff3a342f,0xffff6a5c,0xffa8d65c,0xfff0c14b,0xff8c9dff,0xffff9fc8,0x
         }
     }
 }
+/** What is safe to paste: line ends are all alike, so none slips past the question, and nothing invisible is left. */
+internal fun pasted(raw: String) = raw.replace("\r\n","\n").replace('\r','\n').filter { it=='\n' || it=='\t' || !it.isISOControl() }.trimEnd('\n')
 @Composable private fun Shell(emulator: TerminalEmulator,link: TerminalLink) {
     val app = appState.current
     val p = palette.current
@@ -90,9 +92,9 @@ else listOf(0xff3a342f,0xffff6a5c,0xffa8d65c,0xfff0c14b,0xff8c9dff,0xffff9fc8,0x
     var commands by remember { mutableStateOf(false) }
     LaunchedEffect(emulator,p.ground) { emulator.applyColorScheme(ansi(p.ground==2),p.ink.toArgb(),p.bg.toArgb()) }
     fun paste() {
-        val text = app.sys<ClipboardManager>().primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty()
+        val text = pasted(app.sys<ClipboardManager>().primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty())
         // More than one line can run several commands at once, so look first.
-        if (text.isEmpty()) app.say("Nothing to paste") else if (text.length>16000) app.say("That is too much to paste here") else if ('\n' in text.trimEnd('\n')) asking = text else emulator.pasteText(text.trimEnd('\n'))
+        if (text.isEmpty()) app.say("Nothing to paste") else if (text.length>16000) app.say("That is too much to paste here") else if ('\n' in text) asking = text else emulator.pasteText(text)
     }
     Column(Modifier.fillMaxSize()) {
         Terminal(emulator,Modifier.weight(1f).fillMaxWidth().padding(horizontal=8.dp),initialFontSize=12.sp,
