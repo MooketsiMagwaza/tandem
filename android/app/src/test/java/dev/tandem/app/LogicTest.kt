@@ -317,4 +317,17 @@ class LogicTest {
         assertFalse(JsonObject(a+("truncated" to JsonPrimitive(true))).approvable(1))
         assertFalse(JsonObject(a+("truncated" to JsonPrimitive("false"))).approvable(1))
     }
+
+    /** SVG lets the two flags of an arc run into the next number. Android misreads that and draws a broken shape. */
+    @Test fun marksKeepArcFlagsApart() {
+        for (name in listOf("claude","codex")) {
+            val xml = java.io.File("src/main/res/drawable/$name.xml").readText()
+            for (path in Regex("pathData=\"([^\"]+)\"").findAll(xml))
+                for (arc in Regex("[aA]([^a-zA-Z]+)").findAll(path.groupValues[1])) {
+                    val n = arc.groupValues[1].trim().split(Regex("[ ,]+"))
+                    assertEquals(name,0,n.size%7)
+                    for (one in n.chunked(7)) assertTrue(name,one[3] in listOf("0","1") && one[4] in listOf("0","1"))
+                }
+        }
+    }
 }
