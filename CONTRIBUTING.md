@@ -9,7 +9,7 @@ Thank you for looking. Small, finished changes are the easiest to say yes to.
 
 **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `fix(android): keep the hold when a list updates`.
 
-**Branches.** `main` holds releases. `develop` is where finished branches come together, always with a merge commit.
+**Branches.** `main` always works, and releases are tagged there. `develop` is where finished branches come together, always with a merge commit.
 
 **Words on screen** are short, plain and in sentence case. When something is missing, say why, and what to do.
 
