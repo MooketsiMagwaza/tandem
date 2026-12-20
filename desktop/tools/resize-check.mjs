@@ -1,5 +1,6 @@
 // Checks every tab at the sizes a tiling window manager produces, right after a resize and once settled,
 // then resizes in 60 small steps and samples the display on every frame. Usage: node tools/resize-check.mjs [picture folder]
+// PAGES=home,link checks only those pages, so parts of it can run side by side.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -66,7 +67,7 @@ return o}`)
 const sizes = [
   [1240, 680], [615, 680], [615, 330], [1240, 330], [405, 680], [820, 680], [300, 680], [760, 420], [1880, 1000], [280, 260], [2560, 1440], [1240, 680, 1.5],
 ]
-const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app']
+const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
 for (const page of pages) {
   const [t, part] = page.split(' ')
   await run(`document.querySelector('[data-tab=${t}]').click()`)
