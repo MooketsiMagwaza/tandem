@@ -161,6 +161,8 @@ pub async fn poll() -> Option<Vec<Agent>> {
         .await
         .unwrap_or_default();
     answered |= !codex.is_empty();
+    // Without Claude there is nobody left to ask, and an empty list is the answer.
+    answered |= !crate::system::executable("claude") && !bases.iter().any(|b| b.is_dir());
     all.extend(codex);
     answered.then_some(all)
 }
