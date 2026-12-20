@@ -578,8 +578,8 @@ export function phoneLink(state, demo, send, go) {
     if (!incoming.hidden) {
       incoming.replaceChildren(
         ...image(call.photo),
-        el('strong', call.name ?? '—'),
-        el('p', (call.number ?? '—') + ' · Audio stays on your phone'),
+        el('strong', call.name ?? 'Unknown caller'),
+        el('p', (call.number ?? 'No number') + ' · Audio stays on your phone'),
       )
       if (call.quiet && (demo || state.demo)) incoming.append(el('small', 'Ringer silenced'))
       for (const op of call.state === 'ringing' ? ['answer', 'decline', 'silence'] : ['hang_up'])

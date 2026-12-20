@@ -38,7 +38,7 @@ export function group(rows) {
   for (const r of [...rows].reverse()) {
     const g = groups.at(-1)
     const day =
-      r.at == null ? '—' : new Date(r.at).toLocaleDateString([], { month: 'short', day: 'numeric' })
+      r.at == null ? 'No date' : new Date(r.at).toLocaleDateString([], { month: 'short', day: 'numeric' })
     if (!g || g.mine !== r.from_me || g.day !== day || r.at == null || r.at - g.at > 300000)
       groups.push({ mine: r.from_me, day, items: [r], at: r.at })
     else {
@@ -51,7 +51,7 @@ export function group(rows) {
 export function views({ el, button, image, run, request, say, ago }) {
   const round = (k, label, fn) => icon(button(label, fn), k, label)
   function avatar(r) {
-    const a = el('span', (r.name ?? r.number ?? r.address ?? '—')[0], 'avatar')
+    const a = el('span', (r.name ?? r.number ?? r.address ?? '?')[0], 'avatar')
     if (r.photo) a.replaceChildren(...image(r.photo))
     return a
   }
