@@ -38,6 +38,23 @@ fn clean(s: &str) -> String {
         v => v.into(),
     }
 }
+/// Gives a finished file its name, next to where it was written. A name that is taken gets a number in front.
+fn place(tmp: &std::path::Path, name: &str) -> Option<PathBuf> {
+    let folder = tmp.parent()?;
+    for i in 0..10000 {
+        let to = folder.join(if i == 0 {
+            name.into()
+        } else {
+            format!("{i}-{name}")
+        });
+        match std::fs::hard_link(tmp, &to) {
+            Ok(()) => return Some(to),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
 impl Store {
     pub fn clean(&mut self) {
         self.items.retain(|_, v| v.start.elapsed().as_secs() < 3600)
@@ -119,10 +136,7 @@ impl Store {
         }
         if incoming && size == 0 {
             let tmp = file.take().ok_or(bad)?;
-            let parent = tmp.path().parent().ok_or(bad)?;
-            let dest = parent.join(&item.name);
-            tmp.persist_noclobber(&dest).map_err(|_| "offline")?;
-            item.path = Some(dest);
+            item.path = Some(place(tmp.path(), &item.name).ok_or("offline")?);
         }
         item.file = file;
         self.items.insert(id.into(), item);
@@ -381,25 +395,7 @@ pub async fn file(
         if tmp.as_file().metadata().map_err(|_| bad)?.len() != size {
             return Err(bad);
         }
-        let folder = tmp.path().parent().unwrap();
-        for i in 0..10000 {
-            let p = folder.join(if i == 0 {
-                t.name.clone()
-            } else {
-                format!("{i}-{}", t.name)
-            });
-            match std::fs::hard_link(tmp.path(), &p) {
-                Ok(()) => {
-                    t.path = Some(p);
-                    break;
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                _ => return Err(bad),
-            }
-        }
-        if t.path.is_none() {
-            return Err(bad);
-        }
+        t.path = Some(place(tmp.path(), &t.name).ok_or(bad)?);
         t.file = None;
     }
     t.sent = pos;
@@ -411,6 +407,17 @@ pub async fn file(
         }
     }
     Ok(axum::Json(json!({"offset":pos})).into_response())
+}
+#[test]
+fn a_taken_name_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "mine").unwrap();
+    for want in ["1-a.txt", "2-a.txt"] {
+        // Empty on purpose: those used to be refused.
+        let new = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        assert_eq!(place(new.path(), "a.txt"), Some(dir.path().join(want)));
+    }
+    assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"mine");
 }
 #[test]
 fn names() {
