@@ -217,7 +217,8 @@ class Calls(private val app: Tandem,private val link: PhoneLink) {
         ringer?.let { app.sys<AudioManager>().ringerMode = it }
         ringer = null
     }
-    @Suppress("DEPRECATION") fun act(what: String) {
+    // A permission that was taken back throws, and PhoneLink answers that with "needs_permission".
+    @android.annotation.SuppressLint("MissingPermission") @Suppress("DEPRECATION") fun act(what: String) {
         when (what) {
             "answer" -> telecom.acceptRingingCall()
             "decline","hang_up" -> if (!telecom.endCall()) throw Refused("not_found")
@@ -232,7 +233,7 @@ class Calls(private val app: Tandem,private val link: PhoneLink) {
             else -> throw Refused("bad_request")
         }
     }
-    fun dial(raw: String) {
+    @android.annotation.SuppressLint("MissingPermission") fun dial(raw: String) {
         val to = number(raw)?.takeIf { '*' !in it && '#' !in it } ?: throw Refused("bad_request")
         // Someone calling for help should do it on the phone, where they can speak.
         if (app.sys<TelephonyManager>().isEmergencyNumber(to)) throw Refused("not_allowed")

@@ -338,7 +338,9 @@ class MainActivity : FragmentActivity() {
         Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
             val covered = detail!=null && !closing
             CompositionLocalProvider(palette provides if (covered) p.copy(speed=0.0,orbs=0.0) else p) {
-                HorizontalPager(pager,Modifier.fillMaxSize(),userScrollEnabled=!editing && !covered) { page ->
+                HorizontalPager(pager,Modifier.fillMaxSize(),userScrollEnabled=!editing && !covered,
+                    // A quarter of the way is enough to mean it. It settles without swinging past.
+                    flingBehavior=PagerDefaults.flingBehavior(pager,snapAnimationSpec=tween(240,easing=calm),snapPositionalThreshold=0.26f)) { page ->
                     val end = Modifier.padding(bottom=116.dp)
                     Box(Modifier.fillMaxSize()) { when (page) {
                         0 -> Home(feed,scrolls[0],editing,{ editing=it },{ gallery=true },bounds,::showAgent)

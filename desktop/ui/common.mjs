@@ -76,7 +76,7 @@ function roll(el, str) {
       .map((c) =>
         /\d/.test(c)
           ? `<span class="dg"><i>${[...'0123456789'].map((d) => `<b>${d}</b>`).join('')}</i></span>`
-          : `<span>${c}</span>`,
+          : `<span>${c === ' ' ? '\u00a0' : c}</span>`, // a plain space alone in its box has no width
       )
       .join('')
   }

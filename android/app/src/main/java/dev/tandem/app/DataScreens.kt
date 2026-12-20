@@ -58,9 +58,14 @@ private fun time(ms: Long?) = ms?.let { SimpleDateFormat("hh:mm a",Locale.getDef
                 Waiting("No sessions open","Start Claude or Codex on your laptop and it appears here within a few seconds.",false)
                 return@Column
             }
-            val filters = listOf("" to "All","needs" to if (needs>0) "Needs you, $needs" else "Needs you","claude" to "Claude","codex" to "Codex")
-            Row(Modifier.horizontalScroll(rememberScrollState()),Arrangement.spacedBy(8.dp)) {
-                for ((key,name) in filters) Chip(name,only==key) { app.buzz(8); only = key }
+            // All four fit, so nothing here scrolls sideways and a swipe always turns the page.
+            Row(fill,Arrangement.spacedBy(8.dp)) {
+                for ((key,name,w) in listOf(Triple("","All",0.7f),Triple("needs","Needs you",1.35f),Triple("claude","Claude",1f),Triple("codex","Codex",1f))) {
+                    val on = only==key
+                    val bg by animateColorAsState(if (on) p.field else p.chip,tween(p.ms(220)))
+                    Box(Modifier.weight(w).height(44.dp).panel(bg,22).clickable { app.buzz(8); only = key }
+                        .semantics { selected = on; role = Role.RadioButton },Alignment.Center) { T(name,14,if (on) p.fink else p.ink,500,lines=1) }
+                }
             }
             Space(10)
             val order = listOf("needs","work","idle","done","failed")

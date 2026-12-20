@@ -1,0 +1,53 @@
+# Security
+
+Tandem can read notifications, approve commands and open a shell. This page says what protects that, and what does not.
+
+## Who is trusted
+
+| Who | Can |
+|---|---|
+| You, logged in on the laptop | Everything |
+| A paired phone | See readings and sessions, approve, send files and use the features you left on |
+| A paired phone allowed a terminal | Anything your laptop user can do |
+| Others on your Tailscale network | Reach the port, and get nothing without a token |
+| Everyone else | Not reach it. The service listens on loopback and Tailscale addresses only |
+
+## How
+
+- **The network.** The phone app refuses any host outside Tailscale's ranges, `*.ts.net` and loopback. Tailscale encrypts the link, which is why the
+  protocol itself uses `ws://`. Without Tailscale there is no other transport.
+- **Pairing.** A code works once, for ten minutes, for at most five attempts. The phone keeps its token encrypted with a Keystore key. The laptop keeps only
+  a hash of it, and compares in constant time.
+- **The local token** is a file only you can read. Programs running as you can read it too, and could do as much without Tandem.
+- **Browsers.** Requests with a web origin are turned away unless they come from the app itself, so a page you visit cannot reach the service.
+- **Approvals** are for one request, once, and expire. A command that was cut short cannot be approved from a client. The phone asks for a 900 ms hold and then a
+  fingerprint or screen lock.
+- **The terminal** is off. A phone makes a key that needs a fingerprint for each signature, and you compare a code and allow it *on the laptop*. Every session
+  signs a fresh challenge. An open terminal is announced on every page of the desktop app, with a button that ends it.
+- **Pasting into the terminal** shows the whole text first when it has more than one line, and drops control characters.
+- **Files** arrive in one folder, without overwriting, with paths stripped from names, and are never opened.
+- **The desktop window** has a strict content policy and loads nothing from the internet. Text from the service goes in as text, never as HTML.
+
+## What is kept
+
+| Kept | Where | How long |
+|---|---|---|
+| CPU, memory, temperature and battery every 30 s | Laptop, `samples.csv` | 7 days |
+| When an agent worked, and with which tool | Laptop, `runs.json`, with a hashed id | 7 days |
+| The last numbers seen | Phone, private storage | 24 hours |
+| Commands you save for the terminal yourself | Phone, private storage | Until you remove them |
+
+Session titles, commands, conversations, notifications, messages and clipboard contents are kept in memory only and are never logged. Email addresses in
+usage records are dropped where they are read.
+
+## Known limits
+
+- Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint. Sending a message to an agent does
+  not, which is why replying starts switched off and is turned on from the laptop.
+- A process running as you on the laptop is not kept out. It has your permissions already.
+- Release builds are signed with a debug key until there is a store to publish to.
+- No outside review has been done.
+
+## Reporting a problem
+
+Please use GitHub's private vulnerability reporting on this repository instead of a public issue. Say what you did and what happened.

@@ -1584,7 +1584,8 @@ body.still #link.on .playing i {
   #link #quick .mix {
     padding: 4px 14px 12px;
   }
-  #home #panels > .offline {
+  /* Pairing is what to do about it, so that card stays bright. */
+  #home #panels > .offline:not(:has(.pair:not([hidden]))) {
     opacity: 0.65;
   }
   #home .offline .hero {

@@ -1,5 +1,5 @@
 import { $, $$, L, T, an, say } from './common.mjs'
-import { ago, dash } from './store.mjs'
+import { ago } from './store.mjs'
 import { stage } from './figures.mjs'
 
 /** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
@@ -59,7 +59,7 @@ export function settings(state, demo, send, look, home) {
       b.disabled = !demo && !state.online
       b.setAttribute('aria-pressed', b.dataset.share === state.sharing)
     }
-    $('#sharenote').textContent = notes[state.sharing] ?? dash
+    $('#sharenote').textContent = notes[state.sharing] ?? ''
   }
   $('#sharing').onclick = (e) => {
     const agents = e.target.dataset.share
@@ -113,7 +113,7 @@ export function settings(state, demo, send, look, home) {
   function pairView() {
     const p = state.pairing
     $('#qr').hidden = !p || !canvasOK
-    $('#code').textContent = p?.code ?? dash
+    $('#code').textContent = p?.code ?? ''
     $('#expiry').textContent = !p
       ? ''
       : new Date(Math.max(0, p.expires_at - Date.now() + 999)).toISOString().slice(14, 19) + ' left'
@@ -123,8 +123,10 @@ export function settings(state, demo, send, look, home) {
     $('.pair h2').textContent = blocked ? 'Turn on Tailscale first' : 'Pair a phone'
     $('.pair h2 + p').textContent = blocked
       ? 'Phone and laptop find each other through Tailscale. Turn it on here, then try again.'
-      : 'Scan with Tandem or type the code'
-    $('#code').hidden = $('#expiry').hidden = blocked
+      : p
+        ? 'Scan with Tandem or type the code'
+        : 'You will need Tandem on the phone, and Tailscale on both'
+    $('#code').hidden = $('#expiry').hidden = blocked || !p
     if (blocked) $('#qr').hidden = true
   }
   $('#ring').onclick = () => {
@@ -174,7 +176,7 @@ export function settings(state, demo, send, look, home) {
     $('#status').textContent = demo
       ? 'Demo'
       : state.online
-        ? (state.laptop?.name ?? dash) + ' · Connected'
+        ? (state.laptop?.name ?? 'This laptop') + ' · Connected'
         : 'Service offline · tandemd run'
     $('#live').textContent = demo
       ? 'Laptop, live'
@@ -195,7 +197,7 @@ export function settings(state, demo, send, look, home) {
       : !state.online
         ? 'Offline'
         : state.away?.active == null
-          ? dash
+          ? 'Not known yet'
           : state.away.active
             ? 'Active'
             : 'Inactive'
@@ -224,7 +226,7 @@ export function settings(state, demo, send, look, home) {
         }
         row.append(
           document.createTextNode(
-            (d.name ?? dash) + ' · ' + (d.online ? 'Online' : ago(d.seen_at)),
+            (d.name ?? 'Phone') + ' · ' + (d.online ? 'Online' : ago(d.seen_at)),
           ),
           remove,
         )
@@ -264,7 +266,7 @@ export function settings(state, demo, send, look, home) {
     if (!state.pairing) {
       $('#qr').width = 0
       canvasOK = false
-      $('#code').textContent = dash
+      $('#code').textContent = ''
     }
     if (type === 'pairing') canvasOK = false
     if (type === 'pairing')

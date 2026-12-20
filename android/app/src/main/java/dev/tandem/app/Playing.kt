@@ -121,7 +121,7 @@ class Remote(private val app: Tandem) {
         if (side==null) return@Box Column(Modifier.padding(if (t.w==1) 10.dp else 18.dp)) {
             T("Playing",if (t.w==1) 12 else 14,p.dim,500,lines=1)
             if (t.w>1 && t.h>1) T(when {
-                !feed.online -> "Nothing on this phone. Your laptop is out of reach."
+                !feed.online -> "Nothing on this phone. Not connected to your laptop."
                 !feed.heard && !app.demo -> "Asking your laptop what it plays"
                 !app.listens() && !app.demo -> "Nothing on your laptop. Allow Now playing in Look to see this phone too."
                 else -> "Nothing is playing on your phone or laptop"

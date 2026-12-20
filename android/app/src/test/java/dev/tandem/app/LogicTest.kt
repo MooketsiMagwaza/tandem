@@ -197,6 +197,11 @@ class LogicTest {
         assertNull(readLayout("junk"))
         whole(readLayout("0|0:0,0,2,2;1:0,0,2,2;2:0,0,3,1")!!)
     }
+    @Test fun pasteHidesNothing() {
+        assertEquals("ls",pasted("ls\r\n"))
+        assertEquals("ls\nrm x",pasted("ls\rrm x"))
+        assertEquals("a[201~b\tc",pasted("a\u001b[201~b\tc\u0007"))
+    }
     @Test fun linkStages() {
         val lost = Feed(lost=1000)
         assertEquals(Stage.Connecting,Feed().stage(9_000_000))
@@ -311,5 +316,18 @@ class LogicTest {
         assertFalse(JsonObject(a-"command").approvable(1))
         assertFalse(JsonObject(a+("truncated" to JsonPrimitive(true))).approvable(1))
         assertFalse(JsonObject(a+("truncated" to JsonPrimitive("false"))).approvable(1))
+    }
+
+    /** SVG lets the two flags of an arc run into the next number. Android misreads that and draws a broken shape. */
+    @Test fun marksKeepArcFlagsApart() {
+        for (name in listOf("claude","codex")) {
+            val xml = java.io.File("src/main/res/drawable/$name.xml").readText()
+            for (path in Regex("pathData=\"([^\"]+)\"").findAll(xml))
+                for (arc in Regex("[aA]([^a-zA-Z]+)").findAll(path.groupValues[1])) {
+                    val n = arc.groupValues[1].trim().split(Regex("[ ,]+"))
+                    assertEquals(name,0,n.size%7)
+                    for (one in n.chunked(7)) assertTrue(name,one[3] in listOf("0","1") && one[4] in listOf("0","1"))
+                }
+        }
     }
 }
