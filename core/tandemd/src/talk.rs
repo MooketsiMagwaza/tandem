@@ -100,10 +100,12 @@ pub async fn say(a: &Agent, text: &str) -> Result<(), &'static str> {
                 .chars()
                 .filter(|c| !c.is_control() || *c == '\n')
                 .collect();
+            // Its own buffer, so two messages sent at once cannot swap places.
+            let buffer = format!("tandem-{:x}", rand::random::<u64>());
             let sent = async {
-                run(tmux(&["load-buffer", "-b", "tandem", "-"]), Some(&clean)).await?;
+                run(tmux(&["load-buffer", "-b", &buffer, "-"]), Some(&clean)).await?;
                 run(
-                    tmux(&["paste-buffer", "-p", "-d", "-b", "tandem", "-t", &pane]),
+                    tmux(&["paste-buffer", "-p", "-d", "-b", &buffer, "-t", &pane]),
                     None,
                 )
                 .await?;
