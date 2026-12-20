@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Tandem
+GenericName=Laptop and phone monitor
+Comment=Watch your laptop, phone and coding agents
+Exec=tandem-desktop
+Icon=dev.tandem.desktop
+Terminal=false
+Categories=System;Monitor;
+Keywords=phone;battery;notifications;claude;agents;
+StartupNotify=true
+StartupWMClass=dev.tandem.desktop

@@ -1,4 +1,7 @@
-# Tandem
+# Tandem, as first planned
+
+This is the plan the first version was built from, kept for the record. Where it and the program differ, the program is right:
+see [Architecture](docs/ARCHITECTURE.md), the [protocol](protocol/PROTOCOL.md) and the [decisions](docs/decisions).
 
 Three programs, one private network (Tailscale).
 
@@ -37,8 +40,7 @@ reduced motion.
   socket open, sends phone stats and raises alerts. Off: data flows only while the app is open.
 - Phone stats sent: battery level, charging, battery temperature, memory, storage, network type, model, Android version.
   Android does not let an ordinary app read total CPU load, so send null.
-- Notification mirroring to the laptop: **off by default**, needs notification access, choose apps, skip
-  sensitive/secret-visibility and ongoing ones.
+- Notification mirroring to the laptop is **on by default**; see "Working in tandem".
 - Alerts: agent needs you, agent finished, battery low (20%), hot (90°), memory low (<5% available), disk nearly full (>95%),
   laptop unreachable (10 min). Each can be switched off; quiet hours. No duplicates: one per episode with hysteresis.
 - Approving always needs the 900 ms hold **and** then BiometricPrompt (device credential allowed). Deny needs neither.
@@ -84,3 +86,40 @@ reduced motion.
 - Commands: `run`, `run --demo`, `pair` (prints QR and code in the terminal), `devices`, `forget`, `status`, `hook`, `hooks print` (JSON to
   merge), `hooks install` / `hooks remove` (back up settings, merge, keep every existing hook), `service print`.
 - Listens on loopback and the Tailscale address only, never 0.0.0.0. Picks up Tailscale appearing later.
+
+## Working in tandem (Phone Link features)
+The owner asked for this to match Phone Link. Everything here is on by default once Android grants the permission it needs.
+Setup walks through the permissions one at a time, each with one plain sentence saying what it enables and a "Not now".
+A refused permission turns off only its own feature, and the laptop says which one is missing. Every feature has a switch.
+
+**Notifications.** Same details as on the phone: app icon and name, sender and conversation title, title, full expanded text,
+message history for chats, large icon or picture, time, every action button, inline reply, progress. All apps on; the
+phone lists them with a switch each. Dismissing on one side dismisses on the other. Updates replace in place.
+Ongoing ones are skipped, except calls and media, which have their own cards; group summaries are skipped when children exist.
+Android itself hides some sensitive text, such as one-time codes, from apps like this: show what arrives and never work around it.
+The laptop shows them in the window **and** as normal desktop pop-ups while the window is closed, with icon, picture and
+actions, marked with the app's name and the phone's. While the laptop is locked, pop-ups show the app name only.
+Apps muted on the phone stay silent here. Nothing is written to disk or logs.
+
+**Phone at a glance.** Phone battery, charging state, network and connection are visible from the laptop without opening the
+window: a tray item with the percentage and a menu (open, ring phone, send clipboard), and `tandemd bar --json`
+for a status bar. Desktop alerts: phone battery low (20%), phone full, phone disconnected for 10 min (off by default).
+
+**Messages.** SMS threads with contact names and photos, history on demand, send from the laptop, sent and failed state.
+**Calls.** Incoming, ongoing and missed, with name and number: answer, decline, mute ringer, hang up, and call back from
+the laptop. The audio stays on the phone, and the UI says so.
+**Photos.** The most recent 200 as a grid, open full size, save, copy, drag out. Fetched when looked at, never bulk-copied.
+**Clipboard.** Laptop to phone: on copy when auto-sync is on, or by a button. Phone to laptop: Android allows clipboard reads only
+while Tandem is open, so also offer the share sheet and a Quick Settings tile. Skip clips flagged sensitive and password-manager hints. Text and images.
+**Files and links.** Drop on the desktop window or `tandemd send <file>`; Android share sheet "Send to laptop". Progress, cancel, resume.
+Saved to `~/Downloads/Tandem` and `Download/Tandem`, names cleaned, never overwriting and never opened automatically.
+**Media.** Now playing with artwork, play/pause, skip, seek, both directions: phone media on the laptop, laptop media (MPRIS) on the phone.
+**Controls.** From the laptop: ring, volume, Do Not Disturb. From the phone: lock the laptop, volume, media. Never unlock.
+
+**Desktop layout.** Phone becomes its own tab beside Home, in the prototype's language: the phone's dot display on the left, and
+Notifications, Messages, Calls, Photos as pill-switched panels on the right, with a now-playing card and quick controls
+under the display. Keys 1-6. Home keeps the two displays side by side with the three newest notifications under the phone.
+**Phone layout.** The five tabs stay. Home gains one row of quick actions under the tiles (send clipboard, send file, lock laptop) and a
+laptop now-playing card when something plays, all as tiles that can be moved or hidden. Sharing switches live in Look, "Connection".
+
+Demo mode covers all of it with invented people and pictures drawn in code.

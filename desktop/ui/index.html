@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tandem</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="prototype.css" />
+    <link rel="stylesheet" href="desktop.css" />
+    <link rel="stylesheet" href="dock.css" />
+    <link rel="stylesheet" href="pages.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <div class="stage">
+      <main class="phone" id="phone" aria-label="Tandem">
+        <div id="isle" role="status"><span></span></div>
+        <div id="term" role="status" hidden></div>
+
+        <section class="screen on" id="home">
+          <div role="status" id="disconnected" hidden>
+            <i class="lattice"></i>
+            <div><strong id="why"></strong><p id="whynot"></p></div>
+            <button class="chip" id="startit">Start it</button>
+            <button class="chip" id="try">Try the demo</button>
+          </div>
+          <div id="panels">
+            <article id="laptop">
+              <div class="hero">
+                <canvas id="dots" role="img" aria-label="Dot display"></canvas>
+                <div class="bar">
+                  <span id="live">Connecting</span><button id="editb">Edit</button>
+                </div>
+                <div class="cap"><strong id="c1"></strong><span id="c2"></span></div>
+              </div>
+              <div class="pad">
+                <div id="needbox"></div>
+                <div class="tiles" id="tiles"></div>
+                <div class="chips" id="add"></div>
+                <div id="pcplay" hidden></div>
+              </div>
+            </article>
+            <article id="mobile">
+              <div id="paired">
+                <button class="chip" id="laptop-back">Back to laptop</button>
+                <div class="hero">
+                  <canvas id="p-dots" role="img" aria-label="Dot display"></canvas>
+                  <div class="bar">
+                    <span id="p-live">Phone</span><button id="p-editb">Edit</button>
+                  </div>
+                  <div class="cap"><strong id="p-c1"></strong><span id="p-c2"></span></div>
+                </div>
+                <div class="pad">
+                  <div class="tiles" id="p-tiles"></div>
+                  <div class="chips" id="p-add"></div>
+                  <div id="alerts"></div>
+                  <div class="chips" id="ringholder"><button id="ring">Ring phone</button></div>
+                  <div id="quick"></div>
+                </div>
+              </div>
+              <section class="pair">
+                <h2>Pair a phone</h2>
+                <p>You will need Tandem on the phone, and Tailscale on both</p>
+                <canvas id="qr"></canvas><strong id="code"></strong>
+                <p id="expiry"></p>
+                <button class="chip" id="pair">Get a code</button>
+              </section>
+            </article>
+          </div>
+        </section>
+
+        <section class="screen" id="link">
+          <div id="dock"></div>
+          <div id="feed">
+            <div class="chips" id="switches"></div>
+            <div id="list"></div>
+          </div>
+        </section>
+        <section class="screen" id="agents">
+          <div class="top">
+            <h2>Agents</h2>
+            <p id="agsum"></p>
+          </div>
+          <div id="limits"></div>
+          <div class="chips" id="agfilter">
+            <button class="chip" data-only="" aria-pressed="true">All</button
+            ><button class="chip" data-only="needs">Needs you</button
+            ><button class="chip" data-only="claude">Claude</button
+            ><button class="chip" data-only="codex">Codex</button>
+          </div>
+          <div class="pad" id="aglist"></div>
+        </section>
+
+        <section class="screen" id="processes">
+          <div class="top">
+            <h2>Running</h2>
+            <p id="prsum"></p>
+          </div>
+          <div class="pad">
+            <div class="chips" id="sort">
+              <button class="chip" data-s="cpu" aria-pressed="true">By CPU</button
+              ><button class="chip" data-s="mem" aria-pressed="false">By memory</button>
+            </div>
+            <div id="prlist"></div>
+          </div>
+        </section>
+
+        <section class="screen" id="files">
+          <div class="top"><h2>Files</h2></div>
+          <div class="pad"></div>
+        </section>
+
+        <section class="screen" id="day">
+          <div class="top"><h2>Last 24 hours</h2></div>
+          <div class="pad"></div>
+        </section>
+
+        <section class="screen" id="look">
+          <div class="top">
+            <h2>Look</h2>
+            <div id="parts" role="tablist" aria-label="Settings"></div>
+          </div>
+          <div class="pad">
+            <div data-part="style">
+              <div class="sw" id="themes"></div>
+              <div>
+                <h3>Background</h3>
+                <div class="chips" data-k="ground">
+                  <button class="chip" data-v="night">Night</button
+                  ><button class="chip" data-v="black">Pure black</button
+                  ><button class="chip" data-v="day">Day</button>
+                </div>
+                <h3>Dot shape</h3>
+                <div class="chips" data-k="shape">
+                  <button class="chip" data-v="round">Round</button
+                  ><button class="chip" data-v="square">Square</button
+                  ><button class="chip" data-v="diamond">Diamond</button>
+                </div>
+              </div>
+              <div>
+                <h3>Dot size</h3>
+                <div class="chips" data-k="cols">
+                  <button class="chip" data-v="40">Chunky</button
+                  ><button class="chip" data-v="54">Classic</button
+                  ><button class="chip" data-v="72">Fine</button>
+                </div>
+                <h3>Motion</h3>
+                <div class="chips" data-k="speed">
+                  <button class="chip" data-v="0">Still</button
+                  ><button class="chip" data-v="0.5">Calm</button
+                  ><button class="chip" data-v="1">Lively</button>
+                </div>
+              </div>
+              <div>
+                <h3>Omarchy</h3>
+                <button id="follow" class="chip">Follow theme accent</button>
+              </div>
+            </div>
+            <div data-part="phone" hidden>
+              <div>
+                <h3>Paired phones</h3>
+                <div id="devices"></div>
+                <div class="chips">
+                  <button class="chip" id="pairb">Pair a phone</button
+                  ><button class="chip" id="show-phone">View phone</button>
+                </div>
+              </div>
+              <div>
+                <h3>Terminal from your phone</h3>
+                <div id="terminals"></div>
+              </div>
+              <div class="wide">
+                <h3>What the phone shares</h3>
+                <div id="features"></div>
+              </div>
+            </div>
+            <div data-part="refresh" hidden>
+              <div class="wide">
+                <div class="delays">
+                  <div><b id="ms-here">—</b>ms<p>This app to the service</p></div>
+                  <div><b id="ms-phone">—</b>ms<p>Laptop to phone and back</p></div>
+                </div>
+                <div id="rates"></div>
+              </div>
+            </div>
+            <div data-part="agents" hidden>
+              <div>
+                <h3>On your phone</h3>
+                <div id="sharing" class="chips">
+                  <button class="chip" data-share="off">Status only</button
+                  ><button class="chip" data-share="read">Read conversations</button
+                  ><button class="chip" data-share="reply">Read and reply</button>
+                </div>
+                <p id="sharenote"></p>
+              </div>
+              <div>
+                <h3>Approve from your phone</h3>
+                <div id="away" class="chips">
+                  <button class="chip" data-away="auto">When away</button
+                  ><button class="chip" data-away="on">Always</button
+                  ><button class="chip" data-away="off">Never</button>
+                </div>
+                <p id="active"></p>
+              </div>
+              <div>
+                <h3>Claude hooks</h3>
+                <p>Approvals on the phone need them</p>
+                <p id="hooks">Status unavailable</p>
+                <code>tandemd hooks install</code>
+              </div>
+            </div>
+            <div data-part="app" hidden>
+              <div>
+                <h3>Connection</h3>
+                <p id="status"></p>
+                <div class="chips"><button class="chip" id="demo"></button></div>
+              </div>
+              <div>
+                <h3>Keyboard</h3>
+                <button id="keys" class="chip">Shortcuts</button>
+              </div>
+              <div class="inapp wide" hidden>
+                <h3>Make something happen</h3>
+                <div class="chips evs"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div id="incoming" hidden></div>
+        <nav aria-label="Main"><div id="pill"></div></nav>
+        <div id="detail" role="dialog" aria-label="Agent"></div>
+
+        <button id="badge" hidden>Demo</button>
+        <dialog>
+          <h2>Shortcuts</h2>
+          <p>1–7 · Home, Phone, Files, Agents, Running, Day, Look</p>
+          <p>E · Edit widgets</p>
+          <p>Arrow keys · Move widgets while editing, or move through Day</p>
+          <p>Space · Hold to approve</p>
+          <p>Esc · Back</p>
+          <p>? · Shortcuts</p>
+          <p>Q · Quit</p>
+          <button class="chip">Close</button>
+        </dialog>
+      </main>
+    </div>
+  </body>
+</html>

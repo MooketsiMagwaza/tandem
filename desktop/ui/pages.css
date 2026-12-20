@@ -1,0 +1,569 @@
+/* What a page says while it waits, the plan cards, the widget shelf and the Day page. */
+@keyframes pass {
+  from {
+    -webkit-mask-position: 150% 0;
+    mask-position: 150% 0;
+  }
+  to {
+    -webkit-mask-position: -50% 0;
+    mask-position: -50% 0;
+  }
+}
+/* A field of small dots with a slow light passing over it. It never looks like a reading. */
+.lattice,
+[data-empty]:not([data-empty='']):empty::before,
+.waiting::before {
+  --dots: radial-gradient(circle, var(--ink) 22%, transparent 27%) 0 0 / 9px 9px;
+  background: var(--dots);
+  opacity: 0.24;
+}
+/* The service, on every page */
+#phone .screen > #disconnected {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  height: auto;
+  margin: 14px 16px;
+  padding: 14px 16px 14px 20px;
+  grid-column: 1 / -1;
+}
+#phone .screen > #disconnected[hidden] {
+  display: none;
+}
+#disconnected .lattice {
+  height: 45px;
+}
+#disconnected strong {
+  font-weight: 600;
+}
+#disconnected p {
+  color: var(--dim);
+  font-size: 14px;
+}
+#phone #disconnected button {
+  margin: 0;
+}
+@media (max-width: 599px) {
+  #phone .screen > #disconnected {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  #disconnected .lattice {
+    display: none;
+  }
+  #disconnected div {
+    grid-column: 1 / -1;
+  }
+}
+/* Lists with nothing in them say why */
+[data-empty]:not([data-empty='']):empty,
+.waiting {
+  background: var(--c);
+  border-radius: 32px;
+  padding: 20px;
+  margin-inline: 16px;
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+#phone #agents #aglist:empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pad > [data-empty]:not([data-empty='']):empty,
+.pad > .waiting {
+  margin-inline: 0;
+}
+#phone [data-empty]:not([data-empty='']):empty::before,
+.waiting::before {
+  content: '';
+  height: 63px;
+}
+#phone [data-empty]:not([data-empty='']):empty::after {
+  content: attr(data-empty);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+}
+[data-empty='']:empty::before,
+[data-empty='']:empty::after {
+  content: none;
+}
+.waiting[hidden] {
+  display: none;
+}
+.waiting strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.waiting p {
+  color: var(--dim);
+  margin-top: -10px;
+}
+body:not(.still) :is(#disconnected[data-moving='true'] .lattice, .waiting[data-moving='true']::before, .plan p.lattice::before) {
+  -webkit-mask: linear-gradient(100deg, #0006 35%, #000 50%, #0006 65%) 0 0 / 200% 100%;
+  mask: linear-gradient(100deg, #0006 35%, #000 50%, #0006 65%) 0 0 / 200% 100%;
+  opacity: 0.6;
+  animation: pass 1.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lattice,
+  .waiting::before,
+  .plan p.lattice::before {
+    animation: none !important;
+  }
+}
+
+/* The tools' own marks, unchanged. Codex's is one colour by design and follows the text. */
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.16em;
+}
+.mark.claude {
+  background: url(logos/claude.svg) center / contain no-repeat;
+}
+.mark.codex {
+  background: currentColor;
+  -webkit-mask: url(logos/codex.svg) center / contain no-repeat;
+  mask: url(logos/codex.svg) center / contain no-repeat;
+}
+/* The mark's own orange would vanish on the orange card, and it is never recoloured. */
+.ag.needs .mark.claude {
+  display: none;
+}
+.ag em {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Plans */
+#phone #limits {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+}
+#agfilter {
+  padding: 0 16px 12px;
+  margin: 0;
+}
+.plan {
+  background: var(--c);
+  border-radius: 32px;
+  padding: 18px 20px;
+}
+.plan header,
+.planrow header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.plan header .mark {
+  width: 28px;
+  height: 28px;
+}
+.plan header strong {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.plan small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.plan .accounts {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+.plan p {
+  color: var(--dim);
+  font-size: 15px;
+}
+.plan p.lattice,
+.planrow p.lattice {
+  background: none;
+  opacity: 1;
+}
+.plan p.lattice::before {
+  content: '';
+  display: block;
+  height: 27px;
+  margin-bottom: 10px;
+  background: radial-gradient(circle, var(--ink) 22%, transparent 27%) 0 0 / 9px 9px;
+  opacity: 0.24;
+}
+.windows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 20px;
+}
+.windows h4 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.window > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.window b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.window b.words {
+  font-size: 15px;
+}
+.window small {
+  display: block;
+  line-height: 1.35;
+}
+.meter {
+  position: relative;
+  height: 9px;
+  margin: 6px 0;
+  background: radial-gradient(circle, var(--ink) 25%, transparent 29%) 0 0 / 9px 9px;
+  background-repeat: round no-repeat;
+  opacity: 1;
+}
+.meter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--c);
+  opacity: 0.72;
+}
+.meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  max-width: 100%;
+  background: radial-gradient(circle, var(--acc) 39%, transparent 43%) 0 0 / 9px 9px;
+  transition: width 0.6s cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+.still .meter i {
+  transition: none;
+}
+
+/* Widgets that are not readings */
+.tile .what {
+  position: absolute;
+  inset: 46px 18px 14px;
+  pointer-events: none;
+}
+.tile[data-id='files'] .what {
+  top: auto;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.tile[data-id='plans'] .what {
+  display: grid;
+  align-content: space-evenly;
+  gap: 4px;
+}
+.planrow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+.planrow header strong,
+.planrow header small,
+.planrow .window small {
+  display: none;
+}
+.planrow header .mark {
+  width: 22px;
+  height: 22px;
+}
+.planrow .windows {
+  gap: 14px;
+}
+.planrow .window b {
+  font-size: 15px;
+}
+.planrow .window > div:first-child {
+  font-size: 13px;
+}
+.planrow .meter {
+  margin: 2px 0 0;
+}
+.planrow p {
+  font-size: 14px;
+  color: var(--dim);
+}
+.tile.none .v {
+  font:
+    600 18px/1.3 Inter,
+    sans-serif;
+  letter-spacing: 0;
+}
+/* The shelf of widgets, under the page while editing */
+#phone .shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+}
+.shelf strong {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.shelf .chips {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+}
+.shelf .chip:disabled {
+  opacity: 0.45;
+}
+.offer {
+  display: grid;
+  gap: 2px;
+  align-content: space-between;
+  min-height: 112px;
+  padding: 14px 16px;
+  border-radius: 26px;
+  background: var(--c);
+  font-size: 14px;
+  color: var(--dim);
+}
+.offer b {
+  overflow: hidden;
+  white-space: nowrap;
+  font:
+    900 30px/1 Doto,
+    monospace;
+  color: var(--ink);
+}
+.offer small {
+  justify-self: start;
+  padding: 5px 14px;
+  border-radius: 16px;
+  background: var(--field);
+  color: var(--fink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Day */
+#day .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+#day .top .chips {
+  margin: 0;
+}
+#phone #day .pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+#day [hidden] {
+  display: none;
+}
+.reads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.reads button {
+  display: grid;
+  padding: 13px 18px;
+  border-radius: 28px;
+  background: var(--c);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dim);
+  transition:
+    background 0.22s,
+    color 0.22s;
+}
+.reads b {
+  font:
+    900 42px/1.1 Doto,
+    monospace;
+  letter-spacing: -0.06em;
+  color: var(--ink);
+}
+.reads b.words {
+  font:
+    500 16px/46px Inter,
+    sans-serif;
+  letter-spacing: 0;
+}
+.reads button[aria-pressed='true'],
+.reads button[aria-pressed='true'] b {
+  background: var(--field);
+  color: var(--fink);
+}
+#day .plot {
+  cursor: auto;
+  border-radius: 32px;
+}
+#day .plot .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#day .plot .head strong {
+  font-weight: 600;
+}
+#day .plot .head span,
+.steps p {
+  color: var(--dim);
+  font-size: 14px;
+}
+#phone #day .plot canvas {
+  height: clamp(170px, 42vh, 260px);
+  cursor: ew-resize;
+  touch-action: pan-y;
+  outline-offset: 6px;
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.steps p {
+  flex: 1;
+  text-align: center;
+}
+.steps button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--c2);
+}
+.steps button:disabled {
+  opacity: 0.4;
+}
+.steps svg {
+  width: 18px;
+}
+.edges,
+.worked {
+  background: var(--c);
+  border-radius: 32px;
+  padding: 16px 20px;
+}
+.edges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+}
+.edges button {
+  display: grid;
+  font-size: 14px;
+  color: var(--dim);
+}
+.edges b {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.edges p {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--dim);
+}
+.worked {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.worked strong {
+  font-weight: 600;
+}
+.worked small {
+  margin-top: 8px;
+  color: var(--dim);
+}
+.worked p {
+  color: var(--dim);
+}
+.worked div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+}
+.worked div .mark {
+  width: 20px;
+  height: 20px;
+}
+.worked div span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.worked b {
+  font-weight: 600;
+}
+@media (min-width: 760px) {
+  #phone #day .pad {
+    grid-template-columns: minmax(250px, 30%) minmax(0, 1fr);
+    grid-template-areas: 'reads plot' 'edges plot' 'worked plot';
+    grid-template-rows: auto auto 1fr;
+  }
+  .reads {
+    grid-area: reads;
+  }
+  #day .plot {
+    grid-area: plot;
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+  .edges {
+    grid-area: edges;
+  }
+  .worked {
+    grid-area: worked;
+  }
+  #day .waiting {
+    grid-column: 1 / -1;
+  }
+  #phone #day .plot canvas {
+    height: max(150px, calc(100dvh - 306px - var(--bar)));
+  }
+}
+@media (max-height: 460px) {
+  .steps {
+    display: none;
+  }
+}
+
+/* The big display: one glance, then the rest of the page */
+@media (min-height: 461px) {
+  #home .hero {
+    height: 340px;
+  }
+}
+@media (min-width: 760px) and (min-height: 461px) {
+  #home #panels .hero {
+    height: clamp(260px, 42vh, 340px);
+  }
+}
+/* Without a phone to show, the laptop has the page to itself. */
+#panels:has(> #mobile[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}

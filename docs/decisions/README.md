@@ -1,0 +1,9 @@
+# Decisions
+
+| | |
+|---|---|
+| [1](01-native-phone-tauri-desktop.md) | Kotlin on the phone, Tauri on the laptop |
+| [2](02-tailscale-only.md) | Tailscale and nothing else |
+| [3](03-service-owns-everything.md) | One service, two clients |
+| [4](04-no-frontend-build.md) | No bundler and no packages in the window |
+| [5](05-one-widget-each.md) | One widget of each kind |

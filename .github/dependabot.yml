@@ -1,0 +1,6 @@
+version: 2
+updates:
+  - { package-ecosystem: cargo, directory: /core, schedule: { interval: monthly } }
+  - { package-ecosystem: cargo, directory: /desktop/src-tauri, schedule: { interval: monthly } }
+  - { package-ecosystem: gradle, directory: /android, schedule: { interval: monthly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly } }

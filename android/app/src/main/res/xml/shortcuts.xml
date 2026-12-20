@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="terminal" android:icon="@drawable/orb" android:shortcutShortLabel="@string/terminal">
+        <intent android:action="dev.tandem.app.TERMINAL" android:targetPackage="dev.tandem.app" android:targetClass="dev.tandem.app.MainActivity"/>
+    </shortcut>
+</shortcuts>

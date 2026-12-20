@@ -20,30 +20,102 @@ Admin messages (marked *local*) work only on the local token.
 ## Client → service
 - `{"type":"hello","token","protocol":1,"client":"phone|desktop","can_approve":true}`
 - `{"type":"subscribe","topics":["stats","procs","agents","phone"]}` replaces the previous set. Agents are always sent.
-- `{"type":"phone_stats","phone":Phone}` from phones, at most every 5 s
-- `{"type":"phone_notification","notification":{"id","app","title","text","at"}}` and `{"type":"phone_notification_removed","id"}`
+- `{"type":"phone_stats","phone":Phone}` from phones, as often as `rates.phone` says and never faster than every 4 s
+- `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
 - `{"type":"get_history","hours":24}`
 - *local* `{"type":"ring_phone"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
+- *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
+- `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once
+- `{"type":"set_clipboard","auto":bool}` (laptop only) sends what is copied to the phone by itself; answered with `{"type":"clipboard","auto"}`. Off at first
+- `{"type":"thread_open","id"}` follows one agent's conversation and replaces the one before; `{"type":"thread_close"}` stops
+- `{"type":"agent_say","id","text"}`, at most 8000 characters
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
 
 ## Service → client
 - `{"type":"welcome","protocol":1,"laptop":{"name","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
-- `{"type":"stats","stats":Stats}` every 1 s while subscribed
-- `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every 2 s while subscribed, top 20 by CPU joined with top 20 by memory
-- `{"type":"agents","agents":[Agent]}` on connect and on change
+- `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
+- `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
+- `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
+- `{"type":"rates","rates":Rates}` and `{"type":"sharing","agents"}` on connect and on change
+- `{"type":"delay","device_id","ms"}` to desktops: how long a phone took to answer the last ping
+- `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool. `gone` means there is no conversation to read.
+- `{"type":"said","id","ok","code"}` answers `agent_say`: `no_way_in`, `answer_first`, `gone`, `not_allowed`, `bad_request`, `failed`
 - `{"type":"phone","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
-- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"runs":[{"title","start","end"}]}`, 48 points for 24 h, nulls for gaps, `end` null if still going
+- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
 - `{"type":"decided","approval_id","decision":"allow|deny|expired","by"}`
 - `{"type":"away","mode","active"}`
 - `{"type":"ring"}` to phones
 - `{"type":"pairing","code","host","port","uri","expires_at"}`, `{"type":"devices","devices":[{"id","name","kind","online","seen_at"}]}`
 - `{"type":"error","code","message"}` with `code` one of `bad_request`, `not_allowed`, `gone`, `offline`
 
+## Terminal
+Whoever opens a terminal can do anything the laptop's user can, so it is off until turned on per phone, on the laptop only.
+1. The phone makes a P-256 key in the Android Keystore that needs a fingerprint for every signature and sends `{"type":"terminal_ask","public_key":<base64 SPKI DER>}`.
+   Both sides show the same `check` code, `XXXX-XXXX-XXXX`, made from the device id and the key. A new key always has to be allowed again.
+2. *local* `{"type":"terminal_set","device_id","on":true,"check"}` allows exactly the key with that code; `"on":false` forgets the key and ends its terminals.
+   The phone hears `{"type":"terminal","state":"off|asking|on","check","persistent"}` on connect and on change. `devices` entries carry `terminal` and `check`.
+3. `GET /v1/term` is a WebSocket of its own. Any `Origin` header is refused. Phone: `{"type":"hello","token","protocol":1}`. Service:
+   `{"type":"challenge","device_id","nonce","expires_at"}`, valid 30 s, for one try on this connection. Phone: `{"type":"open","signature","cols","rows"}`, an ECDSA SHA-256
+   signature (base64 DER) of `tandem-terminal-open-v1\n<device_id>\n<nonce>`. Service: `{"type":"opened","persistent"}`.
+4. Then binary frames are bytes, both ways. `{"type":"resize","cols","rows"}`, `{"type":"ping"}`. It ends with `{"type":"exit","code","reason":"exited|ended|idle|lost"}`.
+
+`persistent` means it runs in the tmux session `tandem` and survives a lost connection. Two at most (`busy`). 15 minutes without input detaches it.
+Desktops get `{"type":"terminals","open":[{"id","device_id","name","since"}]}`; *local* `{"type":"terminal_end","id"}` ends one within a second. Input and output are never logged.
+
+`pairing` carries `tailscale`: false means no phone can reach the laptop yet, and clients say so.
+
+## Conversations and phones
+A phone can follow conversations when `sharing` is `read` (the default) or `reply`, and send messages only when it is `reply`. With `off` it also gets no commands: `command` is null. Only the laptop can change this. Conversations are read when somebody looks, and never kept or logged.
+
+`Agent.reach` says how a message gets in, or null when it cannot:
+- `queue`: `codex queue`, for any Codex session
+- `tmux`: typed into the pane the session runs in, never while it asks a question (`answer_first`)
+- `resume`: a finished background session is picked up again with `claude --bg --resume`
+
+A Claude session in a plain terminal window has no way in, so it is read only.
+
 ## Shapes
+Rates, in milliseconds: `{"stats":500–10000,"procs":1000–30000,"agents":2000–60000,"phone":5000–300000,"link":5000–20000}`. Defaults 1000, 2000, 5000, 30000, 20000. `link` is the ping that finds a lost connection.
 Stats: `{"at","cpu","cores":[..],"mem_used","mem_total","swap_used","swap_total","temp","net_down","net_up","disk_used","disk_total","uptime_s","battery":{"level","state":"charging|discharging|full|idle","watts","minutes"}|null}`; `net_*` in bytes per second; `minutes` is to full when charging, to empty when discharging.
-Agent: `{"id","tool":"claude","title","project","state":"needs|work|idle|done|failed","activity","started_at","updated_at","tokens","subagents","log":[{"at","text"}],"approval":Approval|null}`. `project` is the last folder name only, never a full path.
+Agent: `{"id","tool":"claude|codex","title","project","state":"needs|work|idle|done|failed","activity","doing":"read|search|edit|run|plan|other"|null,"started_at","updated_at","tokens","subagents","context","window","model","mem","cpu","command":{"text","note","since","others"}|null,"reach","log":[{"at","text"}],"approval":Approval|null}`. `project` is the last folder name only, never a full path. `tokens` counts new tokens (input, cache writes, output) and leaves out cache reads; null until the whole transcript is read. `subagents` are those running now. `context` is the size of the conversation in tokens and `window` how many fit, null when the tool does not say. `mem` (bytes) and `cpu` (percent of the whole processor) include everything the agent started, and are null when one process serves several sessions. `command` is what it runs now, cut at 400 characters; `others` counts more at the same time.
 From the CLI: `blocked` or status `waiting` → needs; `working`/`busy` → work; `idle` → idle; `done`/`stopped` → done; `failed` → failed.
 A `needs` agent without `approval` must be answered at the laptop; clients say so and show no buttons.
 Approval: `{"id","tool","summary","command","expires_at"}`. `command` is what will run, up to 4000 characters, plus `"truncated":true` if cut; clients refuse remote approval of a truncated command.
-Phone: `{"at","name","model","android","battery":{"level","charging","temp"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+Phone: `{"at","name","model","android","battery":{"level","charging","temp","minutes"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
+
+## Tandem features
+The phone lists what it can do now, on connect and on change: `{"type":"capabilities","features":{"notifications":"on|off|needs_permission|unsupported","messages":..,"calls":..,"photos":..,"clipboard":..,"files":..,"media":..,"volume":..,"dnd":..}}`.
+The service sends the phone the laptop's own in the same form (`clipboard`, `files`, `media`, `volume`, `lock`). Clients hide or explain anything not `on`.
+
+Requests carry a client-made `req` id, and the answer is `{"type":"result","req","ok":true,"data"}` or `{"type":"result","req","ok":false,"code","message"}`;
+codes add `needs_permission`, `not_found`, `timeout` (15 s), `too_large`. The service forwards *phone* requests to the phone and routes the
+result back; only the local token may send them. *laptop* requests come from phones and are carried out by the service.
+
+*phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
+- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
+- `threads` `{"before","limit"}` → `[{"id","name","address","photo":Blob|null,"snippet","at","unread"}]`; `messages` `{"thread_id","before","limit"}` → `[{"id","from_me","text","at","status":"sent|sending|failed|received"}]`; `send_message` `{"address","text"}`
+- `call_log` `{"before","limit"}` → `[{"name","number","kind":"in|out|missed","at","seconds"}]`; `call` `{"do":"answer|decline|silence|hang_up"}`; `dial` `{"number"}`
+- `photos` `{"before","limit"}` → `[{"id","at","width","height","thumb":Blob}]`; `photo` `{"id"}` → `{"blob":Blob,"name"}`
+- `media` `{"do":"play|pause|next|previous|seek","position_ms"}`; `volume` `{"stream":"media|ring","level":0-100}`; `dnd` `{"on"}`; `ring` `{"on"}`
+- `clipboard` `{"text"|"image":Blob}`; `offer_file` `{"transfer_id","name","size","mime"}`
+
+*laptop* requests (phone → service), `{"type":"laptop_do","req","action",...}`: `lock`, `media`, `volume` `{"level"}`, `clipboard`, `offer_file`, same fields.
+
+Events, relayed to the other side: `{"type":"call","call":{"state":"ringing|active|ended","name","number","photo":Blob|null,"since"}|null}`,
+`{"type":"media","source":"phone|laptop","media":{"app","title","artist","art":Blob|null,"playing","position_ms","duration_ms","at"}|null}`,
+`{"type":"message","thread_id","message":{...}}`, `{"type":"controls","source","volume_media","volume_ring","dnd"}`,
+`{"type":"transfer","id","name","sent","size","state":"offered|active|done|failed|cancelled","direction"}`, `{"type":"transfer_cancel","id"}`.
+
+### Blobs and files
+Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSocket.
+- `PUT /v1/blob/<hash>` and `GET /v1/blob/<hash>`, bearer token. Checked against the hash, 20 MiB each, held in memory only (128 MiB, least recently used out,
+  gone after 1 h). `HEAD` lets a sender skip what is already there. Only image types are accepted. An evicted blob is 404 and the client asks again.
+- `PUT /v1/file/<transfer_id>` with `Content-Range` (a piece that does not follow on gets 409 and `{"offset"}` to go on from), and `GET` with `Range`, bearer token, streamed, 4 GiB limit. A transfer id is random, belongs to one
+  offer and one pair of devices, and expires after 1 h. The size must match before the partial file is renamed into place.
+Desktop pages load blobs through a Tauri command, so the token never enters a URL.
+
+### Limits
+Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
+Notification, message, call and clipboard contents are never logged or saved by the service.
