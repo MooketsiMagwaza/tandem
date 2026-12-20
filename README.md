@@ -11,7 +11,7 @@ Battery, music, files, notifications, and every Claude Code and Codex session, o
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-![The desktop app: laptop and phone side by side, with tiles for CPU, memory and plan usage](docs/images/desktop-home.png)
+![The display moves like a fluid under the pointer, a tile trades places with it, and the Agents and Day pages follow](docs/images/tandem.webp)
 
 I leave coding agents running on my laptop and walk away. Tandem started as a way to see from my phone whether they were
 still working, and to answer when one asked for permission. It grew into a link between the two machines that goes both ways.
@@ -22,7 +22,7 @@ There is no account, no server of mine and no cloud push. The phone and the lapt
 
 | On the phone | On the laptop |
 |---|---|
-| ![Home on the phone](docs/images/phone-home.png) | ![Agents on the desktop](docs/images/desktop-agents.png) |
+| <img src="docs/images/phone-home.png" width="250" alt="Home on the phone"> | <img src="docs/images/desktop-home.png" width="620" alt="Laptop and phone side by side, with CPU, memory and plan usage"> |
 
 - **See the laptop from anywhere.** Battery, CPU, memory, temperature, network and disk on a dot-matrix display you can push around with a finger.
 - **Watch your agents.** Every Claude Code and Codex session: what it is doing, the command it runs, its conversation as it is written.
