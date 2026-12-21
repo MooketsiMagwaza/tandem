@@ -1,0 +1,38 @@
+# Dev log
+
+How Tandem was made, with the wrong turns. The [changelog](../CHANGELOG.md) says what you get. This says what it took.
+
+## 28 December 2026
+
+**The protocol came first.** Before any app, one page said what the two sides send each other. The service, the window and the phone app were then written against the same
+page, each on its own branch, and met at the end. Most of what did not fit was found on paper.
+
+**The look came from a prototype.** One HTML page ([`design/prototype.html`](../design/prototype.html)) held the dot display, the colours and the movement. Everything after
+that was measured against it.
+
+## 29 December 2026
+
+**A window can be any shape.** A tiling window manager gives an app whatever is left over. The window now has a check that goes through 132 shapes and each frame of a resize.
+It has caught more than the tests have, including a missing import that left the Look page empty.
+
+**Dragging a widget jittered.** Tiles were given a new place on every movement of the finger, and each of those started a new animation. Now the held tile follows the
+finger with no animation at all, and the others move once per cell. It feels like the launcher because it works like the launcher.
+
+**The music page changed the phone's volume and track while it scrolled.** The sliders took the same drag as the page. A slider now has to be meant.
+
+**A waiting page said "Looking for sessions" for ever.** When Claude was not installed the service sent nothing, and the window could not tell nothing from not yet. Every page
+now knows the difference between connecting, waiting, empty and offline, and the service sends an empty list when there is nothing.
+
+**The release build crashed and the debug build did not.** Shrinking the app removed a constructor that a library calls by name. Release builds are opened on an emulator
+before they go anywhere near a phone.
+
+**The Codex mark was drawn wrong.** A tool had squeezed the numbers in the path together, and Android read them differently from a browser. A test now looks for that.
+
+**A quick swipe opened a tile.** It ended before the pages had claimed it, so it looked like a tap. A tap now has to end where it started.
+
+**Windows was a claim, not a fact.** The documentation said the window would build there. Trying it showed that it does not, because its connection and file sending use GTK's
+libraries. The documentation now says Linux.
+
+## Still open
+
+See the empty boxes on the [roadmap](../ROADMAP.md). The largest are frame rates measured on the S23, and a file sent both ways over a slow network.

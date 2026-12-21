@@ -2,7 +2,9 @@
 
 Ticked means built and tested. Anything not tried on real hardware says so.
 
-## 1.0
+## 0.1 Axle
+
+The first release. [How versions are named](docs/VERSIONS.md).
 
 **See the laptop**
 - [x] Battery, CPU, memory, temperature, network, disk, running programs
@@ -31,10 +33,11 @@ Ticked means built and tested. Anything not tried on real hardware says so.
 
 **Shipping**
 - [x] Debian package
-- [ ] A signing key and the first release
+- [x] One version for all three parts, checked by a test
+- [ ] A signing key and the first public download
 - [ ] CI seen green on GitHub
 
-## Next
+## 0.2 Bell
 
 - [ ] Choose which laptop, when there are two
 - [ ] Choose which phone gets a file, when there are two
@@ -42,6 +45,11 @@ Ticked means built and tested. Anything not tried on real hardware says so.
 - [ ] Network and power over time
 - [ ] An Arch package
 - [ ] Other languages. All text is still inside the code
+
+## 1.0
+
+- [ ] Pairing and the protocol have been stable for two releases
+- [ ] A real phone and laptop in daily use for a month without losing the link
 
 ## Later
 
