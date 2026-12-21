@@ -7,3 +7,4 @@
 | [3](03-service-owns-everything.md) | One service, two clients |
 | [4](04-no-frontend-build.md) | No bundler and no packages in the window |
 | [5](05-one-widget-each.md) | One widget of each kind |
+| [6](06-one-version-and-a-name.md) | One version for every part, and a name |

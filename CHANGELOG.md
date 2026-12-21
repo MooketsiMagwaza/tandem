@@ -2,29 +2,34 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+Each version has a name as well as a number. [Versions](docs/VERSIONS.md) explains both, and the [dev log](docs/DEVLOG.md) tells how it was made.
+
 ## Unreleased
 
+## 0.1.0 Axle, 2026-12-29
+
+The first release: the part everything else turns on.
+
 ### Added
+- Laptop readings on the phone and the desktop, on a dot display that moves under a finger.
+- Claude Code and Codex sessions: state, command, conversation, replies, and approving with a hold and a fingerprint.
+- The phone on the laptop: notifications, messages, calls, photos, music, files and finding it.
+- Pairing by QR code, over Tailscale only. A terminal that each phone has to be allowed to open.
+- A Debian package.
 - Swipe between pages on the phone. The bar at the bottom follows the finger.
-- A widget gallery on both devices, with undo and reset. Files, clipboard and locking the laptop are widgets now.
+- A widget gallery on both devices, with undo and reset. Files, clipboard and locking the laptop are widgets too.
 - Claude and Codex as two cards with their own marks, both windows, reset times, and each account by itself.
 - Day shows CPU, memory, temperature and battery together, over 6 hours, a day or a week, with every agent that worked.
 - Filters for agents, and the tool's name on every one.
 - The last numbers seen are on screen at once when the phone app opens, with how old they are.
 - An interrupted file goes on from where the laptop says it was.
 
-### Changed
-- The big display is shorter, and what it shows is no longer also a tile.
-- Every page says whether it is connecting, waiting, empty or offline, and offers a way on.
-- The list of running programs is made only while somebody looks at it.
-- The phone app is built for 64-bit ARM alone, which makes it much smaller.
-
-### Fixed
-- Holding to approve is no longer interrupted by news about something else.
-- Copied text goes to the phone only if you turned that on. There is one switch for it, and it works.
-- Text pasted into the terminal is shown in full before it runs, and can hide neither line ends nor control characters.
-- Titles and commands are no longer written to the history file.
-- Opening Files from a shortcut works when Tandem was closed.
+### Good to know
+- The laptop side is Linux only. The phone needs Android 12 or newer, and a 64-bit ARM chip.
+- Tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
 
 ### Security
+- Titles and commands are never written to the history file.
+- Text pasted into the terminal is shown in full before it runs, and can hide neither line ends nor control characters.
+- Copied text goes to the phone only if you turn that on.
 - Email addresses in usage records are dropped where they are read.
