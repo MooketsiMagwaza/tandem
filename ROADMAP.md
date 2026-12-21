@@ -45,7 +45,7 @@ Ticked means built and tested. Anything not tried on real hardware says so.
 
 ## Later
 
-- [ ] The service on macOS, then Windows
+- [ ] Windows and macOS: other sources of readings for the service, and a window that does not lean on GTK for its connection and files
 - [ ] Tablets and foldables, with two pages side by side
 - [ ] Wear OS: approve from the wrist
 - [ ] More tools than Claude and Codex, behind one small interface

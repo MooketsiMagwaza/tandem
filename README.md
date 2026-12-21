@@ -97,7 +97,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 
 ## Honest limits
 
-- Linux only on the laptop side. The desktop window builds on Windows, but there is no service for it.
+- Linux only on the laptop side. The service reads `/proc` and D-Bus, and the window uses GTK's libraries, so neither builds for Windows or macOS yet.
 - Android does not let an app read the phone's total CPU load, so the phone shows battery, memory, storage and temperature.
 - A Claude session in a plain terminal window can be read but not written to. Start it inside tmux to reply.
 - Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
