@@ -1,35 +1,45 @@
-# Demo video
+# The film
 
-About 50 seconds, made with [Remotion](https://www.remotion.dev). 1920×1080 at 60 frames, and a 1080×1920 cut. Only demo data.
+34 seconds, 1920×1080 at 60 frames a second. It is made by the project in [`video/`](../video) from the two apps themselves.
 
-**The idea:** one dot carries the whole film. It is never cut away from; each scene is made out of the one before.
+**Nothing in it is drawn to look like the app.** The phone's screen is the real Android app, run by its own test setup, with real touches sent to it. The laptop's is the real
+window. Both run their demo on a clock that only moves when a picture has been taken, so every one of the 60 frames in a second is there. The phones, the laptop and the light
+are built from shapes in [`models.ts`](../video/src/models.ts).
 
-| | Seconds | What happens | How it becomes the next |
-|---|---|---|---|
-| 1 | 0–5 | A dot falls on a dark field. Ripples run out and leave a grid, which settles into **87%** | |
-| 2 | 5–9 | A finger presses the figure and drags. The dots part and flow back | The camera pulls away |
-| 3 | 9–14 | The display is one tile in the laptop window. The others spring in around it | One tile grows |
-| 4 | 14–19 | It becomes the phone's screen. A sideways swipe turns the pages | The two devices move apart |
-| 5 | 19–23 | A line of dots runs between them: *your own network, no server* | The line curls up |
-| 6 | 23–30 | It is an agent's orb. It turns orange: **Needs you**. A thumb holds, a ring fills | The ring closes |
-| 7 | 30–34 | The ring becomes a tick, and the tick falls into a stack of notifications | A card opens |
-| 8 | 34–39 | It is a terminal. The cursor is the dot, and types one command | The cursor multiplies |
-| 9 | 39–45 | Windows retile in five other colours, each showing another page | Every dot lets go |
-| 10 | 45–50 | They gather into the word **Tandem** | |
+| Seconds | What you see |
+|---|---|
+| 0–3.5 | Darkness. Light finds the lenses, then an edge, then two phones side by side |
+| 3.5–5 | They flick round. The screens wake, and dots gather into the battery |
+| 5–9 | Straight into the glass. A finger parts the dots, and they flow home |
+| 9–13 | A widget is lifted, swapped and stretched |
+| 13–17.5 | A swipe, what is left of both plans, then every agent |
+| 17.5–21 | An agent asks. Hold, and it goes back to work |
+| 21–25.5 | The whole day in dots |
+| 25.5–31 | Back out of the phone. The laptop opens beside it, and shows the phone |
+| 31–34.5 | The dots leave the laptop's chart and become the name |
 
-**Rules**
+## The rules it follows
 
-- Changes take about 465 ms on `cubic-bezier(.2,.74,.22,1)`. Nothing swings past its place.
-- One thing moves at a time. The rest is still, or drifting slowly.
-- At most five words on screen, in Inter 600. Figures are in Doto.
-- Motion blur only on the camera moves in 2, 4 and 9.
-- Draw the dots with the app's own maths (`fluid.mjs`, the display's fields) and drive them from the frame number, so every render is the same.
-- No music that needs a licence. Sound: soft ticks for dots, one low note for the approval.
+- The camera never stops dead. Each shot drifts, and the next takes over while it is still moving.
+- One thing at a time. When a finger moves, the camera is nearly still.
+- Few words, and beside the phone, never over it.
+- Blur comes from adding up to 40 moments of one frame, as a shutter would, so only what is fast is blurred.
+- Every sound is made in [`sound.mjs`](../video/tools/sound.mjs). No music, no samples, no licences.
+- It says that the data is made up.
 
-**To do**
+One thing is left out: after the hold, a real phone also asks for a fingerprint. The caption says so.
 
-- [ ] `video/` project with one `Dot` component that all scenes share
-- [ ] Scenes 1 to 3, reviewed before the rest is made
-- [ ] Scenes 4 to 10
-- [ ] Vertical cut: the devices are stacked instead of side by side
-- [ ] A 12-second loop of scenes 1 to 4 for the top of the README
+## Making it again
+
+You need what the phone app's tests need, Chromium, and about 2 GB free.
+
+```sh
+cd video
+npm ci
+npm run capture      # films both apps, about 3 minutes
+npm run studio       # look through it
+npm run render       # out/tandem.mp4
+```
+
+Camera, timing and captions are all in [`direction.ts`](../video/src/direction.ts).
+[Remotion](https://www.remotion.dev) turns the frames into a video. It is free for people and for companies of up to three.
