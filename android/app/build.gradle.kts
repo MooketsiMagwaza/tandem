@@ -39,6 +39,12 @@ android {
         it.maxHeapSize = "900m"
         it.systemProperty("java.net.preferIPv4Stack","true")
         it.systemProperty("maven.repo.local",gradle.gradleUserHomeDir.resolve("robolectric").absolutePath)
+        // -Pfilm=<folder> writes the pictures for the video. FilmTest is skipped without it.
+        providers.gradleProperty("film").orNull?.let { folder ->
+            it.systemProperty("film",folder)
+            // Waiting inside the app follows the film's clock too, not the one on the wall.
+            it.systemProperty("kotlinx.coroutines.main.delay","true")
+        }
         it.systemProperty("java.io.tmpdir",layout.buildDirectory.dir("tmp/test").get().asFile.apply { mkdirs() }.absolutePath)
     }
     buildFeatures { compose = true }

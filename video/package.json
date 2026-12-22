@@ -1,0 +1,26 @@
+{
+  "name": "tandem-video",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The Tandem reveal, drawn from the app itself",
+  "dependencies": {
+    "@remotion/cli": "^4.0.552",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.552",
+    "three": "^0.188.0"
+  },
+  "scripts": {
+    "check": "tsc -p .",
+    "capture": "sh tools/capture.sh",
+    "studio": "remotion studio src/index.tsx",
+    "render": "remotion render src/index.tsx Reveal out/tandem.mp4 --props='{\"sound\":true}' --browser-executable=${CHROMIUM:-/usr/bin/chromium} --chrome-mode=chrome-for-testing --gl=angle-egl --concurrency=4 --crf=17"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}

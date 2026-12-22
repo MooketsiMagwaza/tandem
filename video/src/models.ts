@@ -1,0 +1,172 @@
+// The phone and the laptop, built from shapes. One unit is a centimetre. No maker's mark on either.
+import * as THREE from 'three'
+
+/** The phone's screen is 360 by 780 dp. This turns dp into centimetres. */
+export const DP = 6.62 / 360
+export const PHONE = {w: 7.02, h: 14.72, d: 0.76, r: 1.02}
+export const LAPTOP = {w: 30.4, h: 19, screenY: 0}
+
+const rounded = (w: number, h: number, r: number) => {
+	const s = new THREE.Shape(),
+		x = w / 2,
+		y = h / 2
+	s.moveTo(-x + r, -y)
+	s.lineTo(x - r, -y)
+	s.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false)
+	s.lineTo(x, y - r)
+	s.absarc(x - r, y - r, r, 0, Math.PI / 2, false)
+	s.lineTo(-x + r, y)
+	s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false)
+	s.lineTo(-x, -y + r)
+	s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false)
+	return s
+}
+/** A rounded sheet whose picture runs from 0 to 1 across it. */
+const sheet = (w: number, h: number, r: number) => {
+	const g = new THREE.ShapeGeometry(rounded(w, h, r), 24),
+		p = g.attributes.position,
+		uv = g.attributes.uv
+	for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5)
+	return g
+}
+const slab = (w: number, h: number, r: number, d: number, bevel: number, soft = 10) => {
+	const g = new THREE.ExtrudeGeometry(rounded(w - bevel * 2, h - bevel * 2, r - bevel), {
+		depth: d - bevel * 2,
+		bevelEnabled: true,
+		bevelThickness: bevel,
+		bevelSize: bevel,
+		bevelSegments: soft,
+		curveSegments: 28,
+	})
+	g.translate(0, 0, -d / 2 + bevel)
+	return g
+}
+const metal = (color: number, roughness = 0.27) => new THREE.MeshPhysicalMaterial({color, metalness: 1, roughness})
+const add = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+	const mesh = new THREE.Mesh(g, m)
+	mesh.position.set(x, y, z)
+	to.add(mesh)
+	return mesh
+}
+
+/** A screen gives its own light, so it is not lit. The level fades it in from black. */
+const lit = () => new THREE.MeshBasicMaterial({color: 0, toneMapped: false})
+
+export type Phone = ReturnType<typeof phone>
+export function phone(tint: {frame: number; back: number}, dots: [number, number, number][]) {
+	const group = new THREE.Group(),
+		{w, h, d, r} = PHONE
+	add(group, slab(w, h, r, d, 0.24), metal(tint.frame))
+	// Front: black glass almost to the edge, the screen just inside it, and a clear layer that only reflects.
+	const glass = new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02})
+	add(group, slab(w - 0.12, h - 0.12, r - 0.06, 0.06, 0.028, 5), glass, 0, 0, d / 2 - 0.005)
+	const z = d / 2 + 0.027
+	const screen = lit()
+	add(group, sheet(360 * DP, 780 * DP, 0.8), screen, 0, 0, z)
+	const close = lit()
+	close.transparent = true
+	const patch = add(group, new THREE.PlaneGeometry(1, 1), close, 0, 0, z + 0.002)
+	const shine = new THREE.MeshPhysicalMaterial({
+		color: 0,
+		roughness: 0.05,
+		metalness: 0,
+		specularIntensity: 0.14,
+		transparent: true,
+		blending: THREE.AdditiveBlending,
+		depthWrite: false,
+	})
+	add(group, sheet(w - 0.2, h - 0.2, r - 0.1), shine, 0, 0, z + 0.006)
+	const black = new THREE.MeshBasicMaterial({color: 0x000000})
+	const eye = 780 * DP * 0.5 - 17 * DP
+	add(group, new THREE.CircleGeometry(0.185, 40), black, 0, eye, z + 0.004)
+	add(group, new THREE.CircleGeometry(0.07, 30), new THREE.MeshPhysicalMaterial({color: 0x0a1020, roughness: 0.05, clearcoat: 1}), 0, eye, z + 0.0045)
+
+	// Back: satin glass, with the mark set into it as slightly raised dots.
+	const back = new THREE.Group()
+	back.rotation.y = Math.PI
+	back.position.z = -d / 2
+	group.add(back)
+	const satin = new THREE.MeshPhysicalMaterial({color: tint.back, roughness: 0.5, metalness: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.35})
+	add(back, slab(w - 0.12, h - 0.12, r - 0.06, 0.06, 0.028, 5), satin, 0, 0, 0.006)
+	const mark = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.012, 20).rotateX(Math.PI / 2), metal(tint.frame, 0.18), dots.length)
+	const m = new THREE.Matrix4()
+	dots.forEach(([x, y, s], i) => mark.setMatrixAt(i, m.makeScale(s * 0.0078, s * 0.0078, 1).setPosition((x - 128) * 0.0078, (128 - y) * 0.0078 - 0.6, 0.04)))
+	back.add(mark)
+	for (const [i, y] of [5.9, 4.02, 2.14].entries()) {
+		const lens = new THREE.Group()
+		lens.position.set(-w / 2 + 1.42, y, 0.03)
+		back.add(lens)
+		// Seen from behind the lenses are on the left.
+		const ring = add(lens, new THREE.CylinderGeometry(0.72, 0.75, 0.2, 72, 1, true).rotateX(Math.PI / 2), metal(tint.frame, 0.16), 0, 0, 0.09)
+		ring.material.side = THREE.DoubleSide
+		add(lens, new THREE.TorusGeometry(0.69, 0.036, 16, 80), metal(tint.frame, 0.12), 0, 0, 0.19)
+		add(lens, new THREE.CircleGeometry(0.69, 72), new THREE.MeshPhysicalMaterial({color: 0x030304, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.01}), 0, 0, 0.17)
+		add(lens, new THREE.RingGeometry(0.33, 0.4, 60), metal(0x3a3a40, 0.3), 0, 0, 0.173)
+		add(
+			lens,
+			new THREE.SphereGeometry(i === 1 ? 0.3 : 0.26, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.22),
+			new THREE.MeshPhysicalMaterial({color: 0x0a1022, roughness: 0.02, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.7}),
+			0,
+			0,
+			0.172,
+		)
+	}
+	add(back, new THREE.CircleGeometry(0.2, 40), new THREE.MeshPhysicalMaterial({color: 0xfff3dd, roughness: 0.35, clearcoat: 1, emissive: 0x2a2015}), -w / 2 + 2.75, 5.35, 0.038)
+
+	// Sides: buttons, the aerial's plastic lines and the port.
+	const button = (len: number) => new THREE.CapsuleGeometry(0.105, len, 8, 20).scale(0.6, 1, 1)
+	add(group, button(1.9), metal(tint.frame, 0.2), w / 2 + 0.01, 3.3)
+	add(group, button(0.95), metal(tint.frame, 0.2), w / 2 + 0.01, 1.05)
+	const plastic = new THREE.MeshStandardMaterial({color: 0x141312, roughness: 0.6})
+	for (const s of [-1, 1]) for (const y of [5.55, -5.55]) add(group, new THREE.BoxGeometry(0.02, 0.075, d * 0.72), plastic, s * (w / 2 - 0.006), y)
+	add(group, new THREE.CapsuleGeometry(0.13, 0.62, 8, 20).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({color: 0x050505}), 0, -h / 2 + 0.115)
+	return {group, screen, close, patch, shine}
+}
+
+export type Laptop = ReturnType<typeof laptop>
+export function laptop() {
+	const group = new THREE.Group(),
+		lid = new THREE.Group(),
+		w = 31.4,
+		deep = 21.4,
+		grey = 0x35322f
+	const base = add(group, slab(w, deep, 0.9, 0.75, 0.16, 6).rotateX(-Math.PI / 2), metal(grey, 0.38), 0, -0.4, deep / 2)
+	base.name = 'base'
+	const key = new THREE.InstancedMesh(slab(1.62, 1.58, 0.2, 0.12, 0.04, 3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x0d0c0b, roughness: 0.55}), 14 * 5 - 0)
+	add(group, slab(27.6, 10.3, 0.4, 0.04, 0.012, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x161413, roughness: 0.7}), 0, -0.02, 7)
+	const m = new THREE.Matrix4()
+	for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) key.setMatrixAt(r * 14 + c, m.makeTranslation((c - 6.5) * 1.93, 0.05, 3.2 + r * 1.9))
+	group.add(key)
+	add(group, slab(11.4, 7, 0.4, 0.03, 0.01, 2).rotateX(-Math.PI / 2), metal(0x3c3936, 0.3), 0, -0.015, 16.6)
+	group.add(lid)
+	add(lid, slab(w, 20.6, 0.9, 0.42, 0.12, 6), metal(grey, 0.38), 0, 10.3, -0.2)
+	add(lid, slab(w - 0.2, 20.4, 0.8, 0.04, 0.015, 3), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.15, clearcoat: 1}), 0, 10.3, 0.02)
+	const screen = lit()
+	add(lid, sheet(LAPTOP.w, LAPTOP.h, 0.45), screen, 0, 10.45, 0.045)
+	const shine = new THREE.MeshPhysicalMaterial({color: 0, roughness: 0.12, specularIntensity: 0.12, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false})
+	add(lid, sheet(w - 0.3, 20.3, 0.8), shine, 0, 10.3, 0.05)
+	return {group, lid, screen}
+}
+
+/** Softboxes in a dark room. The long ones are what slides along the metal. */
+export function studio(renderer: THREE.WebGLRenderer) {
+	const room = new THREE.Scene()
+	const box = (x: number, y: number, z: number, w: number, h: number, power: number, color = 0xffffff) => {
+		const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide}))
+		m.position.set(x, y, z)
+		m.lookAt(0, 0, 0)
+		room.add(m)
+	}
+	box(-9, 3, 4, 1.6, 14, 9)
+	box(9, 2, 3, 1.1, 13, 7, 0xffe9dc)
+	box(0, 10, 0, 12, 2.4, 5)
+	box(4, 3, -10, 2, 12, 6, 0xff9b80)
+	box(-5, -2, -10, 1.4, 12, 5)
+	box(0, -9, 3, 10, 2, 0.8, 0xff6a4d)
+	const shell = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({color: 0x0c0a09, side: THREE.BackSide}))
+	room.add(shell)
+	const maker = new THREE.PMREMGenerator(renderer),
+		map = maker.fromScene(room, 0.012, 0.1, 100).texture
+	maker.dispose()
+	return map
+}
