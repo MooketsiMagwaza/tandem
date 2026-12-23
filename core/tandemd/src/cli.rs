@@ -266,13 +266,14 @@ pub async fn run() -> Result<()> {
             _ => hooks::update(&hooks::settings()?, matches!(action, Action::Install))?,
         },
         Command::Service { .. } => println!(
+            // The unit starts this very program, wherever it was installed. systemd reads % as its own.
             "[Unit]
 Description=Tandem laptop service
 After=network.target
 
 [Service]
 Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.local/bin/tandemd run --port {}
+ExecStart=\"{}\" run --port {}
 # Terminals run in tmux, which must survive a restart of this service.
 KillMode=process
 Restart=on-failure
@@ -281,6 +282,7 @@ UMask=0077
 
 [Install]
 WantedBy=default.target",
+            env::current_exe()?.display().to_string().replace('%', "%%"),
             args.port
         ),
         cmd => timeout(Duration::from_secs(18), query(&dir?, args.port, cmd))

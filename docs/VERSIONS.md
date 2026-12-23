@@ -1,6 +1,6 @@
 # Versions
 
-A tandem is a bicycle for two, so every release is named after a part of one, in alphabetical order. The number says what changed. The name is easier to remember.
+A tandem is a bicycle for two, so every release is named after something from cycling, in alphabetical order. The number says what changed. The name is easier to remember.
 
 | Number | Name | |
 |---|---|---|
@@ -26,4 +26,5 @@ After that: Hub, Inner tube, Jockey wheel, Kickstand, Lamp, Mudguard, Nut, Outer
 The phone app, the desktop app and the service always carry the same number, so "are both on 0.2?" is all anyone has to ask. A test fails when they differ.
 The protocol counts by itself (`v1`), because it changes far less often.
 
-Android also wants a whole number that only goes up: major × 10000 + minor × 100 + patch, so 0.1.0 is 100.
+Android also wants a whole number that only goes up: major × 1000000 + minor × 10000 + patch × 100, plus the candidate's number, or 99 for the
+release itself. So 0.1.0-rc.1 is 10001 and 0.1.0 is 10099.

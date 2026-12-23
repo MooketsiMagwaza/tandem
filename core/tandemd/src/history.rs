@@ -7,6 +7,8 @@ use std::{collections::VecDeque, io::Write, path::Path};
 const WEEK: i64 = 604800000;
 /// A pause shorter than this is one stretch of work, not two.
 const PAUSE: i64 = 300_000;
+/// Readings in a day, one every 30 seconds.
+const DAY: usize = 2880;
 const SAMPLES: &str = "samples.csv";
 const RUNS: &str = "runs.json";
 #[derive(Default)]
@@ -14,6 +16,8 @@ pub struct History {
     samples: VecDeque<Point>,
     runs: Vec<Run>,
     changed: bool,
+    /// Lines in the file, which keeps growing between the times it is rewritten.
+    lines: usize,
 }
 struct Point {
     at: i64,
@@ -92,11 +96,16 @@ impl History {
         }
         h.trim(now);
         h.samples.make_contiguous().sort_by_key(|p| p.at);
-        let all: String = h.samples.iter().map(Point::line).collect();
-        if crate::auth::save(&dir.join(SAMPLES), all.as_bytes()).is_ok() && h.keep(dir) {
+        if h.rewrite(dir).is_ok() && h.keep(dir) {
             let _ = std::fs::remove_file(old);
         }
         h
+    }
+    fn rewrite(&mut self, dir: &Path) -> std::io::Result<()> {
+        let all: String = self.samples.iter().map(Point::line).collect();
+        crate::auth::save(&dir.join(SAMPLES), all.as_bytes()).map_err(std::io::Error::other)?;
+        self.lines = self.samples.len();
+        Ok(())
     }
     fn trim(&mut self, now: i64) {
         self.samples.retain(|p| p.at > now - WEEK && p.at <= now);
@@ -107,9 +116,12 @@ impl History {
     fn keep(&self, dir: &Path) -> bool {
         serde_json::to_vec(&self.runs).is_ok_and(|v| crate::auth::save(&dir.join(RUNS), &v).is_ok())
     }
-    /// Adds the newest reading to the file. Writing the whole week every time would wear the disk.
+    /// Adds the newest reading to the file. Writing the whole week every time would wear the disk, so what is older
+    /// than a week is dropped about once a day.
     pub fn store(&mut self, dir: &Path) -> std::io::Result<()> {
-        if let Some(p) = self.samples.back() {
+        if self.lines > self.samples.len() + DAY {
+            self.rewrite(dir)?
+        } else if let Some(p) = self.samples.back() {
             use std::os::unix::fs::OpenOptionsExt;
             std::fs::OpenOptions::new()
                 .create(true)
@@ -117,6 +129,7 @@ impl History {
                 .mode(0o600)
                 .open(dir.join(SAMPLES))?
                 .write_all(p.line().as_bytes())?;
+            self.lines += 1;
         }
         if self.changed {
             self.changed = !self.keep(dir);
@@ -238,6 +251,25 @@ fn stretches_of_work() {
     h.observe(&[agent("work")], 5000 + PAUSE);
     assert_eq!(h.runs.len(), 2);
     assert_eq!(h.runs[0].end, Some(5000));
+}
+#[test]
+fn old_readings_leave_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = History::load(dir.path(), 0);
+    let mut most = 0;
+    // Nine days without a restart, at one reading every 30 seconds.
+    for n in 0..9 * DAY as i64 {
+        h.sample(&Stats {
+            at: n * 30_000,
+            cpu: Some(1.),
+            ..Default::default()
+        });
+        h.store(dir.path()).unwrap();
+        most = most.max(h.lines);
+    }
+    let text = std::fs::read_to_string(dir.path().join(SAMPLES)).unwrap();
+    assert_eq!(text.lines().count(), h.lines);
+    assert!(most <= 8 * DAY + 1);
 }
 #[test]
 fn nothing_private_on_disk() {

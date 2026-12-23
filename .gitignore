@@ -8,3 +8,6 @@ local.properties
 *.log
 .idea/
 dist/
+*.jks
+*.keystore
+*.p12

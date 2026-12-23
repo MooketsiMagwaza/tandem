@@ -137,7 +137,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         }
         s.link.routes.insert(key, id.clone());
         *s.connections.entry(id.clone()).or_default() += 1;
-        s.approvers += usize::from(can);
+        s.approvers[usize::from(id == "local")] += usize::from(can);
         if id != "local" {
             s.phones.entry(id.clone()).or_default().seen = Some(now());
             s.emit(Event::Phone)
@@ -344,7 +344,7 @@ struct Connection {
 impl Drop for Connection {
     fn drop(&mut self) {
         let mut s = self.shared.lock().unwrap();
-        s.approvers -= usize::from(self.can);
+        s.approvers[usize::from(self.id == "local")] -= usize::from(self.can);
         if let Some(count) = s.connections.get_mut(&self.id) {
             *count -= 1;
             if *count == 0 {
@@ -393,7 +393,7 @@ async fn hook(
         if input["hook_event_name"] != "PermissionRequest" {
             return Ok(Json(Value::Null).into_response());
         }
-        s.mode == proto::Mode::Auto && s.approvers > 0
+        s.mode == proto::Mode::Auto && s.approvers() > 0
     };
     // Recheck the lock before disclosing tool input, even between scheduled samples.
     let idle = if auto {
@@ -411,7 +411,7 @@ async fn hook(
             s.emit(Event::All(s.away()));
         }
         let active = s.active();
-        let count = s.approvers;
+        let count = s.approvers();
         let pair = s.pending.begin(&input, active, count);
         if pair.is_some() {
             s.emit(Event::Agents)
@@ -539,7 +539,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         link: Default::default(),
         watchers: 0,
         connections: Default::default(),
-        approvers: 0,
+        approvers: [0; 2],
         phones: Default::default(),
         terms: Default::default(),
         pending: Default::default(),

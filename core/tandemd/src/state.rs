@@ -47,7 +47,8 @@ pub struct State {
     pub mode: Mode,
     pub idle: bool,
     pub connections: HashMap<String, usize>,
-    pub approvers: usize,
+    /// Open connections that can answer a request: from phones, then from this laptop.
+    pub approvers: [usize; 2],
     pub phones: HashMap<String, SharedPhone>,
     pub terms: BTreeMap<u64, crate::terminal::Open>,
     pub pending: Requests,
@@ -117,6 +118,7 @@ impl State {
         let agents = agents.map(|mut list| {
             for a in list.iter_mut().filter(|_| hide) {
                 a.command = None;
+                a.approval = None;
             }
             for a in list
                 .iter_mut()
@@ -183,8 +185,18 @@ impl State {
     fn keep(&self, name: &str, value: &impl serde::Serialize) -> bool {
         serde_json::to_vec(value).is_ok_and(|v| auth::save(&self.dir.join(name), &v).is_ok())
     }
+    /// A request shows what an agent wants to run. Without sharing no phone may see that, so none can answer.
+    pub fn approvers(&self) -> usize {
+        let [phones, laptop] = self.approvers;
+        laptop
+            + if self.sharing == Sharing::Off {
+                0
+            } else {
+                phones
+            }
+    }
     pub fn expire(&mut self) {
-        for id in self.pending.expired(self.active() && self.approvers > 0) {
+        for id in self.pending.expired(self.active() && self.approvers() > 0) {
             self.decide(&id, None, None);
         }
     }
@@ -217,6 +229,9 @@ impl State {
                 approval_id,
                 decision,
             } if can => {
+                if !local && self.sharing == Sharing::Off {
+                    return denied();
+                }
                 if !self.active() {
                     return Some(error("gone"));
                 }
@@ -349,6 +364,7 @@ impl State {
                     return bad();
                 }
                 self.sharing = agents;
+                self.expire();
                 self.emit(Event::All(json!({"type":"sharing","agents":agents})));
                 self.emit(Event::Agents)
             }

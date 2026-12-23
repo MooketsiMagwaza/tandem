@@ -382,6 +382,30 @@ async fn protocol() {
     );
     send(&mut desk, json!({"type":"set_away","mode":"on"})).await;
     read(&mut desk, "away").await;
+    // With conversations kept to the laptop, a request stays there too: nothing reaches the phone, and nobody waits for it.
+    send(&mut desk, json!({"type":"set_sharing","agents":"off"})).await;
+    while read(&mut phone, "sharing").await["agents"] != "off" {}
+    let out = hook(temp.path(), port).wait_with_output().unwrap();
+    assert!(out.stdout.is_empty(), "the laptop's own prompt takes over");
+    // Switched off while a request is waiting, it is withdrawn.
+    send(&mut desk, json!({"type":"set_sharing","agents":"read"})).await;
+    while read(&mut phone, "sharing").await["agents"] != "read" {}
+    let request = hook(temp.path(), port);
+    while !read(&mut phone, "agents")
+        .await
+        .to_string()
+        .contains("expires_at")
+    {}
+    send(&mut desk, json!({"type":"set_sharing","agents":"off"})).await;
+    assert_eq!(read(&mut phone, "decided").await["decision"], "expired");
+    assert!(
+        !read(&mut phone, "agents")
+            .await
+            .to_string()
+            .contains("expires_at")
+    );
+    assert!(request.wait_with_output().is_ok());
+    send(&mut desk, json!({"type":"set_sharing","agents":"read"})).await;
     let request = hook(temp.path(), port);
     let id = loop {
         let v = read(&mut phone, "agents").await;
