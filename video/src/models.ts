@@ -49,8 +49,8 @@ const add = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x =
 	return mesh
 }
 
-/** A screen gives its own light, so it is not lit. The level fades it in from black. */
-export const lit = () => new THREE.MeshBasicMaterial({color: 0, toneMapped: false})
+/** A screen gives its own light, so it is not lit. */
+export const lit = () => new THREE.MeshBasicMaterial({color: 0xffffff, toneMapped: false})
 
 export type Phone = ReturnType<typeof phone>
 export function phone(tint: {frame: number; back: number}, dots: [number, number, number][]) {

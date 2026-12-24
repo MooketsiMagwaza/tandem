@@ -1,10 +1,10 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
-import {AbsoluteFill, Audio, Img, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
-import {captions, clamp, closeups, DESK_FROM, ease, FINALE, LEAD, mix, over, PHONE_FROM} from './direction'
+import {AbsoluteFill, Audio, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
+import {captions, clamp, closeups, colours, DESK_FROM, deskAt, ease, FINALE, mix, over, takeAt} from './direction'
 import {Stage, type Finger, type Pictures} from './stage'
 
-type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; second: number; desk: number}
-type Setting = {take: Take; dots: [number, number, number][]}
+type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; desk: number}
+type Setting = {take: Take; digits: [number, number][]}
 
 const load = async (path: string) => {
 	const r = await fetch(staticFile(path))
@@ -15,13 +15,12 @@ const name = (folder: string, n: number) => `film/${folder}/${String(n).padStart
 const fonts = ['Inter', 'Doto'].map((family) => new FontFace(family, `url(${staticFile(`fonts/${family.toLowerCase()}.woff2`)})`, {weight: '100 900'}))
 
 async function pictures(f: number, take: Take): Promise<Pictures> {
-	const p = f - PHONE_FROM,
+	const p = Math.min(Math.round(takeAt(f)), take.frames - 1),
 		out: Pictures = {},
 		jobs: Promise<unknown>[] = []
-	const get = (key: 'phone' | 'second' | 'desk', path: string) => jobs.push(load(path).then((i) => (out[key] = i)))
-	if (p >= 0) get('phone', name('phone', Math.min(p, take.frames - 1)))
-	if (p >= 0 && f < 375) get('second', name('second', Math.min(p, take.second - 1)))
-	if (f >= DESK_FROM - 40) get('desk', name('desktop', Math.min(Math.max(0, f - DESK_FROM), take.desk - 1)))
+	const get = (key: 'phone' | 'desk', path: string) => jobs.push(load(path).then((i) => (out[key] = i)))
+	get('phone', name('phone', p))
+	if (f >= DESK_FROM - 40) get('desk', name('desktop', clamp(deskAt(f), 0, take.desk - 1)))
 	for (const [folder, c] of Object.entries(closeups)) {
 		const from = take.marks[c.from]
 		if (p >= from && p < take.marks[c.to]) jobs.push(load(name(folder, p - from)).then((image) => (out.close = {image, y: c.y, h: c.h})))
@@ -29,9 +28,9 @@ async function pictures(f: number, take: Take): Promise<Pictures> {
 	await Promise.all(jobs)
 	return out
 }
-/** Where the lit dots of the first chart on Day are, in dp, for the agent's orb to land on. */
-async function chart(take: Take) {
-	const image = await load(name('day', 72)),
+/** Places in dp where a close-up shows what [wanted] looks for, spread evenly. Loose dots land on them. */
+async function spots(folder: keyof typeof closeups, n: number, [left, top, right, bottom]: number[], count: number, wanted: (r: number, g: number, b: number) => boolean) {
+	const image = await load(name(folder, n)),
 		c = new OffscreenCanvas(image.width, image.height),
 		x = c.getContext('2d', {willReadFrequently: true})!,
 		scale = image.width / 360,
@@ -42,15 +41,17 @@ async function chart(take: Take) {
 	x.drawImage(image, 0, 0)
 	image.close()
 	const {data} = x.getImageData(0, 0, c.width, c.height)
-	for (let i = 0; i < 60000 && found.length < 900; i++) {
-		const px = Math.floor(((i * 0.7548776662) % 1) * c.width),
-			py = Math.floor((348 + ((i * 0.5698402909) % 1) * 200) * scale),
+	for (let i = 0; i < 90000 && found.length < count; i++) {
+		const px = Math.floor((left + ((i * 0.7548776662) % 1) * (right - left)) * scale),
+			py = Math.floor((top + ((i * 0.5698402909) % 1) * (bottom - top)) * scale),
 			at = (py * c.width + px) * 4
-		if (data[at] > 200 && data[at + 1] < 150 && data[at + 2] < 130) found.push([px / scale, py / scale + closeups.day.y])
+		if (wanted(data[at], data[at + 1], data[at + 2])) found.push([px / scale, py / scale + closeups[folder].y])
 	}
-	if (!take.frames || found.length < 100) throw new Error('No chart in the pictures of Day')
+	if (found.length < 100) throw new Error(`Nothing to land on in the pictures of ${folder}`)
 	return found
 }
+const chart = () => spots('day', 72, [0, 348, 360, 548], 900, (r, g, b) => r > 200 && g < 150 && b < 130)
+const digits = () => spots('hero', 0, [20, 60, 340, 250], 1500, (r, g, b) => r < 110 && g < 50 && b < 50)
 /** The finger, fading in as it lands and out as it leaves. */
 function finger(p: number, take: Take): Finger {
 	const until = take.finger.findLastIndex((t) => t[0] <= p)
@@ -66,10 +67,10 @@ function finger(p: number, take: Take): Finger {
 }
 
 /** One title at a time. In between, the old and the new are blurred together and cut out again, so one melts into the other. */
-const Title: React.FC<{f: number; titles: [number, string][]}> = ({f, titles}) => {
+const Title: React.FC<{f: number; titles: [number, string][]; middle: boolean}> = ({f, titles, middle}) => {
 	const n = titles.findLastIndex(([at]) => f >= at),
-		k = n ? clamp((f - titles[n][0]) / 30) : 1,
-		one = (part: number): React.CSSProperties => ({position: 'absolute', left: 0, top: 0, whiteSpace: 'nowrap', opacity: Math.pow(part, 0.4), filter: part < 1 ? `blur(${Math.min(60, 7 / Math.max(part, 0.01) - 7)}px)` : undefined})
+		k = n ? clamp((f - titles[n][0]) / 18) : 1,
+		one = (part: number): React.CSSProperties => ({position: 'absolute', left: middle ? '50%' : 0, transform: middle ? 'translateX(-50%)' : undefined, top: 0, whiteSpace: 'nowrap', opacity: Math.pow(part, 0.4), filter: part < 1 ? `blur(${Math.min(60, 7 / Math.max(part, 0.01) - 7)}px)` : undefined})
 	return (
 		<div style={{position: 'relative', height: 92, fontSize: 88, fontWeight: 600, letterSpacing: '-0.04em', lineHeight: '92px', filter: k < 1 ? 'url(#melt)' : undefined}}>
 			{k < 1 && <div style={one(1 - ease(k))}>{titles[n - 1][1]}</div>}
@@ -87,91 +88,96 @@ const Words: React.FC<{f: number; w: number}> = ({f, w}) => (
 		{captions.map((c) => {
 			if (f < c.from || f > c.to) return null
 			const line = (late: number): React.CSSProperties => {
-				const k = over(f, c.from + late, c.from + late + 24),
-					gone = over(f, c.to - 16, c.to)
-				return {opacity: k * (1 - gone), transform: `translateY(${(1 - k) * 34 - gone * 16}px)`, filter: k < 1 || gone ? `blur(${(1 - k) * 8 + gone * 6}px)` : undefined}
+				const k = over(f, c.from + late, c.from + late + 16),
+					gone = over(f, c.to - 10, c.to)
+				return {opacity: k * (1 - gone), transform: `translateY(${(1 - k) * 26 - gone * 12}px)`, filter: k < 1 || gone ? `blur(${(1 - k) * 8 + gone * 6}px)` : undefined}
 			}
 			return (
-				<div key={c.from} style={{position: 'absolute', top: 0, bottom: 0, width: w * 0.29, [c.side]: w * 0.065, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#f5efe7'}}>
-					<div style={line(0)}><Title f={f} titles={c.titles} /></div>
-					<div style={{fontSize: 33, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 20, color: '#aca298', ...line(9)}}>{c.line}</div>
+				<div key={c.from} style={{position: 'absolute', top: 0, bottom: 0, width: w * 0.29, ...(c.side === 'top' ? {left: 0, width: w, paddingTop: 64, alignItems: 'center'} : {[c.side]: w * 0.065, justifyContent: 'center'}), display: 'flex', flexDirection: 'column', color: (Array.isArray(c.dark) ? f >= c.dark[0] && f < c.dark[1] : c.dark) ? colours.INK : colours.BONE}}>
+					<div style={line(0)}><Title f={f} titles={c.titles} middle={c.side === 'top'} /></div>
+					<div style={{fontSize: 33, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 20, opacity: 0.8}}><div style={line(6)}>{c.line}</div></div>
 				</div>
 			)
 		})}
 	</>
 )
 
-/** The laptop's lit dots let go of the glass and settle as the name. */
-const Ending: React.FC<{f: number; stage: Stage | null; w: number; h: number; ready: boolean}> = ({f, stage, w, h, ready}) => {
+const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
+const LINE = 'Your laptop and your phone, each able to see the other.'
+/** The name, in dots. They fly from here into the phone at the start, and come back from the laptop at the end. */
+const Name: React.FC<{f: number; stage: Stage; digits: [number, number][]; w: number; h: number}> = ({f, stage, digits, w, h}) => {
 	const ref = useRef<HTMLCanvasElement>(null)
+	const late = f >= FINALE - 4,
+		shown = f < 140 || late,
+		left = w * 0.075
 	const dots = useMemo(() => {
-		if (!ready || !stage || f < FINALE - 4) return null
-		const c = document.createElement('canvas'),
-			step = 7.4,
-			cols = 150,
-			rows = 34
+		const cols = 124,
+			rows = 34,
+			step = 6.9,
+			c = document.createElement('canvas')
 		c.width = cols
 		c.height = rows
 		const x = c.getContext('2d', {willReadFrequently: true})!
 		x.font = '700 32px Inter'
 		x.letterSpacing = '-0.6px'
-		x.textAlign = 'center'
-		x.fillText('Tandem', cols / 2, 27)
+		x.fillText('Tandem', 0, 27)
 		const alpha = x.getImageData(0, 0, cols, rows).data,
-			out: {x: number; y: number; r: number; fx: number; fy: number; late: number; bend: number}[] = []
-		const lit: [number, number, number][] = []
-		for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+			out: {x: number; y: number; r: number; u: number}[] = []
+		// Column by column, so that none of them has to cross another.
+		for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
 			const a = alpha[(j * cols + i) * 4 + 3] / 255
-			if (a > 0.3) lit.push([i, j, a])
+			if (a > 0.3) out.push({x: left + i * step, y: h * 0.47 + (j - rows / 2) * step, r: step * 0.46 * (0.55 + 0.45 * a), u: i / cols})
 		}
-		const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
-		// Every dot starts on the chart that is on the laptop, column for column, so none of them has to cross another.
-		lit.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-		lit.forEach(([i, j, a], n) => {
-			const u = n / lit.length,
-				[fx, fy] = stage.fromDesk(FINALE, 0.34 + Math.floor(u * 48) / 48 * 0.62, 0.86 - noise(n + 1) * (0.25 + 0.4 * noise(Math.floor(u * 48) + 9)))
-			out.push({x: w / 2 + (i - cols / 2) * step, y: h * 0.53 + (j - rows / 2) * step, r: step * 0.46 * (0.55 + 0.45 * a), fx, fy, late: u * 26 + noise(n + 5) * 22, bend: (noise(n + 11) - 0.5) * 150})
-		})
 		return out
-	}, [ready, stage, f >= FINALE - 4, w, h])
+	}, [w, h])
+	const marks = useMemo(() => [...digits].sort((a, b) => a[0] - b[0]), [digits])
 	useLayoutEffect(() => {
 		const x = ref.current?.getContext('2d')
 		if (!x) return
 		x.clearRect(0, 0, w, h)
-		if (!dots) return
-		x.fillStyle = '#ff4b2b'
-		x.beginPath()
-		for (const d of dots) {
-			const t = f - FINALE - d.late,
-				k = ease(t / 78),
-				born = clamp(t / 10 + 0.4),
-				lift = Math.sin(k * Math.PI)
-			// Once they are home a slow swell runs through them, the way it does in the app.
-			const calm = over(f, FINALE + 90, FINALE + 130),
-				px = mix(d.fx, d.x, k) + lift * d.bend * 0.6 + Math.sin(f * 0.035 + d.y * 0.03) * 1.1 * calm,
-				py = mix(d.fy, d.y, k) - lift * (90 + d.bend) + Math.sin(f * 0.028 + d.x * 0.012) * 1.6 * calm,
-				r = mix(3, d.r, k) * born
-			x.moveTo(px + r, py)
-			x.arc(px, py, r, 0, 7)
-		}
-		x.fill()
-	}, [dots, f, w, h])
-	const k = over(f, FINALE + 92, FINALE + 132),
-		k2 = over(f, FINALE + 104, FINALE + 146)
+		if (!shown) return
+		const land = late ? [] : stage.fromPhone(f, dots.map((_, n) => marks[Math.floor((n / dots.length) * marks.length)]))
+		const bars = late ? dots.map((d, n) => stage.fromDesk(FINALE, 0.34 + Math.floor(d.u * 48) / 48 * 0.62, 0.86 - noise(n + 1) * (0.25 + 0.4 * noise(Math.floor(d.u * 48) + 9)))) : []
+		dots.forEach((d, n) => {
+			let px = d.x,
+				py = d.y,
+				r = d.r
+			if (late) {
+				const k = ease((f - FINALE - d.u * 16 - noise(n + 5) * 12) / 52),
+					lift = Math.sin(k * Math.PI)
+				px = mix(bars[n][0], d.x, k) + lift * (noise(n + 11) - 0.5) * 90
+				py = mix(bars[n][1], d.y, k) - lift * (90 + noise(n + 11) * 120)
+				r = mix(3, d.r, k) * clamp((f - FINALE) / 6 + 0.4)
+				x.fillStyle = `rgb(${mix(255, 18, k)},${mix(75, 16, k)},${mix(43, 14, k)})`
+			} else {
+				// In from the left, one column after the other, each a touch too big at first.
+				const born = clamp((f + 6 - d.u * 26) / 9),
+					k = ease((f - 88 - (1 - d.u) * 10 - noise(n + 5) * 8) / 26),
+					lift = Math.sin(k * Math.PI)
+				r *= born * (1 + 0.55 * Math.sin(born * Math.PI))
+				px = mix(d.x, land[n][0], k)
+				py = mix(d.y, land[n][1], k) - lift * (40 + noise(n + 11) * 90)
+				r = mix(r, 8, k) * (1 - over(f, 124, 136))
+				x.fillStyle = colours.INK
+			}
+			x.beginPath()
+			x.arc(px, py, Math.max(0, r), 0, 7)
+			x.fill()
+		})
+	}, [f, dots, marks, stage, w, h])
+	const k = late ? over(f, FINALE + 62, FINALE + 80) : over(f, 44, 60) * (1 - over(f, 84, 96)),
+		row = (size: number, top: number, opacity: number): React.CSSProperties => ({position: 'absolute', left, top, fontSize: size, letterSpacing: '-0.012em', color: colours.INK, opacity: opacity * k, transform: `translateY(${(1 - k) * 14}px)`})
 	return (
 		<>
-			<canvas ref={ref} width={w} height={h} style={{position: 'absolute', opacity: over(f, FINALE - 4, FINALE + 6)}} />
-			<Img src={staticFile('tandem.svg')} style={{position: 'absolute', left: w / 2 - 66, top: h * 0.2, width: 132, opacity: k, transform: `scale(${mix(0.86, 1, k)})`}} />
-			<div style={{position: 'absolute', top: h * 0.71, width: '100%', textAlign: 'center', fontSize: 34, letterSpacing: '-0.012em', color: '#f5efe7', opacity: k2, transform: `translateY(${(1 - k2) * 18}px)`}}>
-				Your laptop and your phone, each able to see the other.
-			</div>
-			<div style={{position: 'absolute', bottom: 44, width: '100%', textAlign: 'center', fontSize: 19, color: '#8a8178', opacity: k2}}>Filmed from the app’s own demo. Sample data throughout.</div>
+			<canvas ref={ref} width={w} height={h} style={{position: 'absolute'}} />
+			<div style={row(33, h * 0.61, 0.85)}>{LINE}</div>
+			{late && <div style={row(22, h * 0.61 + 58, 0.6)}>Linux and Android. Filmed from the apps’ own demo, with sample data.</div>}
 		</>
 	)
 }
 
 export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
-	const f = useCurrentFrame() - LEAD,
+	const f = useCurrentFrame(),
 		{width, height} = useVideoConfig()
 	const canvas = useRef<HTMLCanvasElement>(null),
 		stage = useRef<Stage | null>(null)
@@ -182,8 +188,8 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 			for (const font of fonts) document.fonts.add(await font.load())
 			const [take, svg] = await Promise.all([fetch(staticFile('film/take.json')).then((r) => r.json()), fetch(staticFile('tandem.svg')).then((r) => r.text())])
 			const dots = [...svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => [+m[1], +m[2], +m[3]] as [number, number, number])
-			stage.current = new Stage(canvas.current!, width, height, dots, await chart(take))
-			set({take, dots})
+			stage.current = new Stage(canvas.current!, width, height, dots, await chart())
+			set({take, digits: await digits()})
 			continueRender(starting)
 		}
 		go().catch(cancelRender)
@@ -194,8 +200,8 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 		let stale = false
 		pictures(f, setting.take)
 			.then((p) => {
-				if (!stale) stage.current!.draw(f, p, f >= PHONE_FROM ? finger(f - PHONE_FROM, setting.take) : null)
-				for (const i of [p.phone, p.second, p.desk, p.close?.image]) i?.close()
+				if (!stale) stage.current!.draw(f, p, finger(takeAt(f), setting.take))
+				for (const i of [p.phone, p.desk, p.close?.image]) i?.close()
 				continueRender(wait)
 			})
 			.catch(cancelRender)
@@ -204,10 +210,10 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 		}
 	}, [f, setting])
 	return (
-		<AbsoluteFill style={{background: '#0a0807', fontFamily: 'Inter'}}>
+		<AbsoluteFill style={{background: colours.BONE, fontFamily: 'Inter'}}>
 			<canvas ref={canvas} width={width} height={height} />
 			<Words f={f} w={width} />
-			{f >= FINALE - 4 && <Ending f={f} stage={stage.current} w={width} h={height} ready={!!setting} />}
+			{setting && stage.current && <Name f={f} stage={stage.current} digits={setting.digits} w={width} h={height} />}
 			{sound && <Audio src={staticFile('film/sound.wav')} />}
 		</AbsoluteFill>
 	)
