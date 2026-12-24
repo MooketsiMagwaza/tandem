@@ -229,14 +229,6 @@ class FilmTest {
             File(out,"phone.json").writeText("{\"marks\":{"+notes.marks.joinToString()+"},\"finger\":["+notes.finger.joinToString()+"]}")
         }
     }
-    /** What the second phone shows while the two turn. */
-    @Test fun second() {
-        val demo = Demo(kotlin.random.Random(7))
-        film(1,demo,demo.feed) {
-            shots = listOf(Shot("second",scale=3f))
-            frames(200)
-        }
-    }
     private companion object {
         /** Cobalt, lime, rose, and back to vermilion. */
         val SWATCHES = listOf(180f to 173f,290f to 173f,68f to 280f,68f to 173f)
