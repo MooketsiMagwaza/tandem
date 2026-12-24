@@ -1,6 +1,6 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {AbsoluteFill, Audio, Img, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
-import {captions, clamp, closeups, DESK_FROM, ease, FINALE, mix, over, PHONE_FROM} from './direction'
+import {captions, clamp, closeups, DESK_FROM, ease, FINALE, LEAD, mix, over, PHONE_FROM} from './direction'
 import {Stage, type Finger, type Pictures} from './stage'
 
 type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; second: number; desk: number}
@@ -21,13 +21,35 @@ async function pictures(f: number, take: Take): Promise<Pictures> {
 	const get = (key: 'phone' | 'second' | 'desk', path: string) => jobs.push(load(path).then((i) => (out[key] = i)))
 	if (p >= 0) get('phone', name('phone', Math.min(p, take.frames - 1)))
 	if (p >= 0 && f < 375) get('second', name('second', Math.min(p, take.second - 1)))
-	if (f >= DESK_FROM) get('desk', name('desktop', Math.min(f - DESK_FROM, take.desk - 1)))
+	if (f >= DESK_FROM - 40) get('desk', name('desktop', Math.min(Math.max(0, f - DESK_FROM), take.desk - 1)))
 	for (const [folder, c] of Object.entries(closeups)) {
 		const from = take.marks[c.from]
 		if (p >= from && p < take.marks[c.to]) jobs.push(load(name(folder, p - from)).then((image) => (out.close = {image, y: c.y, h: c.h})))
 	}
 	await Promise.all(jobs)
 	return out
+}
+/** Where the lit dots of the first chart on Day are, in dp, for the agent's orb to land on. */
+async function chart(take: Take) {
+	const image = await load(name('day', 72)),
+		c = new OffscreenCanvas(image.width, image.height),
+		x = c.getContext('2d', {willReadFrequently: true})!,
+		scale = image.width / 360,
+		found: [number, number][] = []
+	// Pictures are loaded upside down for the 3D side.
+	x.translate(0, image.height)
+	x.scale(1, -1)
+	x.drawImage(image, 0, 0)
+	image.close()
+	const {data} = x.getImageData(0, 0, c.width, c.height)
+	for (let i = 0; i < 60000 && found.length < 900; i++) {
+		const px = Math.floor(((i * 0.7548776662) % 1) * c.width),
+			py = Math.floor((348 + ((i * 0.5698402909) % 1) * 200) * scale),
+			at = (py * c.width + px) * 4
+		if (data[at] > 200 && data[at + 1] < 150 && data[at + 2] < 130) found.push([px / scale, py / scale + closeups.day.y])
+	}
+	if (!take.frames || found.length < 100) throw new Error('No chart in the pictures of Day')
+	return found
 }
 /** The finger, fading in as it lands and out as it leaves. */
 function finger(p: number, take: Take): Finger {
@@ -43,19 +65,36 @@ function finger(p: number, take: Take): Finger {
 	return {x: last[1], y: last[2]!, k: clamp((p - take.finger[first][0] + 1) / 8)}
 }
 
+/** One title at a time. In between, the old and the new are blurred together and cut out again, so one melts into the other. */
+const Title: React.FC<{f: number; titles: [number, string][]}> = ({f, titles}) => {
+	const n = titles.findLastIndex(([at]) => f >= at),
+		k = n ? clamp((f - titles[n][0]) / 30) : 1,
+		one = (part: number): React.CSSProperties => ({position: 'absolute', left: 0, top: 0, whiteSpace: 'nowrap', opacity: Math.pow(part, 0.4), filter: part < 1 ? `blur(${Math.min(60, 7 / Math.max(part, 0.01) - 7)}px)` : undefined})
+	return (
+		<div style={{position: 'relative', height: 92, fontSize: 88, fontWeight: 600, letterSpacing: '-0.04em', lineHeight: '92px', filter: k < 1 ? 'url(#melt)' : undefined}}>
+			{k < 1 && <div style={one(1 - ease(k))}>{titles[n - 1][1]}</div>}
+			<div style={one(ease(k))}>{titles[n][1]}</div>
+		</div>
+	)
+}
 const Words: React.FC<{f: number; w: number}> = ({f, w}) => (
 	<>
+		<svg width={0} height={0} style={{position: 'absolute'}}>
+			<filter id="melt" x="-20%" y="-60%" width="180%" height="220%">
+				<feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -10" />
+			</filter>
+		</svg>
 		{captions.map((c) => {
 			if (f < c.from || f > c.to) return null
 			const line = (late: number): React.CSSProperties => {
-				const k = over(f, c.from + late, c.from + late + 40),
-					gone = over(f, c.to - 24, c.to)
-				return {opacity: k * (1 - gone), transform: `translateY(${(1 - k) * 34 - gone * 16}px)`, filter: `blur(${(1 - k) * 8 + gone * 6}px)`}
+				const k = over(f, c.from + late, c.from + late + 24),
+					gone = over(f, c.to - 16, c.to)
+				return {opacity: k * (1 - gone), transform: `translateY(${(1 - k) * 34 - gone * 16}px)`, filter: k < 1 || gone ? `blur(${(1 - k) * 8 + gone * 6}px)` : undefined}
 			}
 			return (
-				<div key={c.title} style={{position: 'absolute', top: 0, bottom: 0, width: w * 0.29, [c.side]: w * 0.065, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#f5efe7'}}>
-					<div style={{fontSize: 82, fontWeight: 600, letterSpacing: '-0.04em', lineHeight: 1.04, ...line(0)}}>{c.title}</div>
-					<div style={{fontSize: 33, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 24, color: '#aca298', ...line(9)}}>{c.line}</div>
+				<div key={c.from} style={{position: 'absolute', top: 0, bottom: 0, width: w * 0.29, [c.side]: w * 0.065, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#f5efe7'}}>
+					<div style={line(0)}><Title f={f} titles={c.titles} /></div>
+					<div style={{fontSize: 33, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 20, color: '#aca298', ...line(9)}}>{c.line}</div>
 				</div>
 			)
 		})}
@@ -132,7 +171,7 @@ const Ending: React.FC<{f: number; stage: Stage | null; w: number; h: number; re
 }
 
 export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
-	const f = useCurrentFrame(),
+	const f = useCurrentFrame() - LEAD,
 		{width, height} = useVideoConfig()
 	const canvas = useRef<HTMLCanvasElement>(null),
 		stage = useRef<Stage | null>(null)
@@ -143,7 +182,7 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 			for (const font of fonts) document.fonts.add(await font.load())
 			const [take, svg] = await Promise.all([fetch(staticFile('film/take.json')).then((r) => r.json()), fetch(staticFile('tandem.svg')).then((r) => r.text())])
 			const dots = [...svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map((m) => [+m[1], +m[2], +m[3]] as [number, number, number])
-			stage.current = new Stage(canvas.current!, width, height, dots)
+			stage.current = new Stage(canvas.current!, width, height, dots, await chart(take))
 			set({take, dots})
 			continueRender(starting)
 		}

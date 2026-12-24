@@ -6,7 +6,7 @@ export const DP = 6.62 / 360
 export const PHONE = {w: 7.02, h: 14.72, d: 0.76, r: 1.02}
 export const LAPTOP = {w: 30.4, h: 19, screenY: 0}
 
-const rounded = (w: number, h: number, r: number) => {
+export const rounded = (w: number, h: number, r: number) => {
 	const s = new THREE.Shape(),
 		x = w / 2,
 		y = h / 2
@@ -22,14 +22,14 @@ const rounded = (w: number, h: number, r: number) => {
 	return s
 }
 /** A rounded sheet whose picture runs from 0 to 1 across it. */
-const sheet = (w: number, h: number, r: number) => {
+export const sheet = (w: number, h: number, r: number) => {
 	const g = new THREE.ShapeGeometry(rounded(w, h, r), 24),
 		p = g.attributes.position,
 		uv = g.attributes.uv
 	for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5)
 	return g
 }
-const slab = (w: number, h: number, r: number, d: number, bevel: number, soft = 10) => {
+export const slab = (w: number, h: number, r: number, d: number, bevel: number, soft = 10) => {
 	const g = new THREE.ExtrudeGeometry(rounded(w - bevel * 2, h - bevel * 2, r - bevel), {
 		depth: d - bevel * 2,
 		bevelEnabled: true,
@@ -41,7 +41,7 @@ const slab = (w: number, h: number, r: number, d: number, bevel: number, soft = 
 	g.translate(0, 0, -d / 2 + bevel)
 	return g
 }
-const metal = (color: number, roughness = 0.27) => new THREE.MeshPhysicalMaterial({color, metalness: 1, roughness})
+export const metal = (color: number, roughness = 0.27) => new THREE.MeshPhysicalMaterial({color, metalness: 1, roughness})
 const add = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
 	const mesh = new THREE.Mesh(g, m)
 	mesh.position.set(x, y, z)
@@ -50,7 +50,7 @@ const add = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x =
 }
 
 /** A screen gives its own light, so it is not lit. The level fades it in from black. */
-const lit = () => new THREE.MeshBasicMaterial({color: 0, toneMapped: false})
+export const lit = () => new THREE.MeshBasicMaterial({color: 0, toneMapped: false})
 
 export type Phone = ReturnType<typeof phone>
 export function phone(tint: {frame: number; back: number}, dots: [number, number, number][]) {
@@ -68,9 +68,9 @@ export function phone(tint: {frame: number; back: number}, dots: [number, number
 	const patch = add(group, new THREE.PlaneGeometry(1, 1), close, 0, 0, z + 0.002)
 	const shine = new THREE.MeshPhysicalMaterial({
 		color: 0,
-		roughness: 0.05,
+		roughness: 0.3,
 		metalness: 0,
-		specularIntensity: 0.14,
+		specularIntensity: 0.1,
 		transparent: true,
 		blending: THREE.AdditiveBlending,
 		depthWrite: false,
@@ -111,7 +111,7 @@ export function phone(tint: {frame: number; back: number}, dots: [number, number
 			0.172,
 		)
 	}
-	add(back, new THREE.CircleGeometry(0.2, 40), new THREE.MeshPhysicalMaterial({color: 0xfff3dd, roughness: 0.35, clearcoat: 1, emissive: 0x2a2015}), -w / 2 + 2.75, 5.35, 0.038)
+	add(back, new THREE.CircleGeometry(0.2, 40), new THREE.MeshPhysicalMaterial({color: 0xfff3dd, roughness: 0.35, clearcoat: 1}), -w / 2 + 2.75, 5.35, 0.038)
 
 	// Sides: buttons, the aerial's plastic lines and the port.
 	const button = (len: number) => new THREE.CapsuleGeometry(0.105, len, 8, 20).scale(0.6, 1, 1)
@@ -127,26 +127,74 @@ export type Laptop = ReturnType<typeof laptop>
 export function laptop() {
 	const group = new THREE.Group(),
 		lid = new THREE.Group(),
+		deck = new THREE.Group(),
 		w = 31.4,
 		deep = 21.4,
 		grey = 0x35322f
-	const base = add(group, slab(w, deep, 0.9, 0.75, 0.16, 6).rotateX(-Math.PI / 2), metal(grey, 0.38), 0, -0.4, deep / 2)
+	const base = add(deck, slab(w, deep, 0.9, 0.75, 0.16, 6).rotateX(-Math.PI / 2), metal(grey, 0.38), 0, -0.4, deep / 2)
 	base.name = 'base'
 	const key = new THREE.InstancedMesh(slab(1.62, 1.58, 0.2, 0.12, 0.04, 3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x0d0c0b, roughness: 0.55}), 14 * 5 - 0)
-	add(group, slab(27.6, 10.3, 0.4, 0.04, 0.012, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x161413, roughness: 0.7}), 0, -0.02, 7)
+	add(deck, slab(27.6, 10.3, 0.4, 0.04, 0.012, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x161413, roughness: 0.7}), 0, -0.02, 7)
 	const m = new THREE.Matrix4()
 	for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) key.setMatrixAt(r * 14 + c, m.makeTranslation((c - 6.5) * 1.93, 0.05, 3.2 + r * 1.9))
-	group.add(key)
-	add(group, slab(11.4, 7, 0.4, 0.03, 0.01, 2).rotateX(-Math.PI / 2), metal(0x3c3936, 0.3), 0, -0.015, 16.6)
+	deck.add(key)
+	group.add(deck)
+	add(deck, slab(11.4, 7, 0.4, 0.03, 0.01, 2).rotateX(-Math.PI / 2), metal(0x3c3936, 0.3), 0, -0.015, 16.6)
 	group.add(lid)
 	add(lid, slab(w, 20.6, 0.9, 0.42, 0.12, 6), metal(grey, 0.38), 0, 10.3, -0.2)
-	add(lid, slab(w - 0.2, 20.4, 0.8, 0.04, 0.015, 3), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.15, clearcoat: 1}), 0, 10.3, 0.02)
+	add(lid, slab(w - 0.2, 20.4, 0.8, 0.04, 0.015, 3), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.35}), 0, 10.3, 0.02)
 	const screen = lit()
 	add(lid, sheet(LAPTOP.w, LAPTOP.h, 0.45), screen, 0, 10.45, 0.045)
-	const shine = new THREE.MeshPhysicalMaterial({color: 0, roughness: 0.12, specularIntensity: 0.12, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false})
+	const shine = new THREE.MeshPhysicalMaterial({color: 0, roughness: 0.3, specularIntensity: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false})
 	add(lid, sheet(w - 0.3, 20.3, 0.8), shine, 0, 10.3, 0.05)
-	return {group, lid, screen}
+	return {group, lid, deck, screen}
 }
+
+/** Something between a phone and a laptop's lid. Its shape is made again for every moment. */
+export function between() {
+	const group = new THREE.Group(),
+		body = new THREE.Mesh(new THREE.BufferGeometry(), metal(0x45403c, 0.32)),
+		glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.12, clearcoat: 1})),
+		before = lit(),
+		after = lit(),
+		one = new THREE.Mesh(new THREE.BufferGeometry(), before),
+		two = new THREE.Mesh(new THREE.BufferGeometry(), after)
+	before.transparent = after.transparent = true
+	group.add(body, glass, one, two)
+	const shape = (k: number, picture: number) => {
+		const at = (a: number, b: number) => a + (b - a) * k,
+			w = at(PHONE.w, 31.4),
+			h = at(PHONE.h, 20.6),
+			d = at(PHONE.d, 0.42),
+			r = at(PHONE.r, 0.9)
+		for (const m of [body, glass, one, two]) m.geometry.dispose()
+		body.geometry = slab(w, h, r, d, at(0.24, 0.12), 6)
+		glass.geometry = slab(w - 0.14, h - 0.14, r - 0.07, 0.05, 0.02, 3)
+		glass.position.z = d / 2
+		one.geometry = two.geometry = sheet(at(360 * DP, LAPTOP.w), at(780 * DP, LAPTOP.h), at(0.8, 0.45))
+		one.position.set(0, at(0, 0.15), d / 2 + 0.03)
+		two.position.set(0, at(0, 0.15), d / 2 + 0.033)
+		before.opacity = 1
+		after.opacity = picture
+	}
+	return {group, before, after, shape}
+}
+
+/** Loose dots that give their own light. */
+export function cloud(count: number) {
+	const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({color: 0xffffff, toneMapped: false}), count)
+	mesh.frustumCulled = false
+	mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3)
+	return mesh
+}
+/** Points spread evenly over a ball of radius 1. */
+export const ball = (n: number) =>
+	Array.from({length: n}, (_, i) => {
+		const y = 1 - (2 * (i + 0.5)) / n,
+			r = Math.sqrt(1 - y * y),
+			a = i * Math.PI * (3 - Math.sqrt(5))
+		return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)
+	})
 
 /** Softboxes in a dark room. The long ones are what slides along the metal. */
 export function studio(renderer: THREE.WebGLRenderer) {
