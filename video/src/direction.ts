@@ -2,11 +2,10 @@
 import {DP} from './models'
 
 export const FPS = 60
-export const LENGTH = 2070
-/** The phone's take begins on this frame of the film, and then runs at its own speed to its end. */
-export const PHONE_FROM = 245
-export const DESK_FROM = 1600
-export const FINALE = 1846
+/** The film is cut to 120 beats a minute. Things happen on a beat, and in between they hold still. */
+export const BEAT = 30
+export const FINALE = 60 * BEAT
+export const LENGTH = 67 * BEAT
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 /** Starts and stops with no jolt: speed and its change are both zero at the ends. */
@@ -16,81 +15,136 @@ export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 /** Quick at first and then a long settling, like something thrown. */
 const thrown = (x: number) => 1 - Math.pow(1 - clamp(x), 3.4)
 
+
+/** Which moment of the phone's take is on its screen. From each frame on, the take runs from the moment beside it, at the speed
+ *  that follows. It waits for the name to land, and then the finger is a little quicker than it was. */
+const cuts: [number, number, number?][] = [
+	[0, 30],
+	[50, 80, 0],
+	[128, 80, 1.36],
+	[270, 331], // lift a widget, move it, stretch it
+	[480, 620], // both plans, then the list
+	[660, 795], // one asks: held from 750, approved at 810
+	[1012, 1151], // Day: memory
+	[1057, 1204], // heat
+	[1102, 1257], // battery
+	[1170, 1372], // Look
+	[1245, 1454],
+	[1290, 1506],
+	[1335, 1558],
+	[1380, 1625], // Home again
+]
+const LAST = FINALE + 16
+export function takeAt(f: number) {
+	// For the ending the phone is back where the film began.
+	if (f >= LAST) return 80
+	const [at, from, speed = 1] = cuts.findLast((c) => f >= c[0] - 0.5) ?? cuts[0]
+	return Math.max(0, from + (f - at) * speed)
+}
+/** The laptop's take, without the part where nothing moves. */
+export const DESK_FROM = 1500
+export const deskAt = (f: number) => (f < DESK_FROM + 130 ? f - DESK_FROM : f - DESK_FROM + 45)
+
 /** What the camera looks at in centimetres, how far off it is, and how far round it has gone. */
 export type Pose = {x: number; y: number; z: number; far: number; yaw: number; pitch: number; roll: number}
-type Shot = {at: number; take: number; from: Partial<Pose>; to: Partial<Pose>}
+/** [take] is how long it needs to get there. None is a cut. */
+type Shot = {at: number; take?: number; pose: Partial<Pose>}
 const zero: Pose = {x: 0, y: 0, z: 0, far: 30, yaw: 0, pitch: 0, roll: 0}
 const dp = (y: number) => (390 - y) * DP
+/** The name on the left, the phone on the right. The film starts and ends on it. */
+const COVER = {x: -7.2, far: 30.5}
 
-// Each shot drifts slowly by itself, and takes over from the one before while both are moving. So the camera never stops dead.
+// Straight on, and still. The camera leaves that once, for the turn that makes a laptop out of the phone.
 const shots: Shot[] = [
-	{at: 0, take: 0, from: {x: -6.9, y: 4.7, far: 8.4, yaw: 0.95, pitch: 0.16, roll: 0.06}, to: {x: -6.4, y: 3.4, far: 9.4, yaw: 0.5, pitch: 0.05}},
-	{at: 66, take: 46, from: {x: 7.4, y: 3.6, far: 9.6, yaw: 1.12, pitch: -0.12, roll: -0.08}, to: {x: 6.6, y: 0.6, far: 11, yaw: 0.72, pitch: 0}},
-	{at: 128, take: 74, from: {far: 36, yaw: -0.34, pitch: 0.1}, to: {far: 32, yaw: 0.02, pitch: 0.03}},
-	{at: 212, take: 60, from: {far: 31.5, yaw: 0, pitch: 0.03}, to: {far: 30.6, yaw: -0.05, pitch: 0}},
-	{at: 300, take: 66, from: {y: dp(196), far: 8, yaw: 0.2, pitch: -0.14}, to: {y: dp(196), far: 7.1, yaw: -0.16, pitch: -0.06}},
-	{at: 522, take: 56, from: {x: -2.1, y: dp(340), far: 12, yaw: -0.5, pitch: -0.12}, to: {x: -2.3, y: dp(360), far: 11, yaw: -0.2, pitch: 0.02}},
-	{at: 800, take: 60, from: {x: 0, far: 30, yaw: 0.05, pitch: 0.02}, to: {x: 0, far: 29, yaw: 0.34, pitch: 0.04}},
-	{at: 858, take: 56, from: {x: 2.3, y: dp(276), far: 12, yaw: 0.52, pitch: 0.05}, to: {x: 2.3, y: dp(284), far: 10.8, yaw: 0.24, pitch: -0.03}},
-	{at: 944, take: 52, from: {x: -3.6, y: dp(360), far: 19, yaw: -0.2, pitch: 0}, to: {x: -3.6, y: dp(330), far: 18, yaw: -0.36, pitch: 0.03}},
-	{at: 1052, take: 60, from: {x: -2.6, y: dp(420), far: 14.6, yaw: -0.4, pitch: -0.05}, to: {x: -2.3, y: dp(440), far: 12, yaw: -0.18, pitch: 0}},
-	{at: 1186, take: 50, from: {x: -2.6, y: dp(250), far: 14, yaw: -0.2, pitch: 0.05}, to: {x: -2.6, y: dp(250), far: 13, yaw: 0.02, pitch: 0.02}},
-	{at: 1274, take: 60, from: {x: 2.4, y: dp(400), far: 21, yaw: 0.5, pitch: 0.02}, to: {x: 2.4, y: dp(470), far: 18, yaw: 0.46, pitch: 0}},
-	{at: 1340, take: 60, from: {x: 2, y: dp(520), far: 12.6, yaw: 0.54, pitch: -0.1}, to: {x: 2.2, y: dp(500), far: 11.4, yaw: 0.12, pitch: 0}},
-	{at: 1546, take: 96, from: {x: -10.2, y: 0.6, z: -8, far: 53, yaw: -0.2, pitch: 0.1}, to: {x: -10.2, y: 0.4, z: -8, far: 48, yaw: 0.1, pitch: 0.07}},
+	{at: 0, pose: COVER},
+	{at: 96, take: 34, pose: {y: dp(196), far: 7.1}},
+	{at: 270, take: 26, pose: {x: -4.1, y: dp(372), far: 17}},
+	{at: 480, pose: {x: 3.7, y: dp(262), far: 15}},
+	{at: 566, take: 22, pose: {x: -4.7, y: dp(372), far: 19.5}},
+	{at: 672, take: 24, pose: {x: -3.7, y: dp(400), far: 15.5}},
+	{at: 750, take: 60, pose: {x: -3.3, y: dp(425), far: 13.6}},
+	{at: 810, take: 18, pose: {x: -4.1, y: dp(262), far: 17}},
+	{at: 900, take: 30, pose: {x: 4.9, y: 0, far: 30}},
+	{at: 960, take: 28, pose: {x: 3.4, y: dp(488), far: 14}},
+	{at: 1170, pose: {x: -4.1, y: dp(368), far: 18}},
+	{at: 1376, take: 34, pose: {far: 34, yaw: -0.42, pitch: 0.12}},
+	{at: 1452, take: 96, pose: {x: -11, y: 2.2, z: -8, far: 51, pitch: 0.12}},
+	{at: FINALE, take: 44, pose: COVER},
 ]
 export function camera(f: number): Pose {
-	const drift = (s: Shot, i: number) => {
-		const end = i + 1 < shots.length ? shots[i + 1].at + shots[i + 1].take : FINALE + 60,
-			k = clamp((f - s.at) / (end - s.at)),
-			pose = {...zero}
-		for (const n in pose) {
-			const key = n as keyof Pose
-			pose[key] = mix(s.from[key] ?? 0, s.to[key] ?? 0, k)
-		}
-		return pose
+	const now = {...zero}
+	for (const s of shots) {
+		const k = s.take ? over(f, s.at, s.at + s.take) : +(f >= s.at - 0.5)
+		if (k) for (const n in now) now[n as keyof Pose] = mix(now[n as keyof Pose], s.pose[n as keyof Pose] ?? zero[n as keyof Pose], k)
 	}
-	let now = drift(shots[0], 0)
-	shots.slice(1).forEach((s, i) => {
-		const k = over(f, s.at, s.at + s.take)
-		if (!k) return
-		const next = drift(s, i + 1)
-		for (const n in now) now[n as keyof Pose] = mix(now[n as keyof Pose], next[n as keyof Pose], k)
-	})
 	return now
 }
 
-const turn = Math.PI
-/** The two phones. The first starts with its back to us and ends as the one we go into. */
-export function phones(f: number) {
-	const flick = (late: number) => thrown((f - 206 - late) / 100) * over(f, 206 + late - 14, 206 + late + 26)
-	const a = flick(0),
-		b = flick(7),
-		centre = over(f, 296, 366),
-		away = over(f, 292, 372)
-	return {
-		first: {x: mix(-4.7, 0, centre), y: Math.sin(f / 70) * 0.12 * (1 - centre), z: 0, yaw: turn + 0.22 * (1 - over(f, 60, 220)) + a * turn * 3, tilt: 0.03 * (1 - centre)},
-		second: {x: mix(4.7, 19, away), y: Math.sin(f / 70 + 1.4) * 0.12, z: away * 2, yaw: -0.2 * (1 - over(f, 60, 220)) + b * turn * 2 + away * 0.9, tilt: -0.03},
-	}
+/** The turn. It is wound up a little, let go, and runs out like a wheel. */
+export const TURN = {from: 1396, to: 1486}
+export const turned = (f: number) => thrown((f - TURN.from) / (TURN.to - TURN.from)) * over(f, TURN.from - 12, TURN.from + 12) * Math.PI * 2 - 0.16 * over(f, 1380, TURN.from) * (1 - over(f, TURN.from, TURN.from + 14))
+export const place = (f: number) => ({x: 15 * (1 - thrown((f - 22) / 30)), yaw: turned(f)})
+
+/** The phone's twin: it stretches into the laptop's lid, and then the rest unfolds from behind it. */
+export const twin = (f: number) => ({seen: f > 1472 && f < 1552, k: over(f, 1474, 1550), picture: over(f, 1498, 1538), whole: f >= 1552, unfold: over(f, 1544, 1608), sink: over(f, FINALE, FINALE + 34)})
+/** How much of the dark studio there is, instead of a plain ground. */
+export const studioLevel = (f: number) => over(f, 1376, 1400) * (1 - over(f, FINALE, FINALE + 24))
+/** The lamps go round quickest during the turn, so that light runs along the edges. */
+export const lamps = (f: number) => -0.6 + over(f, 1380, 1500) * 3.4 + over(f, 1500, FINALE) * 1.3
+/** A narrow lamp that passes the metal once, with the turn, and once more as the laptop opens. */
+export const sweep = (f: number) => -1.9 + 3.8 * over(f, 1390, 1490) - 3.8 * over(f, 1530, 1680)
+
+type Colour = [number, number, number]
+// As light, not as sRGB.
+const INK: Colour = [0.0065, 0.0055, 0.0048],
+	BONE: Colour = [0.913, 0.863, 0.799],
+	VERMILION: Colour = [1, 0.07, 0.024],
+	COBALT: Colour = [0.028, 0.07, 1],
+	LIME: Colour = [0.58, 0.87, 0.042],
+	ROSE: Colour = [1, 0.35, 0.58]
+export const colours = {BONE: '#f5efe7', INK: '#12100e'}
+/** The ground is one colour. The next one cuts in, fills up from the left, or bursts from where the finger is (in dp on the phone). */
+type Ground = {at: number; take?: number; colour: Colour; from?: [number, number]}
+export const grounds: Ground[] = [
+	{at: 0, colour: BONE},
+	{at: 200, colour: VERMILION}, // unseen: the display fills the picture. When the camera backs out, its colour is the room's.
+	{at: 480, colour: BONE},
+	{at: 660, colour: INK},
+	{at: 750, take: 60, colour: VERMILION}, // with the button
+	{at: 1200, take: 24, colour: COBALT, from: [180, 243]},
+	{at: 1245, take: 24, colour: LIME, from: [292, 243]},
+	{at: 1290, take: 24, colour: ROSE, from: [68, 355]},
+	{at: 1335, take: 24, colour: VERMILION, from: [68, 243]},
+	{at: 1376, take: 22, colour: INK, from: [180, 390]},
+	{at: FINALE, take: 34, colour: BONE, from: [180, 390]},
+]
+export function ground(f: number) {
+	const i = grounds.findLastIndex((g) => f >= g.at - 0.5),
+		now = grounds[i]
+	// The hold fills at an even speed, as the button does.
+	const k = !now.take ? 1 : now.from ? ease((f - now.at) / now.take) : clamp((f - now.at) / now.take)
+	return {before: grounds[Math.max(0, i - 1)].colour, now: now.colour, k, from: now.from}
 }
-export const LIGHTS_ON = 244
-/** How bright the phones' screens are. */
-export const screens = (f: number) => over(f, LIGHTS_ON, LIGHTS_ON + 34) * (1 - over(f, FINALE, FINALE + 34))
-/** The studio, which comes up from black and goes down again for the ending. */
-export const studioLevel = (f: number) => mix(0.05, 1, over(f, 0, 70)) * (1 - over(f, FINALE, FINALE + 44))
-/** The lamps go round slowly, and quicker during the flick, so that light runs along the edges. */
-export const lamps = (f: number) => -1.5 + f * 0.0052 + over(f, 0, 130) * 1.3 + over(f, 200, 300) * 1.2
-export function desk(f: number) {
-	return {seen: f > 1500, y: mix(-34, -9.4, over(f, 1520, 1636)), open: over(f, 1556, 1666), level: over(f, 1622, 1662) * (1 - over(f, FINALE, FINALE + 34))}
+/** The colour the app is set to. The lamps by the phone take theirs from it. */
+export function tint(f: number): Colour {
+	let now = VERMILION
+	for (const g of grounds) if (g.from && g.at < 1370) now = now.map((v, i) => mix(v, g.colour[i], over(f, g.at, g.at + 24))) as Colour
+	return now
 }
 
-export type Caption = {from: number; to: number; side: 'left' | 'right'; title: string; line: string}
+/** The agent's orb leaves the glass and lands as the chart on Day. In moments of the take. */
+export const LIFT = {seen: 991, off: 1017, go: 1036, land: 1121}
+
+/** The title melts from one word into the next, in time with what the finger does. */
+export type Caption = {from: number; to: number; side: 'left' | 'right' | 'top'; dark?: boolean | [number, number]; line: string; titles: [number, string][]}
 export const captions: Caption[] = [
-	{from: 560, to: 790, side: 'left', title: 'Make it yours.', line: 'Hold to move. Pull to resize.'},
-	{from: 884, to: 948, side: 'right', title: 'Claude and Codex.', line: 'What is left, and when it resets.'},
-	{from: 976, to: 1050, side: 'left', title: 'Every agent.', line: 'What it is doing, as it happens.'},
-	{from: 1090, to: 1270, side: 'left', title: 'Hold to approve.', line: 'Then confirm with a fingerprint.'},
-	{from: 1374, to: 1536, side: 'right', title: 'The whole day.', line: 'And when your agents worked.'},
+	{from: 292, to: 478, side: 'left', dark: true, line: 'Every widget goes where you put it.', titles: [[0, 'Hold.'], [330, 'Move.'], [414, 'Stretch.']]},
+	{from: 482, to: 572, side: 'right', dark: true, line: 'Used so far, and when it resets.', titles: [[0, 'Both plans.']]},
+	{from: 578, to: 659, side: 'left', dark: true, line: 'What each one is doing.', titles: [[0, 'Your agents.']]},
+	{from: 680, to: 898, side: 'left', line: 'Then your fingerprint. Then it runs.', titles: [[0, 'It asks.'], [750, 'You hold.'], [810, 'Approved.']]},
+	{from: 976, to: 1168, side: 'right', line: 'All day, in dots.', titles: [[0, 'Your CPU.'], [1020, 'Memory.'], [1065, 'Heat.'], [1110, 'Battery.']]},
+	{from: 1172, to: 1376, side: 'left', dark: [1257, 1347], line: 'Pick a colour. Everything follows.', titles: [[0, 'Your light.'], [1200, 'Cobalt.'], [1245, 'Lime.'], [1290, 'Rose.'], [1335, 'Vermilion.']]},
+	{from: 1622, to: 1796, side: 'top', line: '', titles: [[0, 'And the other way round.']]},
 ]
 
 /** Parts of the screen that were also filmed much larger: where they are in dp, and between which marks. */
@@ -99,5 +153,5 @@ export const closeups = {
 	tiles: {y: 200, h: 360, from: 'tiles', to: 'swipe'},
 	plans: {y: 100, h: 360, from: 'plans', to: 'scroll'},
 	approve: {y: 34, h: 640, from: 'hold', to: 'back'},
-	day: {y: 100, h: 560, from: 'day', to: 'home'},
+	day: {y: 100, h: 560, from: 'day', to: 'look'},
 } as const
