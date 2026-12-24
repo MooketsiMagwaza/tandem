@@ -1,93 +1,151 @@
-// Every sound in the film, made here from sine waves and noise. Nothing is sampled, so nothing needs a licence.
+// The film's sound: recordings of a bicycle, a few switches and a laptop, laid against what is on the screen.
+// No music, no synthesised sounds. Tandem is a bicycle, and it should sound like one. Where they come from: foley/README.md
+import { execFileSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
+
 const RATE = 48000,
   FPS = 60,
-  LEAD = 70, // the opening, as in src/direction.ts
-  SECONDS = (LEAD + 2432) / FPS,
-  FROM = 245, // where the phone's take starts
-  FINALE = 2208
+  FINALE = 1800,
+  SECONDS = 2010 / FPS
+// The same cuts of the phone's take as in src/direction.ts: from this frame, this moment, at this speed.
+const cuts = [[0, 30, 1], [50, 80, 0], [128, 80, 1.36], [270, 331, 1], [480, 620, 1], [660, 795, 1], [1012, 1151, 1], [1057, 1204, 1], [1102, 1257, 1], [1170, 1372, 1], [1245, 1454, 1], [1290, 1506, 1], [1335, 1558, 1], [1380, 1625, 1]]
+const takeAt = (f) => {
+  const [at, from, speed] = cuts.findLast((c) => f >= c[0])
+  return from + (f - at) * speed
+}
 
-export function sound(marks) {
+/** The wheel carries the film, so it stands in front of the heavy switches. */
+const MIX = { wheel: 2, clunk: 0.72, bell: 1.2, thump: 0.7, ratch: 1.5 }
+
+const folder = new URL('../foley/', import.meta.url).pathname
+/** Every recording, as loud as the next: the loudest moment of each is 1. */
+const kit = Object.fromEntries(
+  readdirSync(folder).filter((n) => n.endsWith('.flac')).map((n) => {
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', folder + n, '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], { maxBuffer: 1 << 26 }),
+      wave = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)),
+      peak = wave.reduce((a, v) => Math.max(a, Math.abs(v)), 0)
+    return [n.slice(0, -5), wave.map((v) => (v / peak) * (MIX[n.slice(0, -5).slice(0, 5)] ?? 1))]
+  }),
+)
+
+export function sound(take) {
   const n = Math.round(RATE * SECONDS),
     left = new Float32Array(n),
     right = new Float32Array(n)
   let seed = 7
-  const noise = () => ((seed = (seed * 16807) % 2147483647), (seed / 2147483647) * 2 - 1)
-  /** Adds a voice. [make] is given the seconds since it began and says how loud the wave is. */
-  const voice = (frame, length, pan, make) => {
-    const start = Math.round(((frame + LEAD) / FPS) * RATE)
-    for (let i = 0; i < length * RATE && start + i < n; i++) {
-      const v = make(i / RATE, i)
-      left[start + i] += v * Math.sqrt(0.5 - pan / 2)
-      right[start + i] += v * Math.sqrt(0.5 + pan / 2)
+  const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  /** Plays a recording. [speed] also moves its pitch, and [soft] takes the edge off, from 0 to 1. */
+  const play = (name, frame, loud, { pan = 0, speed = 1, soft = 0 } = {}) => {
+    const wave = kit[name],
+      // The switch's lever moves a moment before it hits.
+      start = Math.round((frame / FPS - (name.startsWith('switch') ? 0.026 : 0)) * RATE)
+    let held = 0
+    for (let i = 0; i * speed < wave.length - 1 && start + i < n; i++) {
+      if (start + i < 0) continue
+      const at = i * speed,
+        k = at - Math.floor(at),
+        v = wave[Math.floor(at)] * (1 - k) + wave[Math.floor(at) + 1] * k
+      held += (v - held) * (1 - soft * 0.93)
+      left[start + i] += held * loud * Math.sqrt(0.5 - pan / 2) * Math.SQRT2
+      right[start + i] += held * loud * Math.sqrt(0.5 + pan / 2) * Math.SQRT2
     }
   }
-  const sine = (hz, t) => Math.sin(2 * Math.PI * hz * t)
-  const note = (frame, hz, loud, length = 2.4, pan = 0) =>
-    voice(frame, length, pan, (t) => loud * Math.min(1, t / 0.012) * Math.exp((-t * 4) / length) * (sine(hz, t) + 0.35 * sine(hz * 2, t) * Math.exp(-t * 3) + 0.12 * sine(hz * 3.01, t) * Math.exp(-t * 6)))
-  const tick = (frame, loud, hz = 2100, pan = 0) => voice(frame, 0.05, pan, (t) => loud * Math.exp(-t * 130) * (sine(hz, t) + 0.4 * noise()))
-  /** Air moving past: noise through a filter that opens and shuts. */
-  const rush = (frame, length, loud, from, to) => {
-    let a = 0,
-      b = 0
-    voice(frame, length, 0, (t) => {
-      const k = t / length,
-        shape = Math.sin(Math.PI * k) ** 2,
-        cut = 1 - Math.exp((-2 * Math.PI * (from + (to - from) * shape)) / RATE)
-      a += (noise() - a) * cut
-      b += (a - b) * cut
-      return b * loud * shape
-    })
+  let last = -1
+  /** One click of the wheel. Never the same one twice running, and never quite as loud. */
+  const click = (frame, loud, o = {}) => {
+    let i = Math.floor(chance() * 10)
+    if (i === last) i = (i + 1) % 10
+    last = i
+    play('wheel' + i, frame, loud * (0.75 + 0.4 * chance()), { ...o, speed: (o.speed ?? 1) * (0.96 + 0.08 * chance()) })
   }
-  // A chord that lies under everything and opens slowly: D, A, D, F sharp, A.
-  for (const [i, hz] of [36.71, 55, 73.42, 92.5, 110].entries())
-    for (const side of [-1, 1])
-      voice(-LEAD, SECONDS, side * 0.7, (t) => {
-        const swell = Math.min(1, t / 3.5) * Math.min(1, Math.max(0, SECONDS - t) / 3),
-          open = i < 2 ? 1 : 0.5 + 0.5 * Math.sin(t * (0.21 + i * 0.05) + i + side)
-        return (0.05 / (1 + i * 0.35)) * swell * open * (sine(hz * (1 + side * 0.0012), t) + 0.3 * sine(hz * 2, t))
-      })
-  // One dot, then many, then three rims.
-  note(-62, 146.83, 0.08, 3)
-  for (let i = 0; i < 48; i++) tick(-14 + i * 1.3, 0.03, 1700 + ((i * 419) % 1500), Math.sin(i * 2.1) * 0.6)
-  note(34, 220, 0.07, 2.6, -0.3)
-  rush(60, 1.1, 0.5, 90, 900)
-  rush(196, 1.9, 1.5, 120, 2600) // the flick
-  note(246, 73.42, 0.2, 3)
-  note(276, 293.66, 0.07, 2.4, -0.2)
-  note(282, 440, 0.05, 2.4, 0.2)
-  for (let i = 0; i < 26; i++) tick(274 + i * 1.7, 0.035 * (1 - i / 34), 1500 + ((i * 377) % 1400), Math.sin(i * 2.4) * 0.7)
-  rush(298, 1.2, 0.8, 100, 1300)
-  for (const at of [522, 800, 858, 944, 1052, 1340, 1572]) rush(at, 0.95, 0.42, 90, 1000)
-  rush(1852, 1.9, 0.8, 80, 1300)
-  // The orb leaves the glass and lands as a chart.
-  rush(1262, 1.6, 0.55, 140, 1800)
-  for (let i = 0; i < 60; i++) tick(1322 + i * 0.8, 0.026, 1200 + ((i * 353) % 1800), Math.sin(i * 1.7) * 0.7)
-  for (const [i, hz] of [293.66, 369.99, 440, 587.33].entries()) {
-    tick(FROM + marks['colour' + i], 0.09, 1200)
-    note(FROM + marks['colour' + i] + 5, hz, 0.075, 2.2, (i - 1.5) * 0.25)
-  }
-  note(1966, 110, 0.13, 3)
-  const p = (mark, add = 0) => FROM + marks[mark] + add
-  tick(p('lift', 32), 0.1, 900)
-  tick(p('lift', 86), 0.12, 620)
-  for (const add of [18, 28, 38]) tick(p('stretch', add), 0.06, 1700)
-  tick(p('open'), 0.09, 1100)
-  // The hold rises for as long as the finger is down, and the approval answers it.
-  voice(p('hold'), 1, 0, (t) => 0.05 * t * sine(146.83 + 73 * t * t, t))
-  note(p('approved'), 146.83, 0.17, 2.8)
-  note(p('approved', 6), 220, 0.12, 2.8, -0.25)
-  note(p('approved', 12), 369.99, 0.08, 3, 0.25)
-  // The dots coming home.
-  for (let i = 0; i < 70; i++) tick(FINALE + 30 + i * 1.15, 0.022, 1300 + ((i * 531) % 1900), Math.sin(i * 1.9) * 0.8)
-  note(FINALE + 94, 73.42, 0.2, 3.2)
-  note(FINALE + 94, 293.66, 0.08, 3.2, -0.3)
-  note(FINALE + 100, 369.99, 0.06, 3.2, 0.3)
-  note(FINALE + 106, 587.33, 0.035, 3)
 
-  let peak = 0
-  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]))
-  const gain = 0.7 / peak,
-    out = Buffer.alloc(44 + n * 4)
+  // The name, a column at a time. Then the phone arrives.
+  for (let i = 0; i < 11; i++) click(-2 + i * 2.4, 0.16 + i * 0.012, { pan: -0.7 + i * 0.07 })
+  play('clunk', 32, 0.34, { pan: 0.35, speed: 1.12, soft: 0.5 })
+  play('switch', 33, 0.2, { pan: 0.35 })
+  // Its dots run along the spokes into the phone.
+  play('spokes', 86, 0.3, { speed: 1.45, soft: 0.35 })
+  play('clunk', 119, 0.62, { speed: 0.86, soft: 0.3 })
+
+  // Whatever the finger drags clicks as it goes, once every so many dp, so it is exactly as quick as the finger.
+  const finger = take.finger
+  let gone = 0
+  for (let f = 1; f < 1380; f++) {
+    const a = finger.findLast((t) => t[0] <= takeAt(f - 1)),
+      b = finger.findLast((t) => t[0] <= takeAt(f))
+    if (!a || !b || a[1] === null || b[1] === null || takeAt(f) < takeAt(f - 1)) continue
+    const way = Math.hypot(b[1] - a[1], b[2] - a[2])
+    if (way > 60) continue
+    gone += way
+    if (gone > 24) {
+      gone %= 24
+      click(f, Math.min(0.2, 0.07 + way * 0.012), { pan: (b[1] - 180) / 400 })
+    }
+  }
+  const when = (moment) => {
+    const i = cuts.findIndex(([at, from, speed], i) => moment >= from && moment < from + ((cuts[i + 1]?.[0] ?? FINALE) - at) * speed)
+    return cuts[i][0] + (moment - cuts[i][1]) / cuts[i][2]
+  }
+  const m = take.marks
+
+  // Out of the display, and a widget is lifted, dropped and stretched.
+  play('clunk', 276, 0.42, { speed: 1.05, soft: 0.4 })
+  play('press', when(m.lift + 30), 0.4, { pan: 0.3 })
+  play('switch', when(m.lift + 86), 0.42, { pan: 0.3 })
+  for (const [i, add] of [18, 28, 38].entries()) play('ratchet', when(m.stretch + add), 0.24, { pan: 0.3, speed: 1 + i * 0.12 })
+  // Plans, agents.
+  play('switch', 480, 0.5, { pan: -0.2 })
+  play('clunk', 480, 0.3, { speed: 1.2, soft: 0.6 })
+  play('clunk', 660, 0.5, { speed: 0.74, soft: 0.5 })
+  play('press', when(m.open), 0.4, { pan: 0.3 })
+  play('release', when(m.open) + 5, 0.25, { pan: 0.3 })
+  // Holding winds it up, tighter and tighter. Letting go rings.
+  play('press', 750, 0.5, { pan: 0.3 })
+  for (let i = 0; i < 22; i++) {
+    const k = i / 22
+    click(752 + 57 * (1 - (1 - k) ** 1.7), 0.14 + 0.24 * k, { pan: -0.8 + 1.1 * k, speed: 0.9 + 0.35 * k })
+  }
+  play('clunk', 809, 0.4, { soft: 0.4 })
+  play('bell', 810, 0.6)
+  // The orb comes apart, and lands dot by dot as the chart.
+  play('spokes', 905, 0.24, { speed: 1.15, soft: 0.45, pan: -0.2 })
+  for (let i = 0; i < 34; i++) click(948 + i * 1.25, 0.15 * (1 - i / 50), { pan: -0.7 + i * 0.025, speed: 1.1 })
+  play('clunk', 989, 0.26, { speed: 1.25, soft: 0.6, pan: -0.3 })
+  for (const at of [1020, 1065, 1110]) {
+    play('press', at, 0.36, { pan: -0.3 })
+    play('ratchet', at + 4, 0.2, { pan: -0.3, speed: 1.15 })
+  }
+  // Each colour is thrown like a switch, and none of them has the same weight.
+  play('switch-soft', 1170, 0.4)
+  for (const [i, at] of [1200, 1245, 1290, 1335].entries()) {
+    play('press', at - 1, 0.45, { pan: 0.35 })
+    play('clunk', at + 2, 0.5, { speed: [1, 1.16, 1.3, 0.82][i], soft: 0.25, pan: 0.15 })
+  }
+  // The dark, and the one turn: a click every 12 degrees, so it runs out as the phone does.
+  play('clunk', 1378, 0.6, { speed: 0.62, soft: 0.5 })
+  const ease = (x) => ((x = Math.min(1, Math.max(0, x))), x * x * x * (x * (x * 6 - 15) + 10)),
+    turned = (f) => (1 - (1 - Math.min(1, Math.max(0, (f - 1396) / 90))) ** 3.4) * ease((f - 1384) / 24) * 360
+  for (let f = 1396, next = 12; f < 1486; f += 0.05)
+    if (turned(f) >= next) {
+      click(f, 0.36, { pan: Math.sin((next / 180) * Math.PI) * 0.4 })
+      next += 12
+    }
+  // It stretches, notch by notch. The laptop shuts into place, open.
+  for (let i = 0; i < 7; i++) play('ratchet', 1484 + i * 8.5, 0.12 + i * 0.02, { pan: 0.2 - i * 0.09, speed: 1.15 - i * 0.05 })
+  play('clunk', 1550, 0.5, { speed: 0.8, soft: 0.4, pan: -0.25 })
+  play('thump', 1602, 0.6, { pan: -0.2 })
+  play('switch-soft', 1604, 0.3, { pan: -0.2 })
+  for (const at of [1635, 1725]) {
+    play('press', at, 0.38, { pan: -0.3 })
+    play('release', at + 6, 0.22, { pan: -0.3 })
+  }
+  // Home: the dots run back, and settle. One last bell, further away.
+  play('clunk', FINALE, 0.5, { speed: 0.92, soft: 0.4 })
+  play('spokes', FINALE + 6, 0.26, { speed: 1.2, soft: 0.4 })
+  for (let i = 0; i < 26; i++) click(FINALE + 48 + i * 1.3 + (i / 26) ** 3 * 14, 0.17 * (1 - i / 36), { pan: -0.8 + i * 0.03 })
+  play('bell', 1890, 0.3, { soft: 0.35 })
+
+  const out = Buffer.alloc(44 + n * 4)
   out.write('RIFF', 0)
   out.writeUInt32LE(36 + n * 4, 4)
   out.write('WAVEfmt ', 8)
@@ -100,9 +158,11 @@ export function sound(marks) {
   out.writeUInt16LE(16, 34)
   out.write('data', 36)
   out.writeUInt32LE(n * 4, 40)
+  // Rounds off a hit that is too loud, the way tape does, so nothing clips.
+  const press = (v) => Math.round(Math.tanh(v * 2.6) * 0.57 * 32767)
   for (let i = 0; i < n; i++) {
-    out.writeInt16LE(Math.round(left[i] * gain * 32767), 44 + i * 4)
-    out.writeInt16LE(Math.round(right[i] * gain * 32767), 46 + i * 4)
+    out.writeInt16LE(press(left[i]), 44 + i * 4)
+    out.writeInt16LE(press(right[i]), 46 + i * 4)
   }
   return out
 }
