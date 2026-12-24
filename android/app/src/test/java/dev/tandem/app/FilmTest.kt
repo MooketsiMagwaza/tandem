@@ -94,7 +94,8 @@ class FilmTest {
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).removeAllViews()
             val start = System.currentTimeMillis()
             activity.setContent {
-                val p = Palette()
+                // The colour is read again whenever Look changes it, as in the app.
+                val p = remember(app.revision) { Palette(app.look.getInt("theme",0)) }
                 CompositionLocalProvider(appState provides app,palette provides p,clock provides start) {
                     Column(Modifier.fillMaxSize().background(p.bg)) {
                         Row(fill.height(34.dp).padding(horizontal=26.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
@@ -208,13 +209,22 @@ class FilmTest {
             mark("day")
             press(252f,731f); roll(4); lift(252f,731f)
             shots = listOf(whole,Shot("day",0f,100f,360f,560f,5f))
-            roll(50)
+            roll(80)
             for ((x,y) in listOf(265f to 226f,95f to 335f,265f to 335f)) { press(x,y); roll(5); lift(x,y); roll(48) }
             roll(24)
+            mark("look")
+            press(313f,731f); roll(4); lift(313f,731f)
+            shots = listOf(whole)
+            roll(56)
+            for ((i,at) in SWATCHES.withIndex()) {
+                mark("colour$i")
+                press(at.first,at.second); roll(5); lift(at.first,at.second); roll(47)
+            }
+            roll(10)
             mark("home")
             shots = listOf(whole)
             press(46f,731f); roll(4); lift(46f,731f)
-            roll(300)
+            roll(380)
             mark("end")
             File(out,"phone.json").writeText("{\"marks\":{"+notes.marks.joinToString()+"},\"finger\":["+notes.finger.joinToString()+"]}")
         }
@@ -228,6 +238,8 @@ class FilmTest {
         }
     }
     private companion object {
+        /** Cobalt, lime, rose, and back to vermilion. */
+        val SWATCHES = listOf(180f to 173f,290f to 173f,68f to 280f,68f to 173f)
         const val OPEN = 190f
         const val HOLD = 520f
     }
