@@ -1,5 +1,5 @@
 // Makes the silent loop at the top of the README out of the finished film: node tools/loop.mjs [film] [picture]
-// ffmpeg's own animated WebP leaves out blocks that hardly change, and in a dark room that piles up into ghosts.
+// ffmpeg's own animated WebP leaves out blocks that hardly change, and that piles up into ghosts.
 // So every frame is a whole picture here, and this puts them in one file.
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -9,8 +9,8 @@ const WIDTH = 880,
 	HEIGHT = 494,
 	EACH = 60, // milliseconds
 	FADE = 0.3
-// Seconds of the film: the flick and the dots, the approval and the chart, the laptop and the name.
-const cuts = [[4.6, 9.2], [19.2, 24.4], [32, 40.9]]
+// Seconds of the film: the name and the battery, the approval and the chart, the colours, the laptop, and home again.
+const cuts = [[1, 4.6], [12.2, 17.4], [19.7, 22.6], [25, 27.4], [29.4, 32.2]]
 
 const folder = mkdtempSync('out/loop-')
 try {
