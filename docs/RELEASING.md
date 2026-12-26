@@ -3,15 +3,18 @@
 1. Everything in [Testing](TESTING.md) is green on `develop`.
 2. Pick the version and its name from [Versions](VERSIONS.md). Set the number in `core/proto/Cargo.toml`, `core/tandemd/Cargo.toml`,
    `desktop/src-tauri/Cargo.toml` and `android/app/build.gradle.kts`, where `versionCode` follows from it. `node --test` in `desktop/` fails if they differ.
-3. Move **Unreleased** in the changelog under the number, the name and the date.
+3. Give the version in the changelog its date: the day it is published.
 4. Merge into `develop`, then `develop` into `main` with a merge commit. Tag it: `git tag -a v0.1.0 -m "Tandem 0.1.0 Axle"`.
 5. Build, with the release key for the phone app:
 
 ```sh
+(cd core && cargo build --release --locked)
+(cd desktop/src-tauri && cargo build --release --locked)
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
-cd android && ./gradlew :app:assembleRelease           # 64-bit ARM phones
-./gradlew :app:assembleRelease -Puniversal             # the emulator and other chips too
+(cd android && ./gradlew :app:assembleRelease)         # 64-bit ARM phones. Copy it away: the next line writes the same file
+(cd android && ./gradlew :app:assembleRelease -Puniversal)   # the emulator and other chips too
+apksigner verify --print-certs app-release.apk         # must name your key, not "Android Debug"
 ```
 
 6. Install both on a clean machine. Then add checksums and publish. The changelog entry is the text of the release.

@@ -4,22 +4,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Each version has a name as well as a number. [Versions](docs/VERSIONS.md) explains both, and the [dev log](docs/DEVLOG.md) tells how it was made.
 
-## Unreleased
-
-## 0.1.0 Axle, 2026-12-29
+## 0.1.0 Axle, not published yet
 
 The first release: the part everything else turns on.
 
 ### Added
 - Laptop readings on the phone and the desktop, on a dot display that moves under a finger.
-- Claude Code and Codex sessions: state, command, conversation, replies, and approving with a hold and a fingerprint.
+- Claude Code and Codex sessions: state, command, conversation, replies, and approving with a hold and a fingerprint or screen lock.
 - The phone on the laptop: notifications, messages, calls, photos, music, files and finding it.
 - Pairing by QR code, over Tailscale only. A terminal that each phone has to be allowed to open.
 - A Debian package.
 - Swipe between pages on the phone. The bar at the bottom follows the finger.
 - A widget gallery on both devices, with undo and reset. Files, clipboard and locking the laptop are widgets too.
 - Claude and Codex as two cards with their own marks, both windows, reset times, and each account by itself.
-- Day shows CPU, memory, temperature and battery together, over 6 hours, a day or a week, with every agent that worked.
+- Day shows CPU, memory, temperature or battery over 6 hours, a day or a week, with every agent that worked.
 - Filters for agents, and the tool's name on every one.
 - The last numbers seen are on screen at once when the phone app opens, with how old they are.
 - An interrupted file goes on from where the laptop says it was.
@@ -29,7 +27,8 @@ The first release: the part everything else turns on.
 - Tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
 
 ### Security
-- Titles and commands are never written to the history file.
+- With sharing set to status only, a phone does not see requests either. They are answered on the laptop.
+- Titles and commands are never written to the history file, and readings older than a week leave the disk.
 - Text pasted into the terminal is shown in full before it runs, and can hide neither line ends nor control characters.
 - Copied text goes to the phone only if you turn that on.
 - Email addresses in usage records are dropped where they are read.
