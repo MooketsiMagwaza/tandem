@@ -7,6 +7,7 @@
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase | `desktop/ui/qrcode.mjs` | MIT, `desktop/ui/qr-MIT.txt` |
 | [termlib](https://central.sonatype.com/artifact/org.connectbot/termlib) by ConnectBot, with libvterm | Phone terminal | Apache 2.0, and MIT for libvterm |
 | [Remotion](https://www.remotion.dev/docs/license) | Only to render the film. Not in any app | Its own licence, free for people and small companies |
+| [Sound recordings](video/foley) | Only in the film | CC0, public domain |
 | Rust crates, AndroidX, Kotlin libraries, OkHttp, ZXing, Tauri | Through Cargo and Gradle | Each package's own. Versions are in the lock files and `libs.versions.toml` |
 
 ## Marks

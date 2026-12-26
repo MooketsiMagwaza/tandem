@@ -9,7 +9,7 @@ Follow your coding agents from Android. Bring your phone to your Linux desktop.<
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-f5efe7?style=flat-square&labelColor=12100e" alt="MIT licence"></a>
 </p>
 
-<p align="center"><img src="docs/images/reveal.webp" width="100%" alt="Two phones turn and light up. The camera goes into the battery display, where a finger parts the dots, then an agent is approved and a laptop opens beside the phone"></p>
+<p align="center"><img src="docs/images/reveal.webp" width="100%" alt="The name Tandem comes apart into dots that become a phone's battery display. An agent is approved, its orb becomes a chart, the colours change, and the phone stretches into a laptop"></p>
 <p align="center"><sub>Filmed from the real apps in their demo, one frame at a time. <a href="docs/DEMO_VIDEO.md">How it was made</a></sub></p>
 
 <p align="center">
