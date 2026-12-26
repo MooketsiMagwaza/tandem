@@ -1,6 +1,6 @@
 # 2. Tailscale and nothing else
 
-**Decided:** the phone reaches the laptop over Tailscale. There is no relay, no account and no push service.
+**Decided:** the phone reaches the laptop over Tailscale. Tandem has no relay, account or push service of its own.
 
 A relay would have to be run, paid for and trusted with notifications and commands. Local discovery stops working when you leave the house, which is the moment
 Tandem is for. Tailscale already solves both, with encryption between the two devices.

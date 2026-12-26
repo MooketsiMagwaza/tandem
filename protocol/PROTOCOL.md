@@ -66,10 +66,10 @@ Desktops get `{"type":"terminals","open":[{"id","device_id","name","since"}]}`; 
 `pairing` carries `tailscale`: false means no phone can reach the laptop yet, and clients say so.
 
 ## Conversations and phones
-A phone can follow conversations when `sharing` is `read` (the default) or `reply`, and send messages only when it is `reply`. With `off` it also gets no commands: `command` is null. Only the laptop can change this. Conversations are read when somebody looks, and never kept or logged.
+A phone can follow conversations when `sharing` is `read` (the default) or `reply`, and send messages only when it is `reply`. With `off` it also gets no commands: `command` and `approval` are null, and a request waits for an answer on the laptop. Only the laptop can change this. Conversations are read when somebody looks, and never kept or logged.
 
 `Agent.reach` says how a message gets in, or null when it cannot:
-- `queue`: `codex queue`, for any Codex session
+- `queue`: `codex queue`, for a Codex session the service has found
 - `tmux`: typed into the pane the session runs in, never while it asks a question (`answer_first`)
 - `resume`: a finished background session is picked up again with `claude --bg --resume`
 

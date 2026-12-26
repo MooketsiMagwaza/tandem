@@ -4,6 +4,8 @@ How Tandem was made, with the wrong turns. The [changelog](../CHANGELOG.md) says
 
 ## 28 December 2026
 
+The first version came together in two days, in large pieces of work rather than small ones.
+
 **The protocol came first.** Before any app, one page said what the two sides send each other. The service, the window and the phone app were then written against the same
 page, each on its own branch, and met at the end. Most of what did not fit was found on paper.
 
@@ -12,7 +14,7 @@ that was measured against it.
 
 ## 29 December 2026
 
-**A window can be any shape.** A tiling window manager gives an app whatever is left over. The window now has a check that goes through 132 shapes and each frame of a resize.
+**A window can be any shape.** A tiling window manager gives an app whatever is left over. The window now has a check that opens 11 pages at 12 sizes and follows each frame of a resize.
 It has caught more than the tests have, including a missing import that left the Look page empty.
 
 **Dragging a widget jittered.** Tiles were given a new place on every movement of the finger, and each of those started a new animation. Now the held tile follows the
@@ -32,6 +34,13 @@ before they go anywhere near a phone.
 
 **Windows was a claim, not a fact.** The documentation said the window would build there. Trying it showed that it does not, because its connection and file sending use GTK's
 libraries. The documentation now says Linux.
+
+**The film showed what screenshots had not.** Filming the phone app one frame at a time put a cross on top of a widget's name, large on the screen. The film also could not
+use the phone's clock: everything that waits had to be made to follow the camera. [How it was made](DEMO_VIDEO.md).
+
+**"Status only" gave away too much.** The switch says a phone will not see what is run. A request waiting for approval showed its command all the same. A review of the code
+against its own promises found that, along with a history file that was only trimmed at start, a service file that pointed to the wrong place in the Debian package, and
+several sentences in these documents that claimed more than was true.
 
 ## Still open
 
