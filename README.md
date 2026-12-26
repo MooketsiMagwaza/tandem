@@ -1,17 +1,26 @@
-<p align="center"><img src="desktop/src-tauri/icons/tandem.svg" width="104" alt=""></p>
+<p align="center"><img src="desktop/src-tauri/icons/tandem.svg" width="112" alt="The Tandem mark: dots on orange"></p>
 <h1 align="center">Tandem</h1>
-<p align="center">Your laptop and your phone, each able to see the other.<br>
+<p align="center"><b>Your laptop and your phone, each able to see the other.</b><br>
 Battery, music, files, notifications, and every Claude Code and Codex session, over your own private network.</p>
 <p align="center">
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/SECURITY.md">Security</a> ·
-  <a href="protocol/PROTOCOL.md">Protocol</a> ·
-  <a href="docs/TESTING.md">Testing</a> ·
-  <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <img src="https://img.shields.io/badge/version-0.1.0_Axle-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.1.0 Axle">
+  <img src="https://img.shields.io/badge/laptop-Linux-f5efe7?style=flat-square&labelColor=12100e" alt="Linux on the laptop">
+  <img src="https://img.shields.io/badge/phone-Android_12+-f5efe7?style=flat-square&labelColor=12100e" alt="Android 12 or newer on the phone">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-f5efe7?style=flat-square&labelColor=12100e" alt="MIT licence"></a>
 </p>
 
-![The display moves like a fluid under the pointer, a tile trades places with it, and the Agents and Day pages follow](docs/images/tandem.webp)
+<p align="center"><img src="docs/images/reveal.webp" width="100%" alt="Two phones turn and light up. The camera goes into the battery display, where a finger parts the dots, then an agent is approved and a laptop opens beside the phone"></p>
+<p align="center"><sub>Filmed from the real apps in their demo, one frame at a time. <a href="docs/DEMO_VIDEO.md">How it was made</a></sub></p>
+
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="#install">Install</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/SECURITY.md">Security</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/DEVLOG.md">Dev log</a>
+</p>
 
 I leave coding agents running on my laptop and walk away. Tandem started as a way to see from my phone whether they were
 still working, and to answer when one asked for permission. It grew into a link between the two machines that goes both ways.
@@ -22,7 +31,7 @@ There is no account, no server of mine and no cloud push. The phone and the lapt
 
 | On the phone | On the laptop |
 |---|---|
-| <img src="docs/images/phone-home.png" width="250" alt="Home on the phone"> | <img src="docs/images/desktop-home.png" width="620" alt="Laptop and phone side by side, with CPU, memory and plan usage"> |
+| <img src="docs/images/phone-home.png" width="250" alt="Home on the phone"> | <img src="docs/images/desktop-phone.png" width="620" alt="The phone on the laptop: battery, music, volume and notifications"> |
 
 - **See the laptop from anywhere.** Battery, CPU, memory, temperature, network and disk on a dot-matrix display you can push around with a finger.
 - **Watch your agents.** Every Claude Code and Codex session: what it is doing, the command it runs, its conversation as it is written.
@@ -37,6 +46,8 @@ There is no account, no server of mine and no cloud push. The phone and the lapt
 | Day | Agents | Widgets |
 |---|---|---|
 | ![Four readings over 24 hours as dots](docs/images/phone-day.png) | ![Plan usage and sessions on the phone](docs/images/phone-agents.png) | ![The widget gallery](docs/images/phone-widgets.png) |
+
+![The laptop window: its own battery on the left, the phone's on the right](docs/images/desktop-home.png)
 
 Every picture shows the built-in demo. Nothing in them is real data.
 
@@ -94,6 +105,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`desktop/`](desktop) | The laptop window | Tauri 2, HTML, CSS and JavaScript with no bundler or packages |
 | [`android/`](android) | The phone app | Kotlin, Jetpack Compose |
 | [`protocol/`](protocol) | What they say to each other | One page |
+| [`video/`](video) | The film at the top | Remotion, three.js |
 
 ## Honest limits
 
