@@ -322,8 +322,7 @@ fn titles_stay_home() {
             title: Some("Something private".into()),
             start: 0,
             end: None,
-        }]
-        .into(),
+        }],
         ..Default::default()
     };
     assert_eq!(h.view(1, 1, true)["runs"][0]["title"], "Something private");

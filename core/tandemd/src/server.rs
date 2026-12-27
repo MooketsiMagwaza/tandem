@@ -127,7 +127,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     };
     let key = rand::random::<u64>();
     let _registration = Registration(shared.clone(), key);
-    let (mut events, welcome, agents, phone) = {
+    let (mut events, welcome, agents) = {
         let mut s = shared.lock().unwrap();
         if s.name(&id).is_none() && id != "local" {
             return None;
@@ -143,12 +143,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
             s.settle();
             s.emit(Event::Phone)
         }
-        (
-            s.events.subscribe(),
-            s.welcome(),
-            s.agents(id == "local"),
-            (id == "local").then(|| s.phone()),
-        )
+        (s.events.subscribe(), s.welcome(), s.agents(id == "local"))
     };
     let _guard = Connection {
         shared: shared.clone(),
@@ -174,17 +169,15 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     } else {
         let msgs = {
             let s = shared.lock().unwrap();
-            s.said()
-                .into_iter()
+            // Which phone it is and what that phone said belong together. Read apart, another one could take over in between.
+            std::iter::once(s.phone())
+                .chain(s.said())
                 .chain([s.terminals(), s.clipboard()])
                 .collect::<Vec<_>>()
         };
         for msg in msgs {
             send(&mut ws, msg).await?
         }
-    }
-    if let Some(msg) = phone {
-        send(&mut ws, msg).await?
     }
     // The first one is early, so the delay is known soon after connecting.
     let mut heartbeat = Instant::now() + Duration::from_secs(2);
