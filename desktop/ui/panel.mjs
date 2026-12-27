@@ -2,6 +2,8 @@ import { $, $$, clamp, reduce, ic, I, T, L, an, flip, roll, fit, dot } from './c
 import { ago } from './store.mjs'
 import { Fluid } from './fluid.mjs'
 import { mend, swap } from './figures.mjs'
+/** How far the dots go along with the pointer. More than this and the number under it cannot be read. */
+const GIVE = 0.4
 const first = {
   laptop: { v: 2, hero: 'batt', items: [['cpu', 0], ['mem', 0], ['plans', 1], ['temp', 0], ['files', 0]] },
   phone: { v: 2, hero: 'batt', items: [['mem', 0], ['disk', 0], ['temp', 1]] },
@@ -171,8 +173,8 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
           swell = 1
         if (flow) {
           fluid.at(c + 0.5, j + 0.5, shift)
-          const a = shift[0] * life,
-            b = shift[1] * life
+          const a = shift[0] * life * GIVE,
+            b = shift[1] * life * GIVE
           x += a
           y += b
           swell += Math.min(0.32, Math.hypot(a, b) * 0.11)
@@ -185,8 +187,8 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
             e = Math.exp(-(((d - a * 27) / 3.2) ** 2)) * (1 - a / 1.6)
           if (e < 0.01) continue
           v += 0.8 * e
-          x += (X / d) * e * 0.9 * life
-          y += (Y / d) * e * 0.9 * life
+          x += (X / d) * e * 0.5 * life
+          y += (Y / d) * e * 0.5 * life
         }
         V[i] += (clamp(v, 0, 1.25) - V[i]) * k
         const a = (Mk[i] += (mask[i] - Mk[i]) * km)
