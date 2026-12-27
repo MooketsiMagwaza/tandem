@@ -1,9 +1,10 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {AbsoluteFill, Audio, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
-import {captions, clamp, closeups, colours, DESK_FROM, deskAt, ease, FINALE, mix, over, takeAt} from './direction'
+import {captions, clamp, closeups, colours, DESK_FROM, deskAt, ease, FINALE, homeAt, mix, over, takeAt} from './direction'
 import {Stage, type Finger, type Pictures} from './stage'
 
-type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; desk: number}
+type Hand = [number, number | null, number | null][]
+type Take = {marks: Record<string, number>; finger: Hand; frames: number; desk: number; home: {marks: Record<string, number>; finger: Hand; frames: number}}
 type Setting = {take: Take; digits: [number, number][]}
 
 const load = async (path: string) => {
@@ -19,9 +20,10 @@ async function pictures(f: number, take: Take): Promise<Pictures> {
 		out: Pictures = {},
 		jobs: Promise<unknown>[] = []
 	const get = (key: 'phone' | 'desk', path: string) => jobs.push(load(path).then((i) => (out[key] = i)))
-	get('phone', name('phone', p))
+	const home = homeAt(f)
+	get('phone', home === null ? name('phone', p) : name('home', Math.min(Math.round(home), take.home.frames - 1)))
 	if (f >= DESK_FROM - 40) get('desk', name('desktop', clamp(deskAt(f), 0, take.desk - 1)))
-	for (const [folder, c] of Object.entries(closeups)) {
+	if (home === null) for (const [folder, c] of Object.entries(closeups)) {
 		const from = take.marks[c.from]
 		if (p >= from && p < take.marks[c.to]) jobs.push(load(name(folder, p - from)).then((image) => (out.close = {image, y: c.y, h: c.h})))
 	}
@@ -53,7 +55,7 @@ async function spots(folder: keyof typeof closeups, n: number, [left, top, right
 const chart = () => spots('day', 72, [0, 348, 360, 548], 900, (r, g, b) => r > 200 && g < 150 && b < 130)
 const digits = () => spots('hero', 0, [20, 60, 340, 250], 1500, (r, g, b) => r < 110 && g < 50 && b < 50)
 /** The finger, fading in as it lands and out as it leaves. */
-function finger(p: number, take: Take): Finger {
+function finger(p: number, take: {finger: Hand}): Finger {
 	const until = take.finger.findLastIndex((t) => t[0] <= p)
 	if (until < 0) return null
 	const last = take.finger[until]
@@ -200,7 +202,7 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 		let stale = false
 		pictures(f, setting.take)
 			.then((p) => {
-				if (!stale) stage.current!.draw(f, p, finger(takeAt(f), setting.take))
+				if (!stale) stage.current!.draw(f, p, finger(homeAt(f) ?? takeAt(f), homeAt(f) === null ? setting.take : setting.take.home))
 				for (const i of [p.phone, p.desk, p.close?.image]) i?.close()
 				continueRender(wait)
 			})

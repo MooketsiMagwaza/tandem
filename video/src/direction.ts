@@ -20,9 +20,7 @@ const thrown = (x: number) => 1 - Math.pow(1 - clamp(x), 3.4)
  *  that follows. It waits for the name to land, and then the finger is a little quicker than it was. */
 const cuts: [number, number, number?][] = [
 	[0, 30],
-	[50, 80, 0],
-	[128, 80, 1.36],
-	[270, 331], // lift a widget, move it, stretch it
+	[50, 80, 0], // until 480 the other take is on, in which home is rearranged
 	[480, 620], // both plans, then the list
 	[660, 795], // one asks: held from 750, approved at 810
 	[1012, 1151], // Day: memory
@@ -33,6 +31,7 @@ const cuts: [number, number, number?][] = [
 	[1290, 1506],
 	[1335, 1558],
 	[1380, 1625], // Home again
+	[1413, 80, 0], // from the top, while its back is to us
 ]
 const LAST = FINALE + 16
 export function takeAt(f: number) {
@@ -41,6 +40,9 @@ export function takeAt(f: number) {
 	const [at, from, speed = 1] = cuts.findLast((c) => f >= c[0] - 0.5) ?? cuts[0]
 	return Math.max(0, from + (f - at) * speed)
 }
+/** Home being rearranged is a take of its own. It begins on the picture the first one waits on. */
+export const HOME = {from: 134, to: 480, speed: 1.09}
+export const homeAt = (f: number) => (f >= HOME.from && f < HOME.to - 0.5 ? (f - HOME.from) * HOME.speed : null)
 /** The laptop's take, without the part where nothing moves. */
 export const DESK_FROM = 1500
 export const deskAt = (f: number) => (f < DESK_FROM + 130 ? f - DESK_FROM : f - DESK_FROM + 45)
@@ -57,8 +59,7 @@ const COVER = {x: -7.2, far: 30.5}
 // Straight on, and still. The camera leaves that once, for the turn that makes a laptop out of the phone.
 const shots: Shot[] = [
 	{at: 0, pose: COVER},
-	{at: 96, take: 34, pose: {y: dp(196), far: 7.1}},
-	{at: 270, take: 26, pose: {x: -4.1, y: dp(372), far: 17}},
+	{at: 96, take: 40, pose: {x: -5, y: dp(405), far: 20.5}},
 	{at: 480, pose: {x: 3.7, y: dp(262), far: 15}},
 	{at: 566, take: 22, pose: {x: -4.7, y: dp(372), far: 19.5}},
 	{at: 672, take: 24, pose: {x: -3.7, y: dp(400), far: 15.5}},
@@ -68,7 +69,7 @@ const shots: Shot[] = [
 	{at: 960, take: 28, pose: {x: 3.4, y: dp(488), far: 14}},
 	{at: 1170, pose: {x: -4.1, y: dp(368), far: 18}},
 	{at: 1376, take: 34, pose: {far: 34, yaw: -0.42, pitch: 0.12}},
-	{at: 1452, take: 96, pose: {x: -11, y: 2.2, z: -8, far: 51, pitch: 0.12}},
+	{at: 1452, take: 96, pose: {x: -8.6, y: -0.7, z: -8, far: 68, pitch: 0.24}},
 	{at: FINALE, take: 44, pose: COVER},
 ]
 export function camera(f: number): Pose {
@@ -83,10 +84,17 @@ export function camera(f: number): Pose {
 /** The turn. It is wound up a little, let go, and runs out like a wheel. */
 export const TURN = {from: 1396, to: 1486}
 export const turned = (f: number) => thrown((f - TURN.from) / (TURN.to - TURN.from)) * over(f, TURN.from - 12, TURN.from + 12) * Math.PI * 2 - 0.16 * over(f, 1380, TURN.from) * (1 - over(f, TURN.from, TURN.from + 14))
-export const place = (f: number) => ({x: 15 * (1 - thrown((f - 22) / 30)), yaw: turned(f)})
+/** Where the laptop stands, and the height of the floor under both. */
+export const DESK: [number, number, number] = [-17.4, -9.4, -15]
+export const FLOOR = DESK[1] - 0.96
+/** Once the camera is back, the phone is set down on the same floor. */
+export const place = (f: number) => {
+	const down = over(f, 1488, 1572) * (1 - over(f, FINALE, FINALE + 40))
+	return {x: 15 * (1 - thrown((f - 22) / 30)) + 6.6 * down, y: (FLOOR + 7.38) * down, z: 5 * down, yaw: turned(f) - 0.26 * down}
+}
 
 /** The phone's twin: it stretches into the laptop's lid, and then the rest unfolds from behind it. */
-export const twin = (f: number) => ({seen: f > 1472 && f < 1552, k: over(f, 1474, 1550), picture: over(f, 1498, 1538), whole: f >= 1552, unfold: over(f, 1544, 1608), sink: over(f, FINALE, FINALE + 34)})
+export const twin = (f: number) => ({seen: f > 1472 && f < 1552, k: over(f, 1474, 1550), picture: over(f, 1511, 1521), whole: f >= 1552, unfold: over(f, 1544, 1608), sink: over(f, FINALE, FINALE + 34)})
 /** How much of the dark studio there is, instead of a plain ground. */
 export const studioLevel = (f: number) => over(f, 1376, 1400) * (1 - over(f, FINALE, FINALE + 24))
 /** The lamps go round quickest during the turn, so that light runs along the edges. */
@@ -96,18 +104,18 @@ export const sweep = (f: number) => -1.9 + 3.8 * over(f, 1390, 1490) - 3.8 * ove
 
 type Colour = [number, number, number]
 // As light, not as sRGB.
-const INK: Colour = [0.0065, 0.0055, 0.0048],
+const INK: Colour = [0.0006, 0.0006, 0.0006],
 	BONE: Colour = [0.913, 0.863, 0.799],
 	VERMILION: Colour = [1, 0.07, 0.024],
 	COBALT: Colour = [0.028, 0.07, 1],
 	LIME: Colour = [0.58, 0.87, 0.042],
 	ROSE: Colour = [1, 0.35, 0.58]
-export const colours = {BONE: '#f5efe7', INK: '#12100e'}
+export const colours = {BONE: '#f5efe7', INK: '#0c0b0a'}
 /** The ground is one colour. The next one cuts in, fills up from the left, or bursts from where the finger is (in dp on the phone). */
 type Ground = {at: number; take?: number; colour: Colour; from?: [number, number]}
 export const grounds: Ground[] = [
 	{at: 0, colour: BONE},
-	{at: 200, colour: VERMILION}, // unseen: the display fills the picture. When the camera backs out, its colour is the room's.
+	{at: 217, take: 26, colour: VERMILION, from: [95, 320]}, // the first tile comes off the screen
 	{at: 480, colour: BONE},
 	{at: 660, colour: INK},
 	{at: 750, take: 60, colour: VERMILION}, // with the button
@@ -125,20 +133,13 @@ export function ground(f: number) {
 	const k = !now.take ? 1 : now.from ? ease((f - now.at) / now.take) : clamp((f - now.at) / now.take)
 	return {before: grounds[Math.max(0, i - 1)].colour, now: now.colour, k, from: now.from}
 }
-/** The colour the app is set to. The lamps by the phone take theirs from it. */
-export function tint(f: number): Colour {
-	let now = VERMILION
-	for (const g of grounds) if (g.from && g.at < 1370) now = now.map((v, i) => mix(v, g.colour[i], over(f, g.at, g.at + 24))) as Colour
-	return now
-}
-
 /** The agent's orb leaves the glass and lands as the chart on Day. In moments of the take. */
 export const LIFT = {seen: 991, off: 1017, go: 1036, land: 1121}
 
 /** The title melts from one word into the next, in time with what the finger does. */
 export type Caption = {from: number; to: number; side: 'left' | 'right' | 'top'; dark?: boolean | [number, number]; line: string; titles: [number, string][]}
 export const captions: Caption[] = [
-	{from: 292, to: 478, side: 'left', dark: true, line: 'Every widget goes where you put it.', titles: [[0, 'Hold.'], [330, 'Move.'], [414, 'Stretch.']]},
+	{from: 146, to: 478, side: 'left', dark: true, line: 'Every widget goes where you put it.', titles: [[0, 'Your home.'], [217, 'Swap.'], [273, 'Stretch.'], [368, 'Pull up.'], [436, 'Yours.']]},
 	{from: 482, to: 572, side: 'right', dark: true, line: 'Used so far, and when it resets.', titles: [[0, 'Both plans.']]},
 	{from: 578, to: 659, side: 'left', dark: true, line: 'What each one is doing.', titles: [[0, 'Your agents.']]},
 	{from: 680, to: 898, side: 'left', line: 'Then your fingerprint. Then it runs.', titles: [[0, 'It asks.'], [750, 'You hold.'], [810, 'Approved.']]},
@@ -150,7 +151,6 @@ export const captions: Caption[] = [
 /** Parts of the screen that were also filmed much larger: where they are in dp, and between which marks. */
 export const closeups = {
 	hero: {y: 34, h: 324, from: 'hero', to: 'tiles'},
-	tiles: {y: 200, h: 360, from: 'tiles', to: 'swipe'},
 	plans: {y: 100, h: 360, from: 'plans', to: 'scroll'},
 	approve: {y: 34, h: 640, from: 'hold', to: 'back'},
 	day: {y: 100, h: 560, from: 'day', to: 'look'},

@@ -1,8 +1,9 @@
 // Draws one frame of the film. It is given the frame number and the pictures for it, and keeps nothing from the frame before.
 import * as THREE from 'three'
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
-import {camera, clamp, ease, ground, lamps, LIFT, mix, over, place, studioLevel, sweep, takeAt, tint, twin} from './direction'
-import {ball, between, cloud, DP, LAPTOP, laptop, PHONE, phone, studio} from './models'
+import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
+import {camera, clamp, DESK, ease, FLOOR, ground, lamps, LIFT, mix, over, place, studioLevel, sweep, takeAt, twin} from './direction'
+import {ball, between, cloud, DP, LAPTOP, laptop, LID, PHONE, phone, studio} from './models'
 
 export type Pictures = {phone?: ImageBitmap; desk?: ImageBitmap; close?: {image: ImageBitmap; y: number; h: number}}
 export type Finger = {x: number; y: number; k: number} | null
@@ -22,6 +23,60 @@ const triangle = new THREE.BufferGeometry()
 triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
 const vertexShader = 'varying vec2 at; void main(){ at=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }'
 
+/** Black glass that both stand on. It shows them upside down, softer the further down, and then nothing. */
+const floor = () => {
+	const mirror = new Reflector(new THREE.PlaneGeometry(400, 400), {
+		textureWidth: 1920,
+		textureHeight: 1080,
+		clipBias: 0.001,
+		shader: {
+			name: 'floor',
+			uniforms: {color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null}, level: {value: 0}},
+			vertexShader: 'uniform mat4 textureMatrix; varying vec4 there; varying vec3 at; void main(){ there=textureMatrix*vec4(position,1.); at=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+			fragmentShader: `uniform sampler2D tDiffuse; uniform float level; varying vec4 there; varying vec3 at;
+				void main(){
+					vec2 uv=there.xy/there.w;
+					vec3 c=vec3(0.);
+					for(int i=0;i<24;i++){ float k=(float(i)+.5)/24.,a=float(i)*2.4; c+=min(texture2D(tDiffuse,uv+vec2(cos(a)*.5,sin(a))*sqrt(k)*.012).rgb,vec3(1.)); }
+					gl_FragColor=vec4(c/24.*.3*level,0.);
+				}`,
+		},
+	})
+	mirror.rotation.x = -Math.PI / 2
+	mirror.position.y = FLOOR
+	const m = mirror.material as THREE.ShaderMaterial
+	m.transparent = true
+	m.blending = THREE.CustomBlending
+	m.blendSrc = THREE.OneFactor
+	m.blendDst = THREE.OneFactor
+	return mirror
+}
+
+/** Far behind stands a display like the ones in the app, with every dot resting. It is what shows how far off things are. */
+const wall = () => {
+	const m = new THREE.Mesh(
+		new THREE.PlaneGeometry(260, 90),
+		new THREE.ShaderMaterial({
+			uniforms: {level: {value: 0}},
+			vertexShader: 'varying vec2 at; void main(){ at=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+			fragmentShader: `uniform float level; varying vec2 at;
+				void main(){
+					vec2 g=at/1.5; float d=length(fract(g)-.5),e=fwidth(g.x);
+					vec2 q=(floor(g)+.5)*1.5;
+					float near=exp(-dot(q*vec2(.7,1.),q*vec2(.7,1.))/620.);
+					gl_FragColor=vec4(vec3(.1*near*level*smoothstep(.15+e,.15-e,d)),0.);
+				}`,
+			transparent: true,
+			depthWrite: false,
+			blending: THREE.CustomBlending,
+			blendSrc: THREE.OneFactor,
+			blendDst: THREE.OneFactor,
+		}),
+	)
+	m.position.set(DESK[0] + 6, FLOOR + 24, -46)
+	return m
+}
+
 export class Stage {
 	private scene = new THREE.Scene()
 	private lens = new THREE.PerspectiveCamera(30, 16 / 9, 0.3, 400)
@@ -31,8 +86,10 @@ export class Stage {
 	private middle = between()
 	private crowd = cloud(900)
 	private passing = new THREE.RectAreaLight(0xffffff, 0, 1.6, 70)
-	private colour = new THREE.RectAreaLight(0xffffff, 0, 9, 15)
-	private near = new THREE.PointLight(0xffffff, 0, 60, 1.6)
+	private side = new THREE.RectAreaLight(0xffffff, 0, 9, 15)
+	private rim = new THREE.RectAreaLight(0xffffff, 0, 34, 5)
+	private floor = floor()
+	private wall = wall()
 	private touch = new THREE.Group()
 	private maps = {phone: picture(), desk: picture(), close: picture()}
 	private raw: THREE.WebGLRenderTarget
@@ -51,7 +108,7 @@ export class Stage {
 		this.renderer.autoClear = false
 		this.one = phone({frame: 0x55504b, back: 0x1c1917}, dots)
 		this.scene.environment = studio(this.renderer)
-		this.scene.add(this.one.group, this.laptop.group, this.middle.group, this.crowd, this.passing, this.colour, this.near)
+		this.scene.add(this.one.group, this.laptop.group, this.middle.group, this.crowd, this.passing, this.side, this.rim, this.floor, this.wall)
 		const tip = new THREE.Mesh(new THREE.CircleGeometry(0.36, 48), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false}))
 		const rim = new THREE.Mesh(new THREE.RingGeometry(0.33, 0.37, 64), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false}))
 		this.touch.add(tip, rim)
@@ -71,31 +128,27 @@ export class Stage {
 			depthWrite: false,
 		})
 		this.finish = new THREE.ShaderMaterial({
-			uniforms: {map: {value: this.sum.texture}, before: {value: new THREE.Vector3()}, now: {value: new THREE.Vector3()}, tint: {value: new THREE.Vector3()}, fill: {value: 1}, from: {value: new THREE.Vector3()}, box: {value: new THREE.Vector4()}, shade: {value: 0}, dark: {value: 0}, turn: {value: 0}, aspect: {value: width / height}, seed: {value: 0}},
+			uniforms: {map: {value: this.sum.texture}, before: {value: new THREE.Vector3()}, now: {value: new THREE.Vector3()}, fill: {value: 1}, from: {value: new THREE.Vector3()}, box: {value: new THREE.Vector4()}, shade: {value: 0}, dark: {value: 0}, aspect: {value: width / height}, seed: {value: 0}},
 			vertexShader,
 			// Behind everything is one plain colour, and the next one coming over it. The phone throws a soft shadow on it.
-			// In the studio it is a dark room instead, with slow beams, lit by what the screens show. Bright things glow there.
+			// In the studio only what is really there is lit, and everything else is black. The screens glow a little.
 			// A little noise keeps soft edges free of bands.
-			fragmentShader: `uniform sampler2D map; uniform float fill,shade,dark,turn,aspect,seed; uniform vec3 before,now,tint,from; uniform vec4 box; varying vec2 at;
+			fragmentShader: `uniform sampler2D map; uniform float fill,shade,dark,aspect,seed; uniform vec3 before,now,from; uniform vec4 box; varying vec2 at;
 				float noise(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453); }
 				vec3 soft(float level,float wide){
 					vec3 s=vec3(0.);
 					for(int i=0;i<8;i++){ float a=float(i)*.7854+.3; s+=max(textureLod(map,at+vec2(cos(a)/aspect,sin(a))*wide,level).rgb-.32,0.); }
 					return s/8.;
 				}
-				float beam(vec2 p,float lean,float where,float narrow){ float d=(p.x+p.y*lean-where)*narrow*(1.25-at.y*.5); return exp(-d*d)*smoothstep(-.15,1.1,at.y); }
 				void main(){
 					vec4 c=texture2D(map,at);
-					vec2 p=(at-.5)*vec2(aspect,1.);
 					float edge=from.z>0.?length((at-from.xy)*vec2(aspect,1.))-fill*from.z:at.x-fill;
 					vec3 room=mix(now,before,smoothstep(-.0006,.0006,edge)*step(fill,.9999));
 					vec2 q=abs((at-box.xy+vec2(-.004,.018))*vec2(aspect,1.))-box.zw+.05;
 					float far=length(max(q,0.))+min(max(q.x,q.y),0.)-.05;
 					room*=1.-shade*(.27*exp(-max(far,0.)*max(far,0.)*260.)+.1*exp(-max(far,0.)*9.));
-					float a=beam(p,.42,sin(turn*.7)*1.1,2.6),b=beam(p,-.3,cos(turn*.53+1.)*1.2,3.4);
-					room+=dark*(tint*.062*exp(-dot(p,p)*2.2)+(mix(vec3(1.,.93,.88),tint,.55)*a+mix(vec3(.9,.95,1.),tint,.8)*b)*.03);
 					vec3 v=c.rgb+room*(1.-clamp(c.a,0.,1.));
-					v+=(soft(3.,.012)*.13+soft(5.,.045)*.16+soft(6.5,.12)*.14)*dark;
+					v+=(soft(3.,.012)*.1+soft(5.,.045)*.06)*dark;
 					v=mix(v,1.-exp(-v*1.9),smoothstep(.98,1.6,max(v.r,max(v.g,v.b))));
 					v=mix(v*12.92,1.055*pow(max(v,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,v));
 					gl_FragColor=vec4(v+(noise(at*917.)+noise(at*531.+3.)-1.)/255.,1.);
@@ -118,15 +171,18 @@ export class Stage {
 	private pose(f: number) {
 		const p = place(f),
 			c = camera(f)
-		this.one.group.position.set(p.x, 0, 0)
+		this.one.group.position.set(p.x, p.y, p.z)
 		this.one.group.rotation.set(0, p.yaw, 0)
 		// The laptop stands still from the start. What moves is the phone's twin, which becomes its lid, and the deck behind it.
 		const t = twin(f),
 			lid = this.laptop.lid
-		this.laptop.group.position.set(-14.5, -9.4 - 40 * t.sink, -15)
+		const [dx, dy, dz] = DESK
+		this.laptop.group.position.set(dx, dy - 40 * t.sink, dz)
+		// Turned a little to the phone, so that both belong to one picture and its side can be seen.
+		this.laptop.group.rotation.y = 0.15
 		lid.rotation.x = -0.1
 		this.laptop.group.visible = t.unfold > 0 && t.sink < 1
-		lid.visible = t.whole
+		lid.visible = this.laptop.hinge.visible = t.whole
 		// From flat against the back of the lid, under it, and forward to where a hand would rest.
 		this.laptop.deck.rotation.x = mix(-Math.PI / 2 + 2 * Math.PI, 0, t.unfold) - 0.1 * (1 - t.unfold)
 		this.laptop.deck.position.set(0, -0.5 * (1 - t.unfold), -1.9 * (1 - over(t.unfold, 0.15, 0.6)))
@@ -135,7 +191,7 @@ export class Stage {
 		if (t.seen) {
 			this.middle.shape(t.k, t.picture)
 			this.laptop.group.updateMatrixWorld()
-			const to = new THREE.Vector3(0, 10.3, -0.2).applyMatrix4(lid.matrixWorld),
+			const to = new THREE.Vector3(0, LID.y, -0.2).applyMatrix4(lid.matrixWorld),
 				turned = new THREE.Quaternion().setFromRotationMatrix(lid.matrixWorld)
 			this.middle.group.position.set(mix(0, to.x, t.k), mix(0, to.y, t.k) + Math.sin(t.k * Math.PI) * 1.6, mix(-0.9, to.z, over(t.k, 0, 0.8)))
 			this.middle.group.quaternion.identity().slerp(turned, t.k)
@@ -143,21 +199,25 @@ export class Stage {
 		}
 		// The studio lamps turn while the phones and the camera do their own thing.
 		this.scene.environmentRotation.y = lamps(f)
-		this.scene.environmentIntensity = 1
-		const [r, g, b] = tint(f),
-			dark = studioLevel(f),
+		this.scene.environmentIntensity = 1 - 0.2 * t.unfold
+		const dark = studioLevel(f),
 			angle = sweep(f)
 		this.passing.position.set(Math.sin(angle) * 13, 5, Math.cos(angle) * 13)
 		this.passing.lookAt(0, 0, 0)
-		this.passing.intensity = dark * 6
-		// The screens' own colour, thrown back at the metal and at the laptop's keys.
-		this.colour.color.setRGB(r, g, b)
-		this.colour.position.set(-Math.sin(angle * 0.5 + f * 0.01) * 16, 2, 9)
-		this.colour.lookAt(-4, -2, -4)
-		this.colour.intensity = 1.2 + dark * 2.4
-		this.near.color.setRGB(mix(r, 1, 0.12), mix(g, 1, 0.12), mix(b, 1, 0.12))
-		this.near.position.set(-6, -1, -4)
-		this.near.intensity = dark * t.unfold * 240
+		this.passing.intensity = dark * 6 * (1 - 0.8 * t.unfold)
+		// White as well. A coloured lamp on grey metal makes brown, and the colour belongs to the screens.
+		this.side.position.set(-Math.sin(angle * 0.5 + f * 0.01) * 16, 2, 9)
+		this.side.lookAt(-4, -2, -4)
+		this.side.intensity = 1.2 + dark * 1.2 - 2.4 * t.unfold * dark
+		// From behind and above: it draws the lid's edge and the hinge out of the black.
+		this.rim.position.set(dx + 2, dy + 34, dz - 16)
+		this.rim.lookAt(dx, dy + 8, dz)
+		this.rim.intensity = dark * t.unfold * 9
+		this.wall.visible = dark > 0
+		;(this.wall.material as THREE.ShaderMaterial).uniforms.level.value = dark * over(f, 1440, 1560)
+		// Not before the keys are down: on their way they pass through it.
+		this.floor.visible = dark > 0 && t.unfold > 0.96
+		;(this.floor.material as THREE.ShaderMaterial).uniforms.level.value = dark * over(f, 1594, 1626)
 		this.loose(takeAt(f))
 		this.lens.position.set(c.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.far, c.y + Math.sin(c.pitch) * c.far, c.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.far)
 		this.lens.up.set(Math.sin(c.roll), Math.cos(c.roll), 0)
@@ -266,8 +326,6 @@ export class Stage {
 			u.from.value.set(ax, ay, 1.02 * Math.hypot(Math.max(ax, 1 - ax) * w, Math.max(ay, 1 - ay)))
 		} else u.from.value.set(0, 0, 0)
 		u.dark.value = dark
-		u.turn.value = f * 0.012
-		u.tint.value.set(...tint(f))
 		u.seed.value = (f % 97) * 0.13
 		this.quad.material = this.finish
 		this.renderer.setRenderTarget(null)
@@ -288,7 +346,7 @@ export class Stage {
 	/** Where a point on the laptop's screen (from its top left, 0 to 1) is in the picture. The ending's dots start there. */
 	fromDesk(f: number, x: number, y: number): [number, number] {
 		this.pose(f)
-		const v = new THREE.Vector3((x - 0.5) * LAPTOP.w, 10.45 + (0.5 - y) * LAPTOP.h, 0.05).applyMatrix4(this.laptop.lid.matrixWorld).project(this.lens)
+		const v = new THREE.Vector3((x - 0.5) * LAPTOP.w, LID.screen + (0.5 - y) * LAPTOP.h, 0.05).applyMatrix4(this.laptop.lid.matrixWorld).project(this.lens)
 		return [(v.x * 0.5 + 0.5) * this.width, (0.5 - v.y * 0.5) * this.height]
 	}
 }
