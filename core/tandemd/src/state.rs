@@ -332,7 +332,12 @@ impl State {
                     return bad();
                 }
                 self.phones.remove(&device_id);
-                self.connections.remove(&device_id);
+                // Its connection is no longer counted once it ends, so nothing else would clear what it said.
+                if self.connections.remove(&device_id).is_some() {
+                    self.link.caps.remove(&device_id);
+                    self.link.events.clear();
+                    self.expire_routes();
+                }
                 self.emit(Event::Revoke(device_id));
                 self.emit(Event::Phone);
                 return self.handle(id, can, Devices);

@@ -428,6 +428,8 @@ async fn protocol() {
     );
     send(&mut phone, decide).await;
     assert_eq!(read(&mut phone, "error").await["code"], "gone");
+    send(&mut phone, json!({"type":"call","call":{"state":"ringing","name":"Sample","number":null,"photo":null,"since":1}})).await;
+    read(&mut desk, "call").await;
     send(
         &mut desk,
         json!({"type":"forget","device_id":pair["device_id"]}),
@@ -444,5 +446,28 @@ async fn protocol() {
     })
     .await
     .unwrap();
-    assert_eq!(closed, 4403)
+    assert_eq!(closed, 4403);
+    // What a forgotten phone last said goes with it. A window opened later is told nothing of it.
+    let mut later = connect_async(&endpoint).await.unwrap().0;
+    send(
+        &mut later,
+        json!({"type":"hello","protocol":1,"client":"desktop","token":token}),
+    )
+    .await;
+    let told = tokio::time::timeout(Duration::from_secs(8), async {
+        let mut kinds = Vec::new();
+        while let Some(Ok(frame)) = later.next().await {
+            let Message::Text(text) = frame else { continue };
+            let v: Value = serde_json::from_str(&text).unwrap();
+            let kind = v["type"].as_str().unwrap().to_string();
+            if kind == "clipboard" {
+                break;
+            }
+            kinds.push(kind)
+        }
+        kinds
+    })
+    .await
+    .unwrap();
+    assert!(!told.iter().any(|k| k == "call" || k == "capabilities"));
 }
