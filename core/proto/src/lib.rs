@@ -475,6 +475,8 @@ pub enum Server {
         code: Option<String>,
     },
     Phone {
+        #[serde(default)]
+        device_id: Option<String>,
         online: bool,
         seen_at: Option<i64>,
         phone: Option<Phone>,

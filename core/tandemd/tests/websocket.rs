@@ -430,12 +430,56 @@ async fn protocol() {
     assert_eq!(read(&mut phone, "error").await["code"], "gone");
     send(&mut phone, json!({"type":"call","call":{"state":"ringing","name":"Sample","number":null,"photo":null,"since":1}})).await;
     read(&mut desk, "call").await;
+    // A second phone connects and rings. The desktop goes on showing the first one, and only that one is spoken to.
+    send(&mut desk, json!({"type":"pair_start"})).await;
+    let pairing = read(&mut desk, "pairing").await;
+    let body = json!({"code":pairing["code"],"name":"other","kind":"phone"}).to_string();
+    let answer = http(
+        "POST",
+        "pair",
+        "Content-Type: application/json\r\n",
+        body.as_bytes(),
+    );
+    let answer = String::from_utf8(answer).unwrap();
+    let other: Value = serde_json::from_str(answer.split_once("\r\n\r\n").unwrap().1).unwrap();
+    let mut second = connect_async(&endpoint).await.unwrap().0;
+    send(&mut second,json!({"type":"hello","client":"phone","token":other["token"],"protocol":1,"can_approve":false})).await;
+    read(&mut second, "welcome").await;
+    send(&mut second, json!({"type":"call","call":{"state":"ringing","name":"Second","number":null,"photo":null,"since":2}})).await;
+    send(&mut second, json!({"type":"ping"})).await;
+    read(&mut second, "pong").await;
+    send(
+        &mut desk,
+        json!({"type":"phone_do","req":"wrong","action":"threads","device_id":other["device_id"]}),
+    )
+    .await;
+    let refused = tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if let Some(Ok(Message::Text(text))) = desk.next().await {
+                assert!(!text.contains("Second"), "the other phone's call was shown");
+                let v: Value = serde_json::from_str(&text).unwrap();
+                if v["type"] == "result" {
+                    return v;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(refused["code"], "gone");
     send(
         &mut desk,
         json!({"type":"forget","device_id":pair["device_id"]}),
     )
     .await;
-    assert_eq!(read(&mut desk, "devices").await["devices"], json!([]));
+    // Now the other one takes its place, with the call it had all along.
+    assert_eq!(read(&mut desk, "call").await["call"]["name"], "Second");
+    send(
+        &mut desk,
+        json!({"type":"forget","device_id":other["device_id"]}),
+    )
+    .await;
+    while read(&mut desk, "devices").await["devices"] != json!([]) {}
     let closed = tokio::time::timeout(Duration::from_secs(3), async {
         while let Some(Ok(frame)) = phone.next().await {
             if let Message::Close(Some(frame)) = frame {

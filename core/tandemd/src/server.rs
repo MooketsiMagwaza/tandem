@@ -140,6 +140,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         s.approvers[usize::from(id == "local")] += usize::from(can);
         if id != "local" {
             s.phones.entry(id.clone()).or_default().seen = Some(now());
+            s.settle();
             s.emit(Event::Phone)
         }
         (
@@ -173,11 +174,8 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     } else {
         let msgs = {
             let s = shared.lock().unwrap();
-            s.link
-                .caps
-                .values()
-                .map(|f| json!({"type":"capabilities","features":f}))
-                .chain(s.link.events.values().cloned())
+            s.said()
+                .into_iter()
                 .chain([s.terminals(), s.clipboard()])
                 .collect::<Vec<_>>()
         };
@@ -350,9 +348,7 @@ impl Drop for Connection {
             if *count == 0 {
                 s.connections.remove(&self.id);
                 if self.id != "local" {
-                    s.link.caps.remove(&self.id);
-                    s.link.events.clear();
-                    s.expire_routes();
+                    s.left(&self.id);
                 }
                 if let Some(d) = s.devices.iter_mut().find(|d| d.id == self.id) {
                     d.seen_at = Some(now());
@@ -541,6 +537,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         connections: Default::default(),
         approvers: [0; 2],
         phones: Default::default(),
+        target: None,
         terms: Default::default(),
         pending: Default::default(),
         agents: None,

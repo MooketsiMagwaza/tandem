@@ -47,6 +47,8 @@ export function phoneLink(state, demo, send, go) {
     /** Pictures already fetched, so drawing something again does not make them blink. */
     pictures = new Map()
   let caps = {},
+    // Which phone the page shows. A request names it, so it cannot reach another.
+    phone = null,
     pcMedia,
     pcDrawn,
     shape,
@@ -82,7 +84,7 @@ export function phoneLink(state, demo, send, go) {
       return Promise.resolve(data)
     }
     return new Promise((resolve, reject) => {
-      if (!send('phone_do', { req, action, ...args })) return reject(Error('Phone offline'))
+      if (!send('phone_do', { req, action, ...(phone && { device_id: phone }), ...args })) return reject(Error('Phone offline'))
       const timer = setTimeout(() => {
         pending.delete(req)
         reject(Error('Phone timed out'))
@@ -807,7 +809,11 @@ export function phoneLink(state, demo, send, go) {
     if (m.type === 'transfer') return progress(m)
     if (m.type === 'phone' && m.online && !disabled.has('files')) waiting.reconnect()
     if (m.type === 'result') return pending.get(m.req)?.(m)
-    if (m.type === 'phone' && !m.online) {
+    // Another phone took over: what is on screen was said by the one before.
+    const other = m.type === 'phone' && m.device_id && phone && m.device_id !== phone
+    if (m.type === 'phone' && m.device_id) phone = m.device_id
+    if (other) caps = {}
+    if (m.type === 'phone' && (!m.online || other)) {
       thread = media = call = null
       controls = {}
       list.replaceChildren()
