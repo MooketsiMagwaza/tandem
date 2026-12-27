@@ -90,11 +90,11 @@ data class Feed(
         "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media"), heard = true) else this
         "controls" -> if (msg.str("source") == "laptop") copy(controls = msg) else this
         "rates" -> copy(rates = msg.obj("rates"))
-        // Titles can be the start of a conversation, so the ones already here go too.
-        "sharing" -> (msg.str("agents") ?: "off").let { how -> copy(sharing = how, day = if (how == "off") day?.untitled() else day) }
+        // Titles can be the start of a conversation, so the ones already here go too, and the open conversation with them.
+        "sharing" -> (msg.str("agents") ?: "off").let { how -> copy(sharing = how, day = if (how == "off") day?.untitled() else day, talk = talk.takeIf { how != "off" }) }
         "thread" -> if (talk == null || msg.str("id") != talk.id) this else copy(talk = talk.add(msg))
         "procs" -> copy(procs = msg.list("procs"))
-        "history" -> copy(day = msg)
+        "history" -> copy(day = if (sharing == "off") msg.untitled() else msg)
         "decided" -> copy(agents = agents?.map {
             if (msg.str("approval_id") != null && it.obj("approval").str("id") == msg.str("approval_id"))
                 JsonObject(it - "approval") else it

@@ -383,6 +383,8 @@ class Tandem : Application() {
             "said" -> sending?.takeIf { it.agent==m.str("id") }?.let {
                 sending = if (m.flag("ok")==true) null else it.copy(problem=problems[m.str("code")] ?: "Could not send it")
             }
+            // Or it would be asked for again after the next lost connection.
+            "sharing" -> if (feed.sharing=="off") { follow = null; sending = null }
             "error" -> say(if (m.str("code")=="not_allowed") "Your laptop doesn’t allow that" else "Laptop error · "+(m.str("code") ?: "—"))
             "decided" -> say(when (m.str("decision")) {
                 "allow" -> "Approved. Back to work."

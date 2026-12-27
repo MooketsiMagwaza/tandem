@@ -20,6 +20,8 @@ class LogicTest {
         val shut = open.update(Json.parseToJsonElement("""{"type":"sharing","agents":"off"}""").jsonObject,2)
         assertNull(shut.day.list("runs")!![0].str("title"))
         assertEquals("codex",shut.day.list("runs")!![0].str("tool"))
+        assertNull("One that was on its way",shut.update(day,3).day.list("runs")!![0].str("title"))
+        assertNull(open.copy(talk=Talk("a")).update(Json.parseToJsonElement("""{"type":"sharing","agents":"off"}""").jsonObject,2).talk)
     }
     @Test fun pairing() {
         val qr = "tandem://pair?host=pc.ts.net&port=8737&code=ABCD-EFGH-JKMN&name=My+PC"
