@@ -22,10 +22,10 @@ Tandem can read notifications, approve commands and open a shell. This page says
 - **Browsers.** Requests with a web origin are turned away unless they come from the app itself, so a page you visit cannot reach the service.
 - **Approvals** are for one request, once, and expire. A command that was cut short cannot be approved from a client. The phone app asks for a 900 ms hold and then a
   fingerprint or screen lock. The laptop takes the paired phone's word for that: only the terminal has a signature it can check.
-- **The terminal** is off. A phone makes a key that needs a fingerprint for each signature, and you compare a code and allow it *on the laptop*. Every session
+- **The terminal** is off. A phone makes a key that needs a fingerprint or the screen lock for each signature, and you compare a code and allow it *on the laptop*. Every session
   signs a fresh challenge. An open terminal is announced on every page of the desktop app, with a button that ends it.
   With tmux installed that closes the phone's view. What was started inside goes on running.
-- **Pasting into the terminal** shows the whole text first when it has more than one line, and drops control characters.
+- **Pasting into the terminal** shows the whole text first when it has more than one line, and drops control characters other than tabs.
 - **Files** arrive in one folder, without overwriting, with paths stripped from names, and are never opened.
 - **The desktop window** has a strict content policy and loads nothing from the internet. Text from the service goes in as text, never as HTML.
 
@@ -45,7 +45,7 @@ usage records are dropped where they are read.
 
 ## Known limits
 
-- Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint. Sending a message to an agent does
+- Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint or screen lock. Sending a message to an agent does
   not, which is why replying starts switched off and is turned on from the laptop.
 - A process running as you on the laptop is not kept out. It has your permissions already.
 - A build made without the release key is signed with a debug key. That is for your own phone, never for a download.

@@ -31,8 +31,9 @@ pub fn update(s: &mut State, tick: u64) {
                 ) {
                     p.notes.insert("day".into(), n);
                 }
-                s.link.events.insert("media".into(),json!({"type":"media","source":"phone","media":{"title":"Morning trail","artist":"Rae","app":"Demo","art":blob,"playing":true,"position_ms":1200,"duration_ms":180000,"at":now()}}));
-                s.link.events.insert("call".into(),json!({"type":"call","call":{"name":"Rae","number":null,"state":"ringing","photo":blob,"since":now()}}));
+                let said = s.link.events.entry("demo".into()).or_default();
+                said.insert("media".into(),json!({"type":"media","source":"phone","media":{"title":"Morning trail","artist":"Rae","app":"Demo","art":blob,"playing":true,"position_ms":1200,"duration_ms":180000,"at":now()}}));
+                said.insert("call".into(),json!({"type":"call","call":{"name":"Rae","number":null,"state":"ringing","photo":blob,"since":now()}}));
             }
         }
     }

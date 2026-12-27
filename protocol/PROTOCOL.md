@@ -41,7 +41,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"delay","device_id","ms"}` to desktops: how long a phone took to answer the last ping
 - `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool. `gone` means there is no conversation to read.
 - `{"type":"said","id","ok","code"}` answers `agent_say`: `no_way_in`, `answer_first`, `gone`, `not_allowed`, `bad_request`, `failed`
-- `{"type":"phone","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
+- `{"type":"phone","device_id","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
 - `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
 - `{"type":"decided","approval_id","decision":"allow|deny|expired","by"}`
 - `{"type":"away","mode","active"}`
@@ -66,7 +66,7 @@ Desktops get `{"type":"terminals","open":[{"id","device_id","name","since"}]}`; 
 `pairing` carries `tailscale`: false means no phone can reach the laptop yet, and clients say so.
 
 ## Conversations and phones
-A phone can follow conversations when `sharing` is `read` (the default) or `reply`, and send messages only when it is `reply`. With `off` it also gets no commands: `command` and `approval` are null, and a request waits for an answer on the laptop. Only the laptop can change this. Conversations are read when somebody looks, and never kept or logged.
+A phone can follow conversations when `sharing` is `read` (the default) or `reply`, and send messages only when it is `reply`. With `off` it also gets no titles or commands: `title` is the name of the tool, runs in `history` have none, `command` and `approval` are null, and a request waits for an answer on the laptop. Only the laptop can change this. Conversations are read when somebody looks, and never kept or logged.
 
 `Agent.reach` says how a message gets in, or null when it cannot:
 - `queue`: `codex queue`, for a Codex session the service has found
@@ -91,7 +91,8 @@ The service sends the phone the laptop's own in the same form (`clipboard`, `fil
 
 Requests carry a client-made `req` id, and the answer is `{"type":"result","req","ok":true,"data"}` or `{"type":"result","req","ok":false,"code","message"}`;
 codes add `needs_permission`, `not_found`, `timeout` (15 s), `too_large`. The service forwards *phone* requests to the phone and routes the
-result back; only the local token may send them. *laptop* requests come from phones and are carried out by the service.
+result back; only the local token may send them. With several phones connected, one is current until it leaves: only its events reach desktops, and only it gets
+requests. A *phone* request may carry the `device_id` it was meant for, and is answered `gone` when another phone is current. *laptop* requests come from phones and are carried out by the service.
 
 *phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
 - `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`

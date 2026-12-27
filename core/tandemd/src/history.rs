@@ -184,7 +184,8 @@ impl History {
             }
         }
     }
-    pub fn view(&self, hours: u32, at: i64) -> Value {
+    /// Titles only for those who may read conversations: some are the start of one.
+    pub fn view(&self, hours: u32, at: i64, titles: bool) -> Value {
         let step = i64::from(hours.clamp(1, 168)) * 75000;
         let start = at / step * step - 47 * step;
         let mut sums = [[(0., 0u32); 48]; 4];
@@ -205,7 +206,7 @@ impl History {
             .runs
             .iter()
             .filter(|r| r.start <= at && r.end.is_none_or(|e| e >= start))
-            .map(|r| json!({"tool":r.tool,"title":r.title,"start":r.start,"end":r.end}))
+            .map(|r| json!({"tool":r.tool,"title":r.title.as_ref().filter(|_| titles),"start":r.start,"end":r.end}))
             .collect();
         json!({"type":"history","hours":hours,"step_ms":step,"start":start,"samples":seen,"cpu":cpu.as_slice(),"mem":mem.as_slice(),"temp":temp.as_slice(),"battery":battery.as_slice(),"runs":runs})
     }
@@ -220,7 +221,7 @@ fn gaps() {
             ..Default::default()
         })
     }
-    let j = h.view(24, 3600000);
+    let j = h.view(24, 3600000, true);
     assert_eq!(j["cpu"][45], 12.);
     assert!(j["cpu"][46].is_null());
     assert!(j["mem"][47].is_null());
@@ -311,4 +312,19 @@ fn nothing_private_on_disk() {
     let h = History::load(dir.path(), now + 2);
     assert_eq!((h.samples.len(), h.runs.len()), (2, 0));
     assert_eq!(h.samples[1].values[0], Some(7.));
+}
+#[test]
+fn titles_stay_home() {
+    let h = History {
+        runs: vec![Run {
+            key: "a".into(),
+            tool: "codex".into(),
+            title: Some("Something private".into()),
+            start: 0,
+            end: None,
+        }],
+        ..Default::default()
+    };
+    assert_eq!(h.view(1, 1, true)["runs"][0]["title"], "Something private");
+    assert!(h.view(1, 1, false)["runs"][0]["title"].is_null());
 }
