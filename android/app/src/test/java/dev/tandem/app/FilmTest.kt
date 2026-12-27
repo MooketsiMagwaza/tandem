@@ -48,7 +48,7 @@ class FilmTest {
             each(i)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
             for (s in shots) {
-                if (draft && (s.name!="phone" || counts.merge("all",1,Int::plus)!!%8!=0)) continue
+                if (draft && (s.name in listOf("hero","tiles","plans","approve","day") && s.scale>4 || counts.merge("all",1,Int::plus)!!%8!=0)) continue
                 val image = Bitmap.createBitmap((s.w*s.scale).toInt(),(s.h*s.scale).toInt(),Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(image)
                 canvas.scale(s.scale/3,s.scale/3)
@@ -95,7 +95,7 @@ class FilmTest {
             val start = System.currentTimeMillis()
             activity.setContent {
                 // The colour is read again whenever Look changes it, as in the app.
-                val p = remember(app.revision) { Palette(app.look.getInt("theme",0)) }
+                val p = remember(app.revision) { Palette(app.look.getInt("theme",0),app.look.getInt("ground",0)) }
                 CompositionLocalProvider(appState provides app,palette provides p,clock provides start) {
                     Column(Modifier.fillMaxSize().background(p.bg)) {
                         Row(fill.height(34.dp).padding(horizontal=26.dp),Arrangement.SpaceBetween,Alignment.CenterVertically) {
@@ -227,6 +227,100 @@ class FilmTest {
             roll(380)
             mark("end")
             File(out,"phone.json").writeText("{\"marks\":{"+notes.marks.joinToString()+"},\"finger\":["+notes.finger.joinToString()+"]}")
+        }
+    }
+    /** Home, taken apart and put together another way. It starts on the very picture [phone] waits on, so one can follow the other. */
+    @Test fun tiles() {
+        val demo = Demo(kotlin.random.Random(7))
+        film(0,demo,demo.feed.copy(stats=null,agents=null)) {
+            val notes = Notes()
+            var n = 0
+            fun mark(name: String) { notes.marks += "\"$name\":$n" }
+            fun roll(count: Int) = frames(count) { n++ }
+            fun hand(x: Float,y: Float) { notes.finger += "[$n,$x,$y]" }
+            fun press(x: Float,y: Float) { hand(x,y); down(x,y) }
+            fun lift(x: Float,y: Float) { up(x,y); notes.finger += "[$n,null,null]" }
+            fun glide(x0: Float,y0: Float,x1: Float,y1: Float,count: Int) = frames(count) { i ->
+                val t = (i+1f)/count
+                val k = t*t*(3-2*t)
+                hand(x0+(x1-x0)*k,y0+(y1-y0)*k)
+                move(x0+(x1-x0)*k,y0+(y1-y0)*k)
+                n++
+            }
+            frames(30)
+            app.feed = demo.feed
+            frames(50)
+            shots = listOf(Shot("home",scale=if (draft) 1.5f else 4f))
+            mark("start"); roll(8)
+            press(200f,640f); roll(2); glide(200f,640f,200f,420f,30); roll(8); lift(200f,420f)
+            roll(16)
+            // The two on top change places.
+            mark("swap")
+            // A build begins, so there is something to see in the graph.
+            demo.event("load")
+            press(95f,320f); roll(36); glide(95f,320f,272f,326f,30); roll(5); lift(272f,326f)
+            roll(16)
+            mark("stretch")
+            press(264f,404f); roll(4); glide(264f,404f,264f,484f,24); roll(4); lift(264f,484f)
+            roll(12)
+            mark("graph")
+            press(206f,612f); roll(4); lift(206f,612f)
+            roll(26)
+            // The music goes up to the top, and everything makes room.
+            mark("pull")
+            press(250f,510f); roll(36); glide(250f,510f,250f,270f,40); roll(6); lift(250f,270f)
+            roll(22)
+            mark("done")
+            activity.onBackPressedDispatcher.onBackPressed()
+            roll(50)
+            mark("end")
+            if (!draft) File(out,"home.json").writeText("{\"marks\":{"+notes.marks.joinToString()+"},\"finger\":["+notes.finger.joinToString()+"]}")
+        }
+    }
+
+    /** One phone of the wall: whose it is shows in its colour, its layout and what its laptop is doing. */
+    private class Look(val name: String,val tab: Int,val theme: Int,val ground: Int,val layout: String,val battery: Int,val charging: Boolean,
+                       val cpu: Double,val memory: Double,val temp: Double,val song: Pair<String,String>,val jobs: List<String>,val asks: Boolean=false)
+    @Test fun wall() {
+        val web = listOf("Resize the images","Fix the checkout","Translate the menu","Update the icons","Try dark mode")
+        val game = listOf("Tune the jump","Bake the lighting","Fix the save file","Shrink the textures","Write the credits")
+        val data = listOf("Clean the survey","Plot the results","Merge two tables","Check the outliers","Draft the summary")
+        val home = listOf("Sort the photos","Back up the notes","Rename the scans","Plan the garden","Price the parts")
+        val all = listOf(
+            Look("cobalt",0,1,1,"0|3:0,0,4,3,1;2:0,3,2,2,2;1:2,3,2,2,2;6:0,5,4,2;7:0,7,4,2",64,false,38.0,9.4,61.0,"Paper boats" to "Lune",web),
+            Look("lime",0,2,0,"1|6:0,0,4,2;0:0,2,2,3,3;3:2,2,2,1;4:2,3,2,2,0;2:0,5,4,2,1",41,true,72.0,11.2,78.0,"Night bus" to "Ivo Marsh",game),
+            Look("rose",0,3,2,"2|0:0,0,2,2,2;1:2,0,2,2,0;7:0,2,4,2;6:0,4,2,2;8:2,4,2,2;3:0,6,4,2,1",96,true,12.0,6.1,43.0,"Slow static" to "Wren",data),
+            Look("bone",0,4,0,"0|1:0,0,2,4,1;2:2,0,2,2,3;3:2,2,2,2,2;6:0,4,4,2;5:0,6,4,2,0",23,false,19.0,8.2,49.0,"Low tide" to "Ada North",home),
+            Look("ember",0,5,1,"3|7:0,0,4,2;1:0,2,4,3,1;0:0,5,2,2,2;2:2,5,2,2,2",78,true,88.0,13.1,84.0,"Red clay" to "Osei",game),
+            Look("day",0,0,2,"0|6:0,0,4,3;2:0,3,2,2,3;1:2,3,2,2,3;3:0,5,4,2,1",52,false,31.0,10.3,56.0,"Tidal pools" to "Nora Vale",web),
+            Look("agents-lime",1,2,1,"",70,true,40.0,9.0,60.0,"Night bus" to "Ivo Marsh",game,true),
+            Look("agents-rose",1,3,0,"",55,false,26.0,8.0,52.0,"Wren" to "Wren",data),
+            Look("running-cobalt",2,1,0,"",61,true,54.0,10.0,63.0,"Lune" to "Lune",web),
+            Look("running-day",2,0,2,"",33,false,33.0,9.0,51.0,"Tidal pools" to "Nora Vale",home),
+            Look("day-lime",3,2,0,"",82,true,29.0,7.0,48.0,"Night bus" to "Ivo Marsh",game),
+            Look("day-cobalt",3,1,2,"",47,false,35.0,9.0,58.0,"Paper boats" to "Lune",web))
+        for ((k,l) in all.withIndex()) {
+            val demo = Demo(kotlin.random.Random(100+k))
+            fun set(name: String,value: Any) = Demo::class.java.getDeclaredField(name).apply { isAccessible = true }.set(demo,value)
+            set("battery",l.battery); set("charging",l.charging); set("cpu",l.cpu); set("mem",l.memory); set("temp",l.temp); set("titles",l.jobs)
+            // Asking again also names the agents again. Without a question they are all at work.
+            demo.event("ask")
+            if (!l.asks) demo.decide(true)
+            demo.feed = demo.feed.copy(day=demo.history(24).day,playing=kotlinx.serialization.json.JsonObject(demo.feed.playing!!+mapOf(
+                "title" to kotlinx.serialization.json.JsonPrimitive(l.song.first),"artist" to kotlinx.serialization.json.JsonPrimitive(l.song.second))),
+                limits=demo.feed.limits.mapIndexed { i,o -> kotlinx.serialization.json.JsonObject(o+("used" to kotlinx.serialization.json.JsonPrimitive((17+k*23+i*31)%84+6))) })
+            val app = org.robolectric.RuntimeEnvironment.getApplication() as Tandem
+            app.look.edit().putInt("theme",l.theme).putInt("ground",l.ground).commit()
+            film(l.tab,demo,demo.feed) {
+                if (l.layout.isNotEmpty()) app.board.set(readLayout(l.layout)!!)
+                frames(70)
+                shots = listOf(Shot(l.name,scale=if (draft) 1f else 2f))
+                val count = if (draft) 2 else 60
+                frames(count)
+                if (l.tab==0 || l.tab==1) { down(180f,600f); frames(2); drag(180f,600f,180f,430f,50); frames(4); up(180f,430f); frames(count) }
+                else if (l.tab==2) { tap(163f,147f); frames(count+54) }
+                else { tap(265f,226f); frames(count); tap(95f,335f); frames(50) }
+            }
         }
     }
     private companion object {
