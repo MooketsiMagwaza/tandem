@@ -10,7 +10,7 @@ The first release: the part everything else turns on.
 
 ### Added
 - Laptop readings on the phone and the desktop, on a dot display that moves under a finger.
-- Claude Code and Codex sessions: state, command, conversation, replies, and approving with a hold and a fingerprint or screen lock.
+- Claude Code and Codex sessions: state, command, conversation and replies. Claude's requests can be approved with a hold and a fingerprint or screen lock.
 - The phone on the laptop: notifications, messages, calls, photos, music, files and finding it.
 - Pairing by QR code, over Tailscale only. A terminal that each phone has to be allowed to open.
 - A Debian package.
@@ -27,8 +27,10 @@ The first release: the part everything else turns on.
 - Tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
 
 ### Security
-- With sharing set to status only, a phone does not see requests either. They are answered on the laptop.
+- With sharing set to status only, a phone does not see titles or requests either. Requests are answered on the laptop.
+- With two phones connected, the desktop shows one of them until it leaves, and a reply never goes to the other.
+- Forgetting a phone clears what it last said from the laptop. Forgetting the laptop clears unsent messages from the phone.
 - Titles and commands are never written to the history file, and readings older than a week leave the disk.
-- Text pasted into the terminal is shown in full before it runs, and can hide neither line ends nor control characters.
+- Text of more than one line is shown in full before it is pasted into the terminal. Control characters other than tabs are dropped.
 - Copied text goes to the phone only if you turn that on.
 - Email addresses in usage records are dropped where they are read.

@@ -83,7 +83,8 @@ On the phone, choose **Try the demo** on the first screen.
 ## Install
 
 You need Linux with systemd, stable Rust, the development packages of GTK 3 and WebKitGTK 4.1, and Tailscale on both devices. The phone needs Android 12 or
-newer, and building its app needs JDK 21 and the Android SDK, platform 37.
+newer, and building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0. It is built for 64-bit ARM phones. Add `-Puniversal` to the last
+line for the emulator.
 
 ```sh
 (cd core && cargo build --release --locked)

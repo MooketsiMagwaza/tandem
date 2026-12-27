@@ -12,9 +12,10 @@
 (cd desktop/src-tauri && cargo build --release --locked)
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
-(cd android && ./gradlew :app:assembleRelease)         # 64-bit ARM phones. Copy it away: the next line writes the same file
-(cd android && ./gradlew :app:assembleRelease -Puniversal)   # the emulator and other chips too
-apksigner verify --print-certs app-release.apk         # must name your key, not "Android Debug"
+apk=android/app/build/outputs/apk/release/app-release.apk   # both builds write this file, so each is copied away
+(cd android && ./gradlew :app:assembleRelease) && cp "$apk" dist/tandem-arm64.apk                    # phones
+(cd android && ./gradlew :app:assembleRelease -Puniversal) && cp "$apk" dist/tandem-universal.apk    # the emulator too
+for f in dist/tandem-*.apk; do apksigner verify --print-certs "$f"; done    # both must name your key, not "Android Debug"
 ```
 
 6. Install both on a clean machine. Then add checksums and publish. The changelog entry is the text of the release.
