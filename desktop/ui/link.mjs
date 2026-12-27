@@ -837,9 +837,12 @@ export function phoneLink(state, demo, send, go) {
       $('#link').classList.contains('on') &&
       thread?.id === m.thread_id
     ) {
-      const draft = list.querySelector('textarea')?.value
+      const draft = list.querySelector('textarea')?.value,
+        whose = phone,
+        open = thread.id
       return show().then(() => {
-        if (draft && list.querySelector('textarea')) list.querySelector('textarea').value = draft
+        // Another phone or conversation may have come up while this one was fetched. What was typed is not for them.
+        if (draft && phone === whose && thread?.id === open && list.querySelector('textarea')) list.querySelector('textarea').value = draft
       })
     } else if (m.type !== 'phone') return
     refresh()
