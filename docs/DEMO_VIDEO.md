@@ -2,20 +2,20 @@
 
 33 seconds, 1920×1080 at 60 frames a second. It is made by the project in [`video/`](../video) from the two apps themselves.
 
-**Nothing in it is drawn to look like the app.** The phone's screen is the real Android app, run by its own test setup, with real touches sent to it. The laptop's is the real
+**Nothing in this one is drawn to look like the app.** The phone's screen is the real Android app, run by its own test setup, with real touches sent to it. The laptop's is the real
 window's page, in Chromium. Both run their demo on a clock that only moves when a picture has been taken, so every one of the 60 frames in a second is there. The phone, the laptop and the light
 are built from shapes in [`models.ts`](../video/src/models.ts).
 
 | Seconds | What you see | What becomes what |
 |---|---|---|
 | 0–2 | The name on the left. The phone comes in on the right | |
-| 2–4.5 | A finger parts the dots | The name's dots fly into the phone and become its battery |
-| 4.5–8 | A widget is held, moved and stretched | The battery display becomes the whole background |
+| 2–3.5 | Home, from the top | The name's dots fly into the phone and become its battery |
+| 3.5–8 | Tiles change places, one is stretched into a graph, another is pulled up to the top | The first tile's lift floods the background |
 | 8–11 | How much of both plans is used, then the agents | Each caption melts into the next, here and later |
 | 11–15 | An agent asks. Hold, and it goes back to work | The hold fills the background along with the button |
 | 15–19.5 | The day in dots: CPU, memory, heat, battery | The agent's orb comes apart and lands as the chart |
 | 19.5–23 | Cobalt, lime, rose, and back | Each colour spreads from the finger over everything |
-| 23–30 | The one turn in the dark, then both together | The phone stretches into the laptop, and a keyboard folds out |
+| 23–30 | The one turn on black, then both together on one floor | The phone stretches into the laptop, and a keyboard folds out |
 | 30–33.5 | The name, where it began | The laptop's chart comes apart and spells it |
 
 ## The rules it follows
@@ -25,6 +25,7 @@ are built from shapes in [`models.ts`](../video/src/models.ts).
 - One thing at a time. When a finger moves, the camera does not.
 - Things turn into each other where they can, dot by dot, instead of being cut.
 - What happens on the screen changes the whole picture: the background takes the app's colour, and a hold fills it.
+- Colour comes from the screens, never from the lamps. Black stays black and metal stays grey.
 - Few words, and beside the phone, never over it.
 - Blur comes from adding up to 40 moments of one frame, as a shutter would, so only what is fast is blurred.
 - It says that the data is made up.
@@ -35,11 +36,21 @@ Tandem is a bicycle, so it sounds like one. There is no music, and nothing is sy
 
 - The clicks are a real rear wheel running out. It clicks as the name appears, as a finger drags, as the dots land, and every 12 degrees of the turn.
 - An approval rings a real bicycle bell. The end rings it again, further away.
-- The dots fly along real spokes. The heavier hits are old switches, a ratchet and a laptop.
+- The dots fly along real spokes. The heavier hits are old switches, a ratchet and a laptop. The phone knocks as it is set down.
 
 [`sound.mjs`](../video/tools/sound.mjs) lays them against the picture. The recordings are in the public domain, and [`foley/`](../video/foley) says where each is from.
 
-One thing is left out: after the hold, a real phone also asks for a fingerprint. The caption says so.
+## The tall film
+
+About 30 seconds, 1080×1920, for phones. A wall of them switches on, and no two are the same: every one has its own layout, colour, battery and work. The wall slides past, one phone asks, and
+when it is approved the colours take over. These are the real app too, filmed twelve times with different demo data.
+
+It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
+[`Wall.tsx`](../video/src/Wall.tsx) has the words, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
+
+## What is left out
+
+One thing is left out of the first film: after the hold, a real phone also asks for a fingerprint. The caption says so.
 
 ## Making it again
 
@@ -51,6 +62,8 @@ npm ci
 npm run capture      # films both apps, about 3 minutes
 npm run studio       # look through it
 npm run render       # out/tandem.mp4, about 12 minutes
+npm run render:tall  # out/wall.mp4, without sound
+npm run sound:tall   # out/wall.wav
 npm run loop         # the silent loop at the top of the README
 ```
 

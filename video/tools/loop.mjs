@@ -1,5 +1,6 @@
 // Makes the silent loop at the top of the README out of the finished film: node tools/loop.mjs [film] [picture]
 // ffmpeg's own animated WebP leaves out blocks that hardly change, and that piles up into ghosts.
+// The film is in HD colour and WebP is not, so it is converted, or the red would be another red.
 // So every frame is a whole picture here, and this puts them in one file.
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -9,8 +10,8 @@ const WIDTH = 880,
 	HEIGHT = 494,
 	EACH = 60, // milliseconds
 	FADE = 0.3
-// Seconds of the film: the name and the battery, the approval and the chart, the colours, the laptop, and home again.
-const cuts = [[1, 4.6], [12.2, 17.4], [19.7, 22.6], [25, 27.4], [29.4, 32.2]]
+// Seconds of the film: the name and the battery, the approval, the colours, the laptop, and home again.
+const cuts = [[1.2, 7.8], [12.6, 15.4], [20, 22.4], [23.2, 28.8], [30, 32.2]]
 
 const folder = mkdtempSync('out/loop-')
 try {
@@ -22,7 +23,7 @@ try {
 		last = 'x' + i
 		length += cuts[i][1] - cuts[i][0] - FADE
 	}
-	graph += `;[${last}]fps=1000/${EACH},scale=${WIDTH}:${HEIGHT}:flags=lanczos,hqdn3d=2:2:5:5`
+	graph += `;[${last}]fps=1000/${EACH},scale=${WIDTH}:${HEIGHT}:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt601,hqdn3d=2:2:5:5`
 	execFileSync('ffmpeg', ['-v', 'error', '-i', film, '-an', '-filter_complex', graph, '-c:v', 'libwebp', '-quality', '50', '-compression_level', '5', '-f', 'image2', `${folder}/%04d.webp`], {stdio: 'inherit'})
 
 	const u24 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255]

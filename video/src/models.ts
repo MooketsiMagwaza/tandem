@@ -124,36 +124,108 @@ export function phone(tint: {frame: number; back: number}, dots: [number, number
 }
 
 export type Laptop = ReturnType<typeof laptop>
+/** The keys as they are on a real one: how wide each is, and what is printed on it. */
+const KEYS: [number, string][][] = [
+	[[1.5, 'esc'], ...Array.from({length: 12}, (_, i) => [1, 'F' + (i + 1)] as [number, string]), [1, '']],
+	[...[...'`1234567890-='].map((c) => [1, c] as [number, string]), [1.5, 'delete']],
+	[[1.5, 'tab'], ...[...'QWERTYUIOP[]\\'].map((c) => [1, c] as [number, string])],
+	[[1.75, 'caps'], ...[..."ASDFGHJKL;'"].map((c) => [1, c] as [number, string]), [1.75, 'return']],
+	[[2.25, 'shift'], ...[...'ZXCVBNM,./'].map((c) => [1, c] as [number, string]), [2.25, 'shift']],
+	[[1, 'fn'], [1, 'ctrl'], [1, 'alt'], [1.25, 'super'], [5, ''], [1.25, 'super'], [1, 'alt'], [1, '←'], [1, '↕'], [1, '→']],
+]
+const UNIT = 27 / 14.5,
+	ROW = 1.84,
+	FIRST_ROW = 2.75
+/** What is drawn on the deck: the letters, lit from below, and the holes of the speakers. */
+const print = (w: number, deep: number) => {
+	const c = document.createElement('canvas'),
+		k = 128
+	c.width = w * k
+	c.height = deep * k
+	const g = c.getContext('2d')!
+	g.textAlign = 'center'
+	g.textBaseline = 'middle'
+	g.fillStyle = '#fff'
+	KEYS.forEach((row, r) => {
+		let x = (w - 27) / 2
+		for (const [wide, name] of row) {
+			const small = name.length > 1
+			g.font = `500 ${(small ? 0.34 : 0.62) * k}px Inter, sans-serif`
+			g.fillText(name, (x + (wide * UNIT) / 2) * k, (FIRST_ROW + r * ROW) * k)
+			x += wide * UNIT
+		}
+	})
+	const t = new THREE.CanvasTexture(c)
+	t.anisotropy = 16
+	return t
+}
+const holes = (w: number, h: number) => {
+	const c = document.createElement('canvas'),
+		k = 90
+	c.width = w * k
+	c.height = h * k
+	const g = c.getContext('2d')!
+	for (let y = 0.1; y < h; y += 0.2) for (let x = 0.1; x < w; x += 0.2) g.beginPath(), g.arc(x * k, y * k, 0.055 * k, 0, 7), g.fill()
+	const t = new THREE.CanvasTexture(c)
+	t.anisotropy = 16
+	return t
+}
+export const LID = {w: 31.2, h: 20.2, r: 1.05, d: 0.4, y: 10.1, screen: 10.24}
 export function laptop() {
 	const group = new THREE.Group(),
 		lid = new THREE.Group(),
 		deck = new THREE.Group(),
-		w = 31.4,
-		deep = 21.4,
-		grey = 0x35322f
-	const base = add(deck, slab(w, deep, 0.9, 0.75, 0.16, 6).rotateX(-Math.PI / 2), metal(grey, 0.38), 0, -0.4, deep / 2)
+		{w, h} = LID,
+		deep = 21.6,
+		flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2),
+		body = metal(0xb4b4b8, 0.44),
+		black = new THREE.MeshStandardMaterial({color: 0x060505, roughness: 0.6}),
+		cap = new THREE.MeshPhysicalMaterial({color: 0x0b0a0a, roughness: 0.48, clearcoat: 0.25, clearcoatRoughness: 0.5})
+	const base = add(deck, flat(slab(w, deep, 1.05, 0.95, 0.2, 10)), body, 0, -0.475, deep / 2)
 	base.name = 'base'
-	const key = new THREE.InstancedMesh(slab(1.62, 1.58, 0.2, 0.12, 0.04, 3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x0d0c0b, roughness: 0.55}), 14 * 5 - 0)
-	add(deck, slab(27.6, 10.3, 0.4, 0.04, 0.012, 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({color: 0x161413, roughness: 0.7}), 0, -0.02, 7)
-	const m = new THREE.Matrix4()
-	for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) key.setMatrixAt(r * 14 + c, m.makeTranslation((c - 6.5) * 1.93, 0.05, 3.2 + r * 1.9))
-	deck.add(key)
+	// The keys stand in one dark well, each with a bowl's edge that catches the lamps.
+	add(deck, flat(sheet(27.35, ROW * 6 + 0.3, 0.42)), black, 0, 0.006, FIRST_ROW + ROW * 2.5)
+	const shapes = new Map<string, THREE.BufferGeometry>()
+	const key = (wide: number, tall: number, x: number, z: number) => {
+		const name = `${wide} ${tall}`
+		if (!shapes.has(name)) shapes.set(name, flat(slab(wide * UNIT - 0.2, tall, 0.2, 0.16, 0.05, 4)))
+		add(deck, shapes.get(name)!, cap, x, 0.08, z)
+	}
+	KEYS.forEach((row, r) => {
+		let x = -13.5
+		for (const [wide, name] of row) {
+			const at = x + (wide * UNIT) / 2,
+				z = FIRST_ROW + r * ROW
+			if (name === '↕') key(wide, 0.76, at, z - 0.43), key(wide, 0.76, at, z + 0.43)
+			else key(wide, ROW - 0.2, at, z)
+			x += wide * UNIT
+		}
+	})
+	const letters = new THREE.MeshBasicMaterial({map: print(w, deep), color: new THREE.Color(1.1, 1.02, 0.95), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false})
+	add(deck, flat(sheet(w, deep, 1)), letters, 0, 0.172, deep / 2)
+	const grille = new THREE.MeshBasicMaterial({map: holes(1.2, 10.6), color: 0x050404, transparent: true, depthWrite: false})
+	for (const side of [-1, 1]) add(deck, flat(sheet(1.2, 10.6, 0.1)), grille, side * 14.6, 0.008, FIRST_ROW + ROW * 2.5)
+	// The pad is the same metal, with a thin dark line around it.
+	add(deck, flat(sheet(13.3, 7.1, 0.5)), new THREE.MeshBasicMaterial({color: 0x0a0908}), 0, 0.006, 17.35)
+	add(deck, flat(sheet(13.2, 7, 0.46)), metal(0xbcbcc0, 0.46), 0, 0.012, 17.35)
+	// Where a finger opens it.
+	add(deck, flat(slab(4.4, 0.5, 0.24, 0.05, 0.02, 3)), black, 0, -0.01, deep - 0.12)
 	group.add(deck)
-	add(deck, slab(11.4, 7, 0.4, 0.03, 0.01, 2).rotateX(-Math.PI / 2), metal(0x3c3936, 0.3), 0, -0.015, 16.6)
+	const hinge = add(group, new THREE.CylinderGeometry(0.27, 0.27, w - 3.6, 40).rotateZ(Math.PI / 2), metal(0x1a1817, 0.42), 0, 0.02, -0.12)
 	group.add(lid)
-	add(lid, slab(w, 20.6, 0.9, 0.42, 0.12, 6), metal(grey, 0.38), 0, 10.3, -0.2)
-	add(lid, slab(w - 0.2, 20.4, 0.8, 0.04, 0.015, 3), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.35}), 0, 10.3, 0.02)
+	add(lid, slab(w, h, LID.r, LID.d, 0.13, 10), body, 0, LID.y, -0.2)
+	// Black glass up to a hair's width of metal. It hardly reflects, so the picture keeps its black.
+	add(lid, sheet(w - 0.2, h - 0.2, LID.r - 0.1), new THREE.MeshPhysicalMaterial({color: 0x010101, roughness: 0.25, specularIntensity: 0.12}), 0, LID.y, 0.012)
 	const screen = lit()
-	add(lid, sheet(LAPTOP.w, LAPTOP.h, 0.45), screen, 0, 10.45, 0.045)
-	const shine = new THREE.MeshPhysicalMaterial({color: 0, roughness: 0.3, specularIntensity: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false})
-	add(lid, sheet(w - 0.3, 20.3, 0.8), shine, 0, 10.3, 0.05)
-	return {group, lid, deck, screen}
+	add(lid, sheet(LAPTOP.w, LAPTOP.h, 0.5), screen, 0, LID.screen, 0.02)
+	add(lid, new THREE.CircleGeometry(0.075, 24), new THREE.MeshPhysicalMaterial({color: 0x0a0d14, roughness: 0.1}), 0, h - 0.2, 0.022)
+	return {group, lid, deck, screen, hinge}
 }
 
 /** Something between a phone and a laptop's lid. Its shape is made again for every moment. */
 export function between() {
 	const group = new THREE.Group(),
-		body = new THREE.Mesh(new THREE.BufferGeometry(), metal(0x45403c, 0.32)),
+		body = new THREE.Mesh(new THREE.BufferGeometry(), metal(0x808084, 0.32)),
 		glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshPhysicalMaterial({color: 0x020202, roughness: 0.12, clearcoat: 1})),
 		before = lit(),
 		after = lit(),
@@ -163,17 +235,17 @@ export function between() {
 	group.add(body, glass, one, two)
 	const shape = (k: number, picture: number) => {
 		const at = (a: number, b: number) => a + (b - a) * k,
-			w = at(PHONE.w, 31.4),
-			h = at(PHONE.h, 20.6),
-			d = at(PHONE.d, 0.42),
-			r = at(PHONE.r, 0.9)
+			w = at(PHONE.w, LID.w),
+			h = at(PHONE.h, LID.h),
+			d = at(PHONE.d, LID.d),
+			r = at(PHONE.r, LID.r)
 		for (const m of [body, glass, one, two]) m.geometry.dispose()
 		body.geometry = slab(w, h, r, d, at(0.24, 0.12), 6)
 		glass.geometry = slab(w - 0.14, h - 0.14, r - 0.07, 0.05, 0.02, 3)
 		glass.position.z = d / 2
-		one.geometry = two.geometry = sheet(at(360 * DP, LAPTOP.w), at(780 * DP, LAPTOP.h), at(0.8, 0.45))
-		one.position.set(0, at(0, 0.15), d / 2 + 0.03)
-		two.position.set(0, at(0, 0.15), d / 2 + 0.033)
+		one.geometry = two.geometry = sheet(at(360 * DP, LAPTOP.w), at(780 * DP, LAPTOP.h), at(0.8, 0.5))
+		one.position.set(0, at(0, LID.screen - LID.y), d / 2 + 0.03)
+		two.position.set(0, at(0, LID.screen - LID.y), d / 2 + 0.033)
 		before.opacity = 1
 		after.opacity = picture
 	}
@@ -206,12 +278,12 @@ export function studio(renderer: THREE.WebGLRenderer) {
 		room.add(m)
 	}
 	box(-9, 3, 4, 1.6, 14, 9)
-	box(9, 2, 3, 1.1, 13, 7, 0xffe9dc)
+	box(9, 2, 3, 1.1, 13, 7)
 	box(0, 10, 0, 12, 2.4, 5)
-	box(4, 3, -10, 2, 12, 6, 0xff9b80)
+	box(4, 3, -10, 2, 12, 6)
 	box(-5, -2, -10, 1.4, 12, 5)
-	box(0, -9, 3, 10, 2, 0.8, 0xff6a4d)
-	const shell = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({color: 0x0c0a09, side: THREE.BackSide}))
+	box(0, -9, 3, 10, 2, 0.8)
+	const shell = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({color: 0x0a0a0a, side: THREE.BackSide}))
 	room.add(shell)
 	const maker = new THREE.PMREMGenerator(renderer),
 		map = maker.fromScene(room, 0.012, 0.1, 100).texture
