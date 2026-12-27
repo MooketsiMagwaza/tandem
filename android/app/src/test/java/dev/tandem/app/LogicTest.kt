@@ -13,6 +13,14 @@ class LogicTest {
             "192.168.0.1","fd7a:115c:a1e1::1","::ffff:8.8.8.8","::","ts.net",".ts.net","x.ts.net.evil",
             "a.ts.net:80","a.ts.net@evil","a.ts.net/","x.ts.net?url=127.0.0.1","x%2ets.net").forEach { assertFalse(it,allowed(it)) }
     }
+    @Test fun titlesLeaveWithSharing() {
+        val day = Json.parseToJsonElement("""{"type":"history","runs":[{"tool":"codex","title":"Private","start":1,"end":null}]}""").jsonObject
+        val open = Feed().update(day,1)
+        assertEquals("Private",open.day.list("runs")!![0].str("title"))
+        val shut = open.update(Json.parseToJsonElement("""{"type":"sharing","agents":"off"}""").jsonObject,2)
+        assertNull(shut.day.list("runs")!![0].str("title"))
+        assertEquals("codex",shut.day.list("runs")!![0].str("tool"))
+    }
     @Test fun pairing() {
         val qr = "tandem://pair?host=pc.ts.net&port=8737&code=ABCD-EFGH-JKMN&name=My+PC"
         assertEquals("pc.ts.net" to "ABCDEFGHJKMN",scan(qr))

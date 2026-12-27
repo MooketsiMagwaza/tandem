@@ -90,7 +90,8 @@ data class Feed(
         "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media"), heard = true) else this
         "controls" -> if (msg.str("source") == "laptop") copy(controls = msg) else this
         "rates" -> copy(rates = msg.obj("rates"))
-        "sharing" -> copy(sharing = msg.str("agents") ?: "off")
+        // Titles can be the start of a conversation, so the ones already here go too.
+        "sharing" -> (msg.str("agents") ?: "off").let { how -> copy(sharing = how, day = if (how == "off") day?.untitled() else day) }
         "thread" -> if (talk == null || msg.str("id") != talk.id) this else copy(talk = talk.add(msg))
         "procs" -> copy(procs = msg.list("procs"))
         "history" -> copy(day = msg)
@@ -465,3 +466,5 @@ class DayView(day: Obj?) {
         return total
     }
 }
+/** The day without what the agents were asked. The tool's name stands in for it. */
+private fun JsonObject.untitled() = JsonObject(this + ("runs" to JsonArray(list("runs").orEmpty().map { JsonObject(it - "title") })))

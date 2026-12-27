@@ -191,6 +191,7 @@ class Tandem : Application() {
     fun forget() {
         host = null
         pending.clear()
+        drafts.clear()
         demo = false
         simulator = null
         page = 0
