@@ -67,6 +67,8 @@ data class Feed(
     val sharing: String = "read", val talk: Talk? = null,
     /** Whether this phone may open a terminal: off, asking or on. */
     val terminal: Obj? = null,
+    /** The terminals kept on the laptop, and where a new one can start. Null until it has said. */
+    val sessions: Obj? = null,
     /** What the laptop lets a phone do, what it plays, and how loud. */
     val can: Obj? = null, val playing: Obj? = null, val controls: Obj? = null,
     /** What is known about each coding tool, even before it reports any use. */
@@ -85,7 +87,8 @@ data class Feed(
         }
         "agents" -> copy(agents = msg.list("agents")?.filter { it.str("id") != null }?.distinctBy { it.str("id") },
             limits = msg.list("limits").orEmpty(), tools = msg.obj("tools"))
-        "terminal" -> copy(terminal = msg)
+        "terminal" -> copy(terminal = msg, sessions = sessions.takeIf { msg.str("state") == "on" })
+        "sessions" -> copy(sessions = msg)
         "capabilities" -> copy(can = msg.obj("features"))
         "media" -> if (msg.str("source") == "laptop") copy(playing = msg.obj("media"), heard = true) else this
         "controls" -> if (msg.str("source") == "laptop") copy(controls = msg) else this

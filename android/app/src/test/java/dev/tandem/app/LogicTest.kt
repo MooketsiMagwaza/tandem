@@ -108,6 +108,16 @@ class LogicTest {
         assertTrue(out.contains("nothing ran"))
         assertTrue(out.startsWith("\u001b[2mThis is a demo"))
     }
+    @Test fun sessionsGoWithTheirPermission() {
+        val on = Feed().update(parse("""{"type":"terminal","state":"on"}""")!!,1).update(parse("""{"type":"sessions","folders":["~"],"sessions":[{"id":"tandem-1"}]}""")!!,2)
+        assertEquals("tandem-1",on.sessions.list("sessions")!![0].str("id"))
+        assertNull(on.update(parse("""{"type":"terminal","state":"off"}""")!!,3).sessions)
+    }
+    @Test fun spokenWordsJoin() {
+        assertEquals("fix the login",joined("fix the "," login "))
+        assertEquals("fix",joined("","fix"))
+        assertEquals("fix ",joined("fix "," "))
+    }
     @Test fun terminalChallenge() {
         assertEquals("tandem-terminal-open-v1\nphone\nabc",challenge("phone","abc").decodeToString())
     }
