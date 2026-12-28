@@ -34,7 +34,19 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' > /dev/null
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug
+      # Shrinking can break what the debug build does not.
+      - run: ./gradlew :app:assembleRelease
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens, path: android/app/build/screens }
+  film:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: video } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run check
