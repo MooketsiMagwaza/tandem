@@ -2,7 +2,7 @@
 
 1. Everything in [Testing](TESTING.md) is green on `develop`.
 2. Pick the version and its name from [Versions](VERSIONS.md). Set the number in `core/proto/Cargo.toml`, `core/tandemd/Cargo.toml`,
-   `desktop/src-tauri/Cargo.toml` and `android/app/build.gradle.kts`, where `versionCode` follows from it. `node --test` in `desktop/` fails if they differ.
+   `desktop/src-tauri/Cargo.toml` and `android/app/build.gradle.kts`, and work out its `versionCode` as [Versions](VERSIONS.md) says. `node --test` in `desktop/` fails if any of them is wrong.
 3. Give the version in the changelog its date: the day it is published.
 4. Merge into `develop`, then `develop` into `main` with a merge commit. Tag it: `git tag -a v0.1.0 -m "Tandem 0.1.0 Axle"`.
 5. Build, with the release key for the phone app:
@@ -19,6 +19,14 @@ for f in dist/tandem-*.apk; do apksigner verify --print-certs "$f"; done    # bo
 ```
 
 6. Install both on a clean machine. Then add checksums and publish. The changelog entry is the text of the release.
+
+## Candidates
+
+A minor version is tried on real devices first. A candidate goes through the same steps with these differences:
+
+- The number is `0.2.0-rc.1`, and the changelog heading carries it too: `## 0.2.0-rc.1 Bell, a candidate`.
+- The tag is `v0.2.0-rc.1`, and the release on GitHub is marked as a pre-release.
+- After it, only fixes go in. The release follows about a week later and must install over the candidate without pairing again.
 
 ## The release key
 

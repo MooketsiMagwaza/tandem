@@ -51,7 +51,7 @@ sequenceDiagram
   C->>S: PermissionRequest hook
   S->>S: Away? Can anyone connected approve?
   S->>P: Agent needs you, with the whole command
-  P->>P: Hold 900 ms, then fingerprint
+  P->>P: Hold 900 ms, then fingerprint or screen lock
   P->>S: decide(approval id, allow)
   S->>C: allow
   S->>P: decided

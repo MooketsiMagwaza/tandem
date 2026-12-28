@@ -24,7 +24,7 @@ The first release: the part everything else turns on.
 
 ### Good to know
 - The laptop side is Linux only. The phone needs Android 12 or newer, and a 64-bit ARM chip.
-- Tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
+- An earlier build was tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
 
 ### Security
 - With sharing set to status only, a phone does not see titles or requests either. Requests are answered on the laptop.
