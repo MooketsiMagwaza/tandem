@@ -2,9 +2,11 @@
 
 How Tandem was made, with the wrong turns. The [changelog](../CHANGELOG.md) says what you get. This says what it took.
 
-## 28 December 2026
+The first version came together in two days, 28 and 29 December 2026, in large pieces of work rather than small ones. Before it was published the history was put in
+order: large commits were split by subject, branches that led nowhere were left out, and messages were made clearer. Each commit kept the date its work was first committed.
+The split parts were built again one by one, but they were not written in those small steps.
 
-The first version came together in two days, in large pieces of work rather than small ones.
+## 28 December 2026
 
 **The protocol came first.** Before any app, one page said what the two sides send each other. The service, the window and the phone app were then written against the same
 page, each on its own branch, and met at the end. Most of what did not fit was found on paper.
@@ -41,6 +43,16 @@ use the phone's clock: everything that waits had to be made to follow the camera
 **"Status only" gave away too much.** The switch says a phone will not see what is run. A request waiting for approval showed its command all the same. A review of the code
 against its own promises found that, along with a history file that was only trimmed at start, a service file that pointed to the wrong place in the Debian package, and
 several sentences in these documents that claimed more than was true.
+
+**A second phone could get an answer meant for the first.** With two phones connected, the window showed whichever had spoken last, which changed every few seconds. It now stays
+with one until that one leaves, and every reply names the phone it is for. The same look at the code found session titles still reaching a phone when sharing was off.
+
+**A forgotten phone left its last words behind.** Its music and calls stayed in the service after it was removed. Nothing a phone said now outlives its connection.
+
+**The film was made four times.** One had music that did not fit, one was only shapes, and one followed a cursor and never showed the product. What worked was the plain thing: the real
+apps, filmed one frame at a time, with tiles being moved by hand. The other films are gone from the project.
+
+**The dots moved too far.** In the film a finger on the display pushed the number apart until nobody could read it. That was true in the apps as well, and both are fixed.
 
 ## Still open
 
