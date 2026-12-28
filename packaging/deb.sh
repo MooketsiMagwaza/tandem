@@ -21,6 +21,8 @@ install -Dm644 desktop/src-tauri/icons/tandem.svg "$root/usr/share/icons/hicolor
 install -Dm644 desktop/src-tauri/icons/icon.png "$root/usr/share/icons/hicolor/256x256/apps/dev.tandem.desktop.png"
 install -Dm644 LICENSE "$root/usr/share/doc/tandem/copyright"
 install -Dm644 THIRD_PARTY.md "$root/usr/share/doc/tandem/THIRD_PARTY.md"
+# The window carries these fonts and this code inside it, so their licences travel along.
+install -m644 desktop/ui/fonts/doto-OFL.txt desktop/ui/fonts/inter-OFL.txt desktop/ui/qr-MIT.txt "$root/usr/share/doc/tandem/"
 # Installed, not started: whoever installs this decides, with systemctl --user enable --now tandemd
 mkdir -p "$root/usr/lib/systemd/user"
 "$service" service print | sed 's|^ExecStart="[^"]*"|ExecStart=/usr/bin/tandemd|' > "$root/usr/lib/systemd/user/tandemd.service"
