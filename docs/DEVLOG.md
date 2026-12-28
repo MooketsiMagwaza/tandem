@@ -54,6 +54,9 @@ apps, filmed one frame at a time, with tiles being moved by hand. The other film
 
 **The dots moved too far.** In the film a finger on the display pushed the number apart until nobody could read it. That was true in the apps as well, and both are fixed.
 
+**One terminal was not enough.** It survived closing the app, but there was only one, with no name and no way to see it was still there. Now there is a list of what is running,
+and Claude or Codex starts in a folder with one tap. They run through the login shell, because the service does not know where such tools are installed and the shell does.
+
 ## Still open
 
 See the empty boxes on the [roadmap](../ROADMAP.md). The largest are frame rates measured on the S23, and a file sent both ways over a slow network.

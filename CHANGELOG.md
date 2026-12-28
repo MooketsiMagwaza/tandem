@@ -13,6 +13,8 @@ The first release: the part everything else turns on.
 - Claude Code and Codex sessions: state, command, conversation and replies. Claude's requests can be approved with a hold and a fingerprint or screen lock.
 - The phone on the laptop: notifications, messages, calls, photos, music, files and finding it.
 - Pairing by QR code, over Tailscale only. A terminal that each phone has to be allowed to open.
+- Terminal sessions that go on after the app is closed. Start Claude, Codex or a shell in a folder, see what is still running, and go back to it.
+- Speak to an agent or into the terminal. You read and change the words before they are used.
 - A Debian package.
 - Swipe between pages on the phone. The bar at the bottom follows the finger.
 - A widget gallery on both devices, with undo and reset. Files, clipboard and locking the laptop are widgets too.

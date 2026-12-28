@@ -68,6 +68,9 @@ fun challenge(device: String,nonce: String) = "tandem-terminal-open-v1\n$device\
 fun ending(code: String?) = when (code) {
     "not_allowed" -> "Your laptop doesn’t allow this phone to open a terminal"
     "busy" -> "Two terminals are open already. Close one first."
+    "no_session" -> "That session has ended"
+    "no_folder" -> "That folder is gone"
+    "too_many" -> "Too many sessions are running. End one first."
     "gone" -> "That took longer than 30 seconds. Try again."
     "idle" -> "Closed after 15 minutes without typing"
     "ended" -> "Ended on your laptop"
@@ -77,6 +80,10 @@ fun ending(code: String?) = when (code) {
     else -> "The terminal could not be opened"
 }
 
+/** What to open: a session that is there, or a new one with a tool in a folder. With neither, the one from before there were several. */
+data class Ask(val session: String? = null,val start: String? = null,val folder: String? = null)
+fun sessionName(kind: String?) = when (kind) { "claude" -> "Claude"; "codex" -> "Codex"; else -> "Terminal" }
+
 /** One terminal on the laptop. The screen can come and go; the shell itself lives in tmux on the laptop. */
 class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
     enum class Phase { Closed,Connecting,Fingerprint,Open }
@@ -85,6 +92,12 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
     var ended by mutableStateOf<String?>(null)
         private set
     var persistent by mutableStateOf(false)
+        private set
+    /** What is open now, or was last. */
+    var ask by mutableStateOf(Ask())
+        private set
+    /** Closed by itself while in use, so the screen may open it again without being asked. Once, or a bad line would ask for a finger for ever. */
+    var unfinished = false
         private set
     val keys = StickyKeys()
     var emulator by mutableStateOf<TerminalEmulator?>(null)
@@ -102,9 +115,11 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
         }
         if (!app.send(frame("terminal_ask") { put("public_key",key) })) app.say("Laptop offline")
     }
-    fun open(activity: MainActivity) {
+    fun open(activity: MainActivity,want: Ask=ask) {
         if (phase!=Phase.Closed) return
+        ask = want
         ended = null
+        unfinished = false
         if (emulator==null) emulator = TerminalEmulatorFactory.create(onKeyboardInput=::type,onResize=::resized,maxScrollbackLines=4000)
         if (app.demo) {
             phase = Phase.Open
@@ -129,6 +144,8 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
                         "challenge" -> sign(activity,ws,m.str("device_id").orEmpty(),m.str("nonce").orEmpty())
                         "opened" -> {
                             persistent = m.flag("persistent")==true
+                            // From here on it is this one, not another new one.
+                            m.str("session")?.let { ask = ask.copy(session=it,start=null,folder=null) }
                             phase = Phase.Open
                             emulator?.dimensions?.let(::resized)
                         }
@@ -168,6 +185,11 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
                             put("signature",Base64.encodeToString(signed,Base64.NO_WRAP))
                             put("cols",(size?.columns ?: 80).coerceIn(20,500))
                             put("rows",(size?.rows ?: 24).coerceIn(5,200))
+                            if (ask.session!=null) put("session",ask.session)
+                            else if (ask.start!=null) {
+                                put("start",ask.start)
+                                ask.folder?.let { put("folder",it) }
+                            }
                         }.toString())
                     }
                     override fun onAuthenticationError(errorCode: Int,errString: CharSequence) {
@@ -194,6 +216,7 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
         socket = null
         fake = null
         if (phase!=Phase.Closed || why!=null) ended = why
+        unfinished = phase==Phase.Open && persistent && (why=="away" || why=="lost" || why=="idle")
         phase = Phase.Closed
         // What was on screen may be private, so it goes with the connection.
         emulator?.close()
@@ -210,6 +233,12 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
         if (!visible) main.postDelayed(leave,60000)
     }
 }
+
+/** The demo's own list. */
+val demoSessions: Obj = parse("""{"persistent":true,"folders":["~","~/web-shop","~/notes"],"sessions":[
+    {"id":"tandem-1","kind":"claude","running":"claude","folder":"~/web-shop","used":1},
+    {"id":"tandem-2","kind":"codex","running":"codex","folder":"~/notes","used":1},
+    {"id":"tandem-3","kind":"claude","running":"bash","folder":"~","used":1}]}""")!!
 
 /** What the demo shows instead of a shell. It runs nothing. */
 class FakeShell(private val show: (String)->Unit) {

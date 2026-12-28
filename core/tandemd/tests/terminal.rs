@@ -189,15 +189,20 @@ impl Service {
         (s, c)
     }
     async fn open(&self, p: &Phone) -> (Socket, Value) {
-        let (mut s, c) = self.challenge(p).await;
-        let signature = sign(&p.key, &p.id, c["nonce"].as_str().unwrap());
-        send(
-            &mut s,
-            json!({"type":"open","signature":signature,"cols":100,"rows":30}),
-        )
-        .await;
+        let mut s = self.enter(p, json!({})).await;
         let opened = until(&mut s, "opened").await;
         (s, opened)
+    }
+    /// Signs in and asks for what `more` says, without waiting for the answer.
+    async fn enter(&self, p: &Phone, more: Value) -> Socket {
+        let (mut s, c) = self.challenge(p).await;
+        let signature = sign(&p.key, &p.id, c["nonce"].as_str().unwrap());
+        let mut ask = json!({"type":"open","signature":signature,"cols":100,"rows":30});
+        ask.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        send(&mut s, ask).await;
+        s
     }
 }
 fn sign(key: &SigningKey, device: &str, nonce: &str) -> String {
@@ -415,4 +420,81 @@ async fn survives_a_lost_connection() {
     // Leaving the shell ends it, with its exit code.
     types(&mut b, b"exit\n").await;
     assert_eq!(until(&mut b, "exit").await["reason"], "exited");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn keeps_several_sessions() {
+    if !has_tmux("/usr/bin:/bin") {
+        eprintln!("tmux is not installed; skipped");
+        return;
+    }
+    let svc = service("/usr/bin:/bin");
+    let home = svc.dir.path();
+    // A Claude that only the login shell can find, as with most ways of installing it.
+    fs::create_dir_all(home.join("tools")).unwrap();
+    fs::create_dir_all(home.join("shop")).unwrap();
+    let tool = home.join("tools/claude");
+    fs::write(
+        &tool,
+        "#!/bin/sh\necho \"claude in $PWD\"\nread line\necho \"heard $line\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(home.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").unwrap();
+
+    let mut desk = svc.desk().await;
+    let mut p = svc.phone(&mut desk, 1).await;
+    send(&mut p.socket, json!({"type":"terminal_sessions"})).await;
+    assert_eq!(until(&mut p.socket, "error").await["code"], "not_allowed");
+    svc.allow(&mut desk, &mut p).await;
+
+    let mut a = svc
+        .enter(&p, json!({"start":"claude","folder":"~/shop"}))
+        .await;
+    let first = until(&mut a, "opened").await["session"].clone();
+    assert_eq!(first, "tandem-1");
+    shows(&mut a, "/shop").await;
+    drop(a);
+    let mut b = svc.enter(&p, json!({"start":"shell"})).await;
+    assert_eq!(until(&mut b, "opened").await["session"], "tandem-2");
+
+    send(&mut p.socket, json!({"type":"terminal_sessions"})).await;
+    let list = until(&mut p.socket, "sessions").await;
+    let one = |id: &str| {
+        let all = list["sessions"].as_array().unwrap();
+        all.iter().find(|s| s["id"] == id).unwrap().clone()
+    };
+    assert_eq!(list["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        (&one("tandem-1")["kind"], &one("tandem-1")["folder"]),
+        (&json!("claude"), &json!("~/shop"))
+    );
+    assert_eq!(one("tandem-2")["kind"], "shell");
+
+    // Back to the first one, which has been waiting. When the tool ends, a shell is left.
+    let mut a = svc.enter(&p, json!({"session":"tandem-1"})).await;
+    until(&mut a, "opened").await;
+    types(&mut a, b"hello\n").await;
+    shows(&mut a, "heard hello").await;
+    types(&mut a, b"echo left-$((2+3))\n").await;
+    shows(&mut a, "left-5").await;
+    drop(a);
+
+    send(
+        &mut p.socket,
+        json!({"type":"terminal_close","session":"tandem-1"}),
+    )
+    .await;
+    let left = until(&mut p.socket, "sessions").await;
+    assert_eq!(left["sessions"].as_array().unwrap().len(), 1);
+    drop(b);
+    for (ask, why) in [
+        (json!({"session":"tandem-1"}), "no_session"),
+        (json!({"session":"tandem-2; ls"}), "no_session"),
+        (json!({"start":"claude","folder":"~/nowhere"}), "no_folder"),
+    ] {
+        let mut s = svc.enter(&p, ask).await;
+        assert_eq!(until(&mut s, "error").await["code"], why);
+    }
 }

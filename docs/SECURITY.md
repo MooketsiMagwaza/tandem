@@ -25,6 +25,10 @@ Tandem can read notifications, approve commands and open a shell. This page says
 - **The terminal** is off. A phone makes a key that needs a fingerprint or the screen lock for each signature, and you compare a code and allow it *on the laptop*. Every session
   signs a fresh challenge. An open terminal is announced on every page of the desktop app, with a button that ends it.
   With tmux installed that closes the phone's view. What was started inside goes on running.
+- **Terminal sessions** made from a phone go on after it leaves. A phone that may open terminals can see their names, tools and folders, and end them, without a new
+  fingerprint. Sessions Tandem did not make are never shown to it.
+- **Speaking** is turned into text by the phone's own recogniser, without the internet where the phone can do that. Otherwise the screen says that the phone's speech service
+  may send the sound to its maker. Tandem never records or keeps sound, and nothing spoken is used before you have read it.
 - **Pasting into the terminal** shows the whole text first when it has more than one line, and drops control characters other than tabs.
 - **Files** arrive in one folder, without overwriting, with paths stripped from names, and are never opened.
 - **The desktop window** has a strict content policy and loads nothing from the internet. Text from the service goes in as text, never as HTML.
