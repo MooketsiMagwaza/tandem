@@ -50,7 +50,7 @@ export function settings(state, demo, send, look, home) {
   document.addEventListener('part', (e) => part(e.detail))
   if (demo) state.sharing = 'read'
   const notes = {
-    off: 'Your phone sees names and progress, not what is said or run',
+    off: 'Your phone sees names and progress, not what is said or run. Requests are answered here',
     read: 'Your phone can also read what is said and run',
     reply: 'Anyone holding your unlocked phone can tell an agent what to do on this laptop',
   }

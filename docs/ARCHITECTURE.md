@@ -1,6 +1,6 @@
 # Architecture
 
-Three programs and one protocol. The service is the only one that knows anything; the other two show it and ask it for things.
+Three programs and one protocol. The service collects, routes and decides who may do what. The other two show it, and look after what only their own device can do.
 
 ## The service, `core/tandemd`
 
@@ -14,7 +14,7 @@ One process, one shared `State` behind a lock that is never held across an await
 | `agents`, `codex`, `transcript`, `thread` | Sessions, what they do, and their conversations |
 | `usage` | How much of each plan is used, and how old that figure is |
 | `approval`, `hooks` | Holding a permission request until somebody decides |
-| `history` | A reading every 30 seconds, seven days, append only |
+| `history` | A reading every 30 seconds, seven days, trimmed about once a day |
 | `files`, `link`, `system` | Files, requests between phone and laptop, music, clipboard, lock |
 | `terminal` | A shell for a phone that was allowed one |
 
@@ -26,13 +26,13 @@ four seconds, is closed. It connects again and starts from a fresh picture.
 
 ## The clients
 
-Both keep one snapshot and apply messages to it with a pure function (`Feed.update` in Kotlin, `receive` in JavaScript). Everything on screen is worked out
+Both keep one snapshot and apply each message to it in one place (`Feed.update` in Kotlin, `receive` in JavaScript). Everything on screen is worked out
 from that snapshot, which is what makes the demo, the tests and the pictures possible: they feed it the same messages.
 
 **What is missing is said in words.** Three stages cover the link: live, connecting, offline. The rules that turn a stage and an empty field into a
 sentence are in one place on each side (`Status.kt`, `figures.mjs`). A dash is never the answer to "is it broken?".
 
-**First paint.** The phone keeps the last numbers for a day, so a cold start has something to show. Only numbers are kept: not program names,
+**First paint.** The phone keeps the last numbers for a day, so a cold start has something to show. Readings, plan use and the laptop's name are kept: not program names,
 titles, commands or notifications. There is a test for that.
 
 **Widgets.** A layout is one big display and at most one of each widget. Showing a reading on the display trades places with its tile, so nothing is
@@ -51,7 +51,7 @@ sequenceDiagram
   C->>S: PermissionRequest hook
   S->>S: Away? Can anyone connected approve?
   S->>P: Agent needs you, with the whole command
-  P->>P: Hold 900 ms, then fingerprint
+  P->>P: Hold 900 ms, then fingerprint or screen lock
   P->>S: decide(approval id, allow)
   S->>C: allow
   S->>P: decided

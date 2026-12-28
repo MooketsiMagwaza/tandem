@@ -47,8 +47,11 @@ pub struct State {
     pub mode: Mode,
     pub idle: bool,
     pub connections: HashMap<String, usize>,
-    pub approvers: usize,
+    /// Open connections that can answer a request: from phones, then from this laptop.
+    pub approvers: [usize; 2],
     pub phones: HashMap<String, SharedPhone>,
+    /// The connected phone that the desktop shows and talks to.
+    pub target: Option<String>,
     pub terms: BTreeMap<u64, crate::terminal::Open>,
     pub pending: Requests,
     pub agents: Option<Vec<Agent>>,
@@ -67,12 +70,22 @@ pub struct State {
     pub refresh: Arc<Notify>,
 }
 pub type Shared = Arc<Mutex<State>>;
+fn tool_name(tool: &str) -> &str {
+    match tool {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        other => other,
+    }
+}
 pub fn error(code: &str) -> Value {
     let message = match code {
         "gone" => "Request expired",
         "not_allowed" => "Not allowed",
         "offline" => "Phone offline",
         "busy" => "Two terminals are already open",
+        "no_session" => "That session has ended",
+        "no_folder" => "That folder is gone",
+        "too_many" => "Too many sessions are running",
         "failed" => "Could not start a shell",
         _ => "Invalid request",
     };
@@ -108,7 +121,7 @@ impl State {
                 .map(|d| d.name.clone())
         }
     }
-    /// Phones do not get commands when conversations are not shared with them.
+    /// Phones do not get titles or commands when conversations are not shared with them.
     pub fn agents(&self, local: bool) -> Value {
         let list = self.agents.as_deref().unwrap_or_default();
         let agents = (self.agents.is_some() || !self.pending.0.is_empty())
@@ -116,7 +129,10 @@ impl State {
         let hide = !local && self.sharing == Sharing::Off;
         let agents = agents.map(|mut list| {
             for a in list.iter_mut().filter(|_| hide) {
+                // Codex has no title of its own, so it is the start of what somebody asked.
+                a.title = Some(tool_name(&a.tool).into());
                 a.command = None;
+                a.approval = None;
             }
             for a in list
                 .iter_mut()
@@ -130,10 +146,48 @@ impl State {
     }
     /// The phone on screen, and the only one that anything is sent to.
     pub fn current(&self) -> Option<&String> {
-        self.phones
+        self.target.as_ref().filter(|id| self.online(id)).or(self
+            .phones
             .iter()
             .max_by_key(|(id, p)| (self.online(id), p.seen))
-            .map(|(id, _)| id)
+            .map(|(id, _)| id))
+    }
+    /// One phone stays on screen for as long as it is connected. Every phone reports all the time, so the latest to
+    /// speak would be another one every few seconds. When it leaves, the next one takes over with all it has said.
+    pub fn settle(&mut self) {
+        let next = self.current().filter(|id| self.online(id)).cloned();
+        if next == self.target {
+            return;
+        }
+        self.target = next;
+        self.emit(Event::Phone);
+        for v in self.said() {
+            self.emit(Event::Desktop(v))
+        }
+    }
+    /// What the phone on screen can do, and what it last said about calls and music.
+    pub fn said(&self) -> Vec<Value> {
+        let Some(id) = self.current().filter(|id| self.demo || self.online(id)) else {
+            return Vec::new();
+        };
+        let caps = self.link.caps.get(id);
+        caps.map(|f| json!({"type":"capabilities","features":f}))
+            .into_iter()
+            .chain(
+                self.link
+                    .events
+                    .get(id)
+                    .into_iter()
+                    .flat_map(|m| m.values().cloned()),
+            )
+            .collect()
+    }
+    /// Nothing a phone said outlives its connection.
+    pub fn left(&mut self, id: &str) {
+        self.link.caps.remove(id);
+        self.link.events.remove(id);
+        self.expire_routes();
+        self.settle()
     }
     pub fn ring(&self) -> bool {
         let Some(id) = self.current().filter(|id| self.online(id)) else {
@@ -146,7 +200,7 @@ impl State {
         let p = self.current().and_then(|id| self.phones.get(id));
         let mut notes: Vec<_> = p.into_iter().flat_map(|v| v.notes.values()).collect();
         notes.sort_by_key(|n| std::cmp::Reverse(n.at));
-        let mut msg = json!({"type":"phone","online":self.demo||self.connections.keys().any(|id|id!="local"),"seen_at":p.and_then(|v|v.seen),"phone":p.and_then(|v|v.phone.as_ref()),"notifications":notes});
+        let mut msg = json!({"type":"phone","device_id":self.current(),"online":self.demo||self.connections.keys().any(|id|id!="local"),"seen_at":p.and_then(|v|v.seen),"phone":p.and_then(|v|v.phone.as_ref()),"notifications":notes});
         let mut bytes = msg.to_string().len();
         while bytes > proto::LIMIT
             && msg["notifications"]
@@ -183,8 +237,18 @@ impl State {
     fn keep(&self, name: &str, value: &impl serde::Serialize) -> bool {
         serde_json::to_vec(value).is_ok_and(|v| auth::save(&self.dir.join(name), &v).is_ok())
     }
+    /// A request shows what an agent wants to run. Without sharing no phone may see that, so none can answer.
+    pub fn approvers(&self) -> usize {
+        let [phones, laptop] = self.approvers;
+        laptop
+            + if self.sharing == Sharing::Off {
+                0
+            } else {
+                phones
+            }
+    }
     pub fn expire(&mut self) {
-        for id in self.pending.expired(self.active() && self.approvers > 0) {
+        for id in self.pending.expired(self.active() && self.approvers() > 0) {
             self.decide(&id, None, None);
         }
     }
@@ -211,12 +275,19 @@ impl State {
         match msg {
             Ping => return Some(json!({"type":"pong"})),
             GetHistory { hours } if (1..=168).contains(&hours) => {
-                return Some(self.history.view(hours, now()));
+                return Some(self.history.view(
+                    hours,
+                    now(),
+                    local || self.sharing != Sharing::Off,
+                ));
             }
             Decide {
                 approval_id,
                 decision,
             } if can => {
+                if !local && self.sharing == Sharing::Off {
+                    return denied();
+                }
                 if !self.active() {
                     return Some(error("gone"));
                 }
@@ -284,7 +355,9 @@ impl State {
                 return self.terminal_ask(id, public_key);
             }
             Unknown => (),
-            Hello { .. } | GetHistory { .. } => return bad(),
+            Hello { .. } | GetHistory { .. } | TerminalSessions | TerminalClose { .. } => {
+                return bad();
+            }
             _ if !local => return denied(),
             RingPhone => {
                 if !self.ring() {
@@ -317,7 +390,9 @@ impl State {
                     return bad();
                 }
                 self.phones.remove(&device_id);
+                // Its connection is no longer counted once it ends, so nothing else would clear what it said.
                 self.connections.remove(&device_id);
+                self.left(&device_id);
                 self.emit(Event::Revoke(device_id));
                 self.emit(Event::Phone);
                 return self.handle(id, can, Devices);
@@ -349,6 +424,7 @@ impl State {
                     return bad();
                 }
                 self.sharing = agents;
+                self.expire();
                 self.emit(Event::All(json!({"type":"sharing","agents":agents})));
                 self.emit(Event::Agents)
             }

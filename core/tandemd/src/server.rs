@@ -127,7 +127,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     };
     let key = rand::random::<u64>();
     let _registration = Registration(shared.clone(), key);
-    let (mut events, welcome, agents, phone) = {
+    let (mut events, welcome, agents) = {
         let mut s = shared.lock().unwrap();
         if s.name(&id).is_none() && id != "local" {
             return None;
@@ -137,17 +137,13 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         }
         s.link.routes.insert(key, id.clone());
         *s.connections.entry(id.clone()).or_default() += 1;
-        s.approvers += usize::from(can);
+        s.approvers[usize::from(id == "local")] += usize::from(can);
         if id != "local" {
             s.phones.entry(id.clone()).or_default().seen = Some(now());
+            s.settle();
             s.emit(Event::Phone)
         }
-        (
-            s.events.subscribe(),
-            s.welcome(),
-            s.agents(id == "local"),
-            (id == "local").then(|| s.phone()),
-        )
+        (s.events.subscribe(), s.welcome(), s.agents(id == "local"))
     };
     let _guard = Connection {
         shared: shared.clone(),
@@ -173,20 +169,15 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     } else {
         let msgs = {
             let s = shared.lock().unwrap();
-            s.link
-                .caps
-                .values()
-                .map(|f| json!({"type":"capabilities","features":f}))
-                .chain(s.link.events.values().cloned())
+            // Which phone it is and what that phone said belong together. Read apart, another one could take over in between.
+            std::iter::once(s.phone())
+                .chain(s.said())
                 .chain([s.terminals(), s.clipboard()])
                 .collect::<Vec<_>>()
         };
         for msg in msgs {
             send(&mut ws, msg).await?
         }
-    }
-    if let Some(msg) = phone {
-        send(&mut ws, msg).await?
     }
     // The first one is early, so the delay is known soon after connecting.
     let mut heartbeat = Instant::now() + Duration::from_secs(2);
@@ -284,6 +275,17 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                           });
                                           None
                                       }
+                                      Ok(msg @ (Client::TerminalSessions | Client::TerminalClose{..})) if id != "local" => {
+                                          let (shared, id) = (shared.clone(), id.clone());
+                                          tokio::spawn(async move {
+                                              let said = match msg {
+                                                  Client::TerminalClose{session} => crate::terminal::close(&shared, &id, &session).await,
+                                                  _ => crate::terminal::overview(&shared, &id).await,
+                                              };
+                                              shared.lock().unwrap().direct(key, said);
+                                          });
+                                          None
+                                      }
                                       Ok(msg) => shared.lock().unwrap().handle(&id,can,msg),
                                       Err(_) => Some(error("bad_request"))
                                   }
@@ -344,15 +346,13 @@ struct Connection {
 impl Drop for Connection {
     fn drop(&mut self) {
         let mut s = self.shared.lock().unwrap();
-        s.approvers -= usize::from(self.can);
+        s.approvers[usize::from(self.id == "local")] -= usize::from(self.can);
         if let Some(count) = s.connections.get_mut(&self.id) {
             *count -= 1;
             if *count == 0 {
                 s.connections.remove(&self.id);
                 if self.id != "local" {
-                    s.link.caps.remove(&self.id);
-                    s.link.events.clear();
-                    s.expire_routes();
+                    s.left(&self.id);
                 }
                 if let Some(d) = s.devices.iter_mut().find(|d| d.id == self.id) {
                     d.seen_at = Some(now());
@@ -393,7 +393,7 @@ async fn hook(
         if input["hook_event_name"] != "PermissionRequest" {
             return Ok(Json(Value::Null).into_response());
         }
-        s.mode == proto::Mode::Auto && s.approvers > 0
+        s.mode == proto::Mode::Auto && s.approvers() > 0
     };
     // Recheck the lock before disclosing tool input, even between scheduled samples.
     let idle = if auto {
@@ -411,7 +411,7 @@ async fn hook(
             s.emit(Event::All(s.away()));
         }
         let active = s.active();
-        let count = s.approvers;
+        let count = s.approvers();
         let pair = s.pending.begin(&input, active, count);
         if pair.is_some() {
             s.emit(Event::Agents)
@@ -539,8 +539,9 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         link: Default::default(),
         watchers: 0,
         connections: Default::default(),
-        approvers: 0,
+        approvers: [0; 2],
         phones: Default::default(),
+        target: None,
         terms: Default::default(),
         pending: Default::default(),
         agents: None,

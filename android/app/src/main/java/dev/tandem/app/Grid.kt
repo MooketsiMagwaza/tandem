@@ -184,7 +184,7 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                                 preview = next
                             }
                         }
-                        if (!moving) Box(Modifier.align(Alignment.TopStart).offset((-8).dp,(-8).dp).size(44.dp)
+                        if (!moving) Box(Modifier.align(Alignment.TopStart).offset((-20).dp,(-20).dp).size(44.dp)
                             .clickable(onClickLabel="Remove "+names[t.id]) { app.buzz(10); board.set(board.layout.remove(t.id)) },Alignment.Center) {
                             Box(Modifier.size(28.dp).panel(palette.current.ink,14),Alignment.Center) { IconAt(7,palette.current.bg,16) }
                         }

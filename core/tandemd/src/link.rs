@@ -17,7 +17,7 @@ pub struct Link {
     pub caps: HashMap<String, Value>,
     pub pending: HashMap<String, (String, u64, Value, Instant)>,
     pub routes: HashMap<u64, String>,
-    pub events: HashMap<String, Value>,
+    pub events: HashMap<String, HashMap<String, Value>>,
     pub files: crate::files::Store,
     pub blobs: crate::files::Images,
 }
@@ -91,6 +91,12 @@ impl State {
                 let Some(peer) = self.current().filter(|s| self.online(s)).cloned() else {
                     return Some(fail(&req, "offline"));
                 };
+                // A reply or a call was meant for the phone that was on screen, not for one that took its place.
+                if let Some(meant) = v.as_object_mut()?.remove("device_id")
+                    && meant != json!(peer)
+                {
+                    return Some(fail(&req, "gone"));
+                }
                 let feature = match v["action"].as_str().unwrap_or("") {
                     "notification_action" | "notification_dismiss" => "notifications",
                     "threads" | "messages" | "send_message" => "messages",
@@ -149,16 +155,21 @@ impl State {
             }
             "capabilities" if !local => {
                 self.link.caps.insert(id.into(), v["features"].clone());
-                self.emit(Event::Desktop(v))
+                if self.current().is_some_and(|c| c == id) {
+                    self.emit(Event::Desktop(v))
+                }
             }
             "message" | "call" | "media" | "controls" if !local => {
                 if matches!(kind, "media" | "controls") && v["source"] != "phone" {
                     return denied();
                 }
                 if kind != "message" {
-                    self.link.events.insert(kind.into(), v.clone());
+                    let said = self.link.events.entry(id.into()).or_default();
+                    said.insert(kind.into(), v.clone());
                 }
-                self.emit(Event::Desktop(v))
+                if self.current().is_some_and(|c| c == id) {
+                    self.emit(Event::Desktop(v))
+                }
             }
             // The desktop app may work this laptop's player too. Everything else it can do by itself.
             "laptop_do" if !local || v["action"] == "media" => {

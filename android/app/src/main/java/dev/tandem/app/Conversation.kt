@@ -26,7 +26,7 @@ private fun why(a: Obj,sharing: String) = when {
     sharing!="reply" -> "Read only. To reply from here, open Tandem on your laptop: Look, Agents, Read and reply."
     a.str("reach")!=null -> null
     a.str("state")=="needs" -> "It is waiting for an answer in its own window."
-    else -> "Read only. This one runs in a plain terminal window. Start Claude inside tmux to reply from here."
+    else -> "Read only. This one runs in a plain terminal window. Start Claude from the phone’s Terminal, or inside tmux, to reply from here."
 }
 
 /** One agent's conversation, followed live, with a place to write to it. */
@@ -80,6 +80,8 @@ private fun why(a: Obj,sharing: String) = when {
     LaunchedEffect(words) { app.drafts[id] = words }
     // Give the words back, unless something new was typed meanwhile.
     LaunchedEffect(problem) { if (problem!=null && words.isEmpty()) words = app.sending?.text.orEmpty() }
+    var speaking by remember { mutableStateOf(false) }
+    if (speaking) Dictate({ speaking=false },{ words = joined(words,it).take(8000); speaking = false })
     val ready = words.isNotBlank() && (app.sending==null || problem!=null) && app.feed.online
     fun go() {
         if (!ready) return
@@ -90,8 +92,9 @@ private fun why(a: Obj,sharing: String) = when {
     Column(fill.padding(start=12.dp,end=12.dp,top=6.dp,bottom=12.dp)) {
         if (problem!=null) T(problem,14,p.acc,600,Modifier.padding(start=20.dp,bottom=6.dp))
         Row(fill,Arrangement.spacedBy(8.dp),Alignment.Bottom) {
-            Field(words,{ if (it.length<=8000) words = it },"Message this agent",Modifier.weight(1f),lines=5,
+            Field(words,{ if (it.length<=8000) words = it },"Message",Modifier.weight(1f),lines=5,
                 keys=KeyboardOptions(KeyboardCapitalization.Sentences))
+            Box(Modifier.size(56.dp).panel(p.chip,28).clickable(onClickLabel="Speak") { speaking = true },Alignment.Center) { IconAt(12,p.ink) }
             Box(Modifier.height(56.dp).panel(if (ready) p.field else p.chip,28).clickable(ready,"Send") { go() }.padding(horizontal=20.dp),
                 Alignment.Center) { T("Send",16,if (ready) p.fink else p.dim,600) }
         }

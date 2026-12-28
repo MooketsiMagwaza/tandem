@@ -49,6 +49,12 @@ pub enum Client {
     TerminalEnd {
         id: String,
     },
+    /// From a phone that may open terminals: what is running, and what can be started where.
+    TerminalSessions,
+    /// Ends a session and everything in it, not only the view of it.
+    TerminalClose {
+        session: String,
+    },
     PairStart,
     PairCancel,
     Devices,
@@ -475,6 +481,8 @@ pub enum Server {
         code: Option<String>,
     },
     Phone {
+        #[serde(default)]
+        device_id: Option<String>,
         online: bool,
         seen_at: Option<i64>,
         phone: Option<Phone>,

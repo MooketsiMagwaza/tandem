@@ -21,6 +21,11 @@ const scratch = path.join(import.meta.dirname, '../build/tmp')
 fs.mkdirSync(scratch, { recursive: true })
 const home = fs.mkdtempSync(path.join(scratch, 'resize-')),
   browser = spawn('chromium', ['--headless=new', '--hide-scrollbars', '--remote-debugging-port=0', '--user-data-dir=' + home, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+// Without its browser the check would wait for ever.
+let said = ''
+const stopped = (code) => (console.error(`The browser stopped (${code}) before the check was done\n${said}`), process.exit(2))
+browser.stderr.on('data', (d) => (said = (said + d).slice(-600)))
+browser.on('exit', stopped)
 const port = await new Promise((r) => {
   let b = ''
   browser.stderr.on('data', (d) => {
@@ -99,6 +104,7 @@ if (low < 0.03) faults.push('display went blank during a retile')
 if (jumps.length) faults.push('display jumped during a retile: ' + JSON.stringify(jumps.slice(0, 4)))
 console.log(`${sizes.length * pages.length} layouts, ${inks.length} frames sampled during a retile, lightest ${low.toFixed(3)}`)
 console.log(faults.length ? faults.join('\n') : 'No problems')
+browser.off('exit', stopped)
 ws.close()
 browser.kill()
 server.close()

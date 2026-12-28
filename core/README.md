@@ -51,11 +51,11 @@ Auto uses logind locked or idle hints. If logind is unavailable Auto keeps the p
 
 ## Data and deployment
 
-CPU and network rates need two observations. Process CPU is a share of the entire machine. Memory uses PSS where readable and RSS otherwise. The battery collector uses the first present battery. History appends 30-second samples to `samples.csv` for seven days. `runs.json` keeps when an agent worked, with a hashed id. Titles are never written. History queries return 48 aligned buckets with null gaps. At 24 hours each bucket spans 30 minutes.
+CPU and network rates need two observations. Process CPU is a share of the entire machine. Memory uses PSS where readable and RSS otherwise. The battery collector uses the first present battery. History appends 30-second samples to `samples.csv` and drops what is older than seven days about once a day. `runs.json` keeps when an agent worked, with a hashed id. Titles are never written. History queries return 48 aligned buckets with null gaps. At 24 hours each bucket spans 30 minutes.
 
 Keep the state directory private. Notifications, approval commands and transcript-derived details stay in memory. The local credential is the protocol-required 0600 file.
 
-`tandemd service print` prints a systemd user unit expecting the binary at ~/.local/bin/tandemd. Ensure the unit PATH includes Claude Code. Printing the unit leaves installation to the operator.
+`tandemd service print` prints a systemd user unit that starts the program it was printed by. Ensure the unit PATH includes Claude Code. Printing the unit leaves installation to the operator.
 
 ## Phone Link
 

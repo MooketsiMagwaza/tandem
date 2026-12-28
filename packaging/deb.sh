@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 out=${1:-packaging/build}
 service=${CORE_TARGET:-core/target}/release/tandemd
 app=${DESKTOP_TARGET:-desktop/src-tauri/target}/release/tandem-desktop
-version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1)
+version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1 | tr - '~') # so that a candidate sorts before its release
 arch=$(dpkg --print-architecture)
 mkdir -p "$out"
 root=$(mktemp -d "$out/tree.XXXXXX")
@@ -20,6 +20,13 @@ install -Dm644 desktop/tandem.desktop "$root/usr/share/applications/tandem.deskt
 install -Dm644 desktop/src-tauri/icons/tandem.svg "$root/usr/share/icons/hicolor/scalable/apps/dev.tandem.desktop.svg"
 install -Dm644 desktop/src-tauri/icons/icon.png "$root/usr/share/icons/hicolor/256x256/apps/dev.tandem.desktop.png"
 install -Dm644 LICENSE "$root/usr/share/doc/tandem/copyright"
+install -Dm644 THIRD_PARTY.md "$root/usr/share/doc/tandem/THIRD_PARTY.md"
+# The window carries these fonts and this code inside it, so their licences travel along.
+install -m644 desktop/ui/fonts/doto-OFL.txt desktop/ui/fonts/inter-OFL.txt desktop/ui/qr-MIT.txt "$root/usr/share/doc/tandem/"
+# Installed, not started: whoever installs this decides, with systemctl --user enable --now tandemd
+mkdir -p "$root/usr/lib/systemd/user"
+"$service" service print | sed 's|^ExecStart="[^"]*"|ExecStart=/usr/bin/tandemd|' > "$root/usr/lib/systemd/user/tandemd.service"
+grep -q '^ExecStart=/usr/bin/tandemd run' "$root/usr/lib/systemd/user/tandemd.service"
 
 # Let dpkg work out which libraries, and which versions of them, the binaries need.
 mkdir -p "$root/debian"

@@ -34,6 +34,8 @@ use tokio::{
 };
 
 const MOST: usize = 2;
+/// Sessions that can be kept at once. Each may hold an agent, and those are not small.
+const KEPT: usize = 12;
 const IDLE_MS: i64 = 15 * 60_000;
 
 /// The phone's signing key. Asking stores it; only the user, at the laptop, can allow it.
@@ -168,6 +170,120 @@ impl State {
     }
 }
 
+/// What a session was started for.
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Start {
+    Shell,
+    Claude,
+    Codex,
+}
+impl Start {
+    fn name(self) -> &'static str {
+        match self {
+            Start::Shell => "shell",
+            Start::Claude => "claude",
+            Start::Codex => "codex",
+        }
+    }
+    /// Through the user's own login shell, because that is what knows where the tool is. The shell stays when it ends.
+    fn script(self) -> Option<String> {
+        let tool = (self != Start::Shell).then(|| self.name())?;
+        Some(format!(
+            r#"exec "$SHELL" -l -i -c '{tool}; exec "$SHELL" -l'"#
+        ))
+    }
+}
+/// Only sessions made here are listed, opened or ended. Others on the same tmux are none of a phone's business.
+fn ours(name: &str) -> bool {
+    name == "tandem"
+        || name
+            .strip_prefix("tandem-")
+            .is_some_and(|n| !n.is_empty() && n.len() < 4 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+fn free(taken: &[Value]) -> Option<String> {
+    let used = |n: &str| taken.iter().any(|s| s["id"] == n);
+    (taken.len() < KEPT).then(|| {
+        (1..)
+            .map(|n| format!("tandem-{n}"))
+            .find(|n| !used(n))
+            .unwrap_or_default()
+    })
+}
+/// `/home/me/shop` as `~/shop`, and back.
+fn short(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    match path.strip_prefix(&home) {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+            format!("~{rest}")
+        }
+        _ => path.into(),
+    }
+}
+fn folder(short: &str) -> Option<PathBuf> {
+    let path = match short.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            PathBuf::from(std::env::var_os("HOME")?).join(rest.trim_start_matches('/'))
+        }
+        _ => short.into(),
+    };
+    (path.is_absolute() && path.is_dir()).then_some(path)
+}
+fn listed(line: &str) -> Option<Value> {
+    let mut f = line.splitn(7, '|');
+    let id = f.next().filter(|n| ours(n))?;
+    let mut time = || f.next()?.parse::<i64>().ok().map(|s| s * 1000);
+    let (since, used) = (time(), time());
+    let open = f.next()? != "0";
+    let kind = f.next().filter(|k| !k.is_empty()).unwrap_or("shell");
+    let running = f.next()?;
+    Some(
+        json!({"id":id,"kind":kind,"running":running,"folder":short(f.next()?),"since":since,"used":used,"open":open}),
+    )
+}
+/// The sessions kept in tmux, the last used first.
+pub async fn sessions() -> Vec<Value> {
+    let form = "#{session_name}|#{session_created}|#{session_activity}|#{session_attached}|#{@tandem}|#{pane_current_command}|#{pane_current_path}";
+    let out = crate::agents::output("tmux", &["list-sessions", "-F", form], 2)
+        .await
+        .unwrap_or_default();
+    let mut all: Vec<_> = String::from_utf8_lossy(&out)
+        .lines()
+        .filter_map(listed)
+        .collect();
+    all.sort_by_key(|s| std::cmp::Reverse(s["used"].as_i64()));
+    all
+}
+pub async fn overview(shared: &Shared, device: &str) -> Value {
+    let folders = {
+        let s = shared.lock().unwrap();
+        let known = s.devices.iter().find(|d| d.id == device);
+        if s.demo || !known.is_some_and(|d| d.terminal.as_ref().is_some_and(|k| k.allowed)) {
+            return error("not_allowed");
+        }
+        // Where agents have worked is where the next one is most likely wanted.
+        let mut folders = vec!["~".to_owned()];
+        for cwd in s.agents.iter().flatten().filter_map(|a| a.cwd.as_deref()) {
+            let f = short(cwd);
+            if !folders.contains(&f) && folders.len() < 9 {
+                folders.push(f)
+            }
+        }
+        folders
+    };
+    json!({"type":"sessions","persistent":tmux().is_some(),"sessions":sessions().await,"folders":folders})
+}
+pub async fn close(shared: &Shared, device: &str, session: &str) -> Value {
+    let before = overview(shared, device).await;
+    if before["type"] != "sessions" || !ours(session) {
+        return before;
+    }
+    // The equals sign asks for this very name. Without it tmux also takes one that only begins like it.
+    let target = format!("={session}");
+    let _ = crate::agents::output("tmux", &["kill-session", "-t", &target], 2).await;
+    overview(shared, device).await
+}
+
 fn tmux() -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|p| p.is_absolute())
@@ -193,29 +309,87 @@ fn private(name: &str) -> bool {
         ]
         .contains(&name)
 }
-fn command() -> (pty_process::Command, bool) {
+/// Which session a phone gets: one that is there, a new one, or without a word the one it always had.
+struct Wanted {
+    session: String,
+    start: Option<Start>,
+    folder: Option<PathBuf>,
+}
+async fn wanted(
+    session: Option<String>,
+    start: Option<Start>,
+    at: Option<String>,
+) -> Result<Wanted, &'static str> {
+    let folder = match at {
+        Some(f) => Some(folder(&f).ok_or("no_folder")?),
+        None => None,
+    };
+    let session = match (session, start) {
+        (Some(name), _) => {
+            let there = ours(&name) && sessions().await.iter().any(|s| s["id"] == name.as_str());
+            return there
+                .then_some(Wanted {
+                    session: name,
+                    start: None,
+                    folder: None,
+                })
+                .ok_or("no_session");
+        }
+        (None, Some(_)) => free(&sessions().await).ok_or("too_many")?,
+        (None, None) => "tandem".into(),
+    };
+    Ok(Wanted {
+        session,
+        start,
+        folder,
+    })
+}
+fn command(want: &Wanted) -> (pty_process::Command, bool) {
     let shell = std::env::var_os("SHELL")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute() && p.is_file())
         .unwrap_or_else(|| "/bin/sh".into());
     let (mut cmd, persistent) = match tmux() {
-        Some(tmux) => (
-            pty_process::Command::new(tmux).args(["-u", "new-session", "-A", "-s", "tandem"]),
-            true,
-        ),
-        None => {
-            let name = shell.file_name().unwrap_or_default().to_string_lossy();
-            let login = format!("-{name}");
-            (pty_process::Command::new(&shell).arg0(login), false)
+        Some(tmux) => {
+            let mut c = pty_process::Command::new(tmux).args([
+                "-u",
+                "new-session",
+                "-A",
+                "-s",
+                &want.session,
+            ]);
+            if let Some(start) = want.start {
+                c = c.args(start.script());
+                // The phone has little room and shows the name itself, so tmux's own line can go.
+                c = c.args([";", "set-option", "@tandem", start.name()]);
+                c = c.args([";", "set-option", "status", "off"]);
+            }
+            (c, true)
         }
+        None => match want.start.and_then(Start::script) {
+            Some(script) => (
+                pty_process::Command::new("/bin/sh").args(["-c", &script]),
+                false,
+            ),
+            None => {
+                let name = shell.file_name().unwrap_or_default().to_string_lossy();
+                let login = format!("-{name}");
+                (pty_process::Command::new(&shell).arg0(login), false)
+            }
+        },
     };
     for (key, _) in std::env::vars_os() {
         if private(&key.to_string_lossy()) {
             cmd = cmd.env_remove(key);
         }
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        cmd = cmd.current_dir(home);
+    // tmux starts a new session in the folder that its client is in.
+    if let Some(at) = want
+        .folder
+        .clone()
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+    {
+        cmd = cmd.current_dir(at);
     }
     (
         cmd.env("SHELL", shell)
@@ -265,6 +439,9 @@ enum Control {
         signature: String,
         cols: u16,
         rows: u16,
+        session: Option<String>,
+        start: Option<Start>,
+        folder: Option<String>,
     },
     Resize {
         cols: u16,
@@ -377,6 +554,9 @@ async fn session(
         signature,
         cols,
         rows,
+        session,
+        start,
+        folder,
     }) = answer.and_then(Result::ok).and_then(control)
     else {
         return Err("bad_request");
@@ -384,6 +564,7 @@ async fn session(
     if !verified(&public, &device, &nonce, &signature) {
         return Err("not_allowed");
     }
+    let want = wanted(session, start, folder).await?;
     let key = rand::random::<u64>();
     let listed = {
         let mut s = shared.lock().unwrap();
@@ -412,10 +593,14 @@ async fn session(
     };
     let (pty, pts) = pty_process::open().map_err(|_| "failed")?;
     pty.resize(size(cols, rows)).map_err(|_| "failed")?;
-    let (cmd, persistent) = command();
+    let (cmd, persistent) = command(&want);
     let mut child = cmd.spawn(pts).map_err(|_| "failed")?;
     let (mut output, mut input) = pty.into_split();
-    say(tx, json!({"type":"opened","persistent":persistent})).await?;
+    say(
+        tx,
+        json!({"type":"opened","persistent":persistent,"session":persistent.then_some(&want.session)}),
+    )
+    .await?;
 
     let used = AtomicI64::new(now());
     let push = async {
@@ -532,6 +717,34 @@ mod tests {
         assert_eq!(check("x", &a).len(), 14);
         assert_ne!(check("x", &a), check("x", &b));
         assert_ne!(check("x", &a), check("y", &a));
+    }
+    #[test]
+    fn only_our_sessions() {
+        for yes in ["tandem", "tandem-1", "tandem-42"] {
+            assert!(ours(yes));
+        }
+        for no in [
+            "",
+            "work",
+            "tandem-",
+            "tandem-x",
+            "tandem-1:0",
+            "tandemd",
+            "=tandem",
+        ] {
+            assert!(!ours(no));
+        }
+        let s = listed("tandem-2|10|20|0|claude|node|/srv/a|b").unwrap();
+        assert_eq!(
+            (s["kind"].as_str(), s["used"].as_i64()),
+            (Some("claude"), Some(20_000))
+        );
+        assert_eq!(s["folder"], "/srv/a|b");
+        assert_eq!(listed("tandem|10|20|1||bash|/").unwrap()["kind"], "shell");
+        assert!(listed("work|10|20|1||bash|/").is_none());
+        assert_eq!(free(&[s]).as_deref(), Some("tandem-1"));
+        assert!(free(&vec![json!({}); KEPT]).is_none());
+        assert!(folder("relative").is_none() && folder("/no/such/place").is_none());
     }
     #[test]
     fn environment() {

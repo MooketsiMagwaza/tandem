@@ -270,8 +270,8 @@ private class MatrixView(context: Context): Moving(context) {
                 var swell = 1f
                 if (flow) {
                     fluid.at(c+0.5f,j+0.5f)
-                    val a = fluid.shiftX*life
-                    val b = fluid.shiftY*life
+                    val a = fluid.shiftX*life*GIVE
+                    val b = fluid.shiftY*life*GIVE
                     x += a
                     y += b
                     swell += min(0.32f,hypot(a,b)*0.11f)
@@ -286,8 +286,8 @@ private class MatrixView(context: Context): Moving(context) {
                     val e = exp(-front*front)*(1-age/1.6)
                     if (e<0.01) continue
                     v += 0.8*e
-                    x += (dx/d*e*0.9).toFloat()*life
-                    y += (dy/d*e*0.9).toFloat()*life
+                    x += (dx/d*e*0.5).toFloat()*life
+                    y += (dy/d*e*0.5).toFloat()*life
                 }
                 val m = (pixels[i] ushr 24)/255f
                 val next = v.coerceIn(0.0,1.25).toFloat()
@@ -304,6 +304,8 @@ private class MatrixView(context: Context): Moving(context) {
         return 0
     }
 }
+/** How far the dots go along with a finger. More than this and the number under it cannot be read. */
+private const val GIVE = 0.4f
 /** [k] per frame at 60 frames a second, whatever the display runs at. */
 private fun ease(k: Double,seconds: Double) = 1-(1-k).pow(seconds*60)
 

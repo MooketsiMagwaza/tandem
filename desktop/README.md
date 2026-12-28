@@ -50,7 +50,7 @@ cd src-tauri
 cargo build --release --locked
 ```
 
-The custom protocol feature is on by default. From `desktop/`, `./install.sh` installs the binary in `~/.local/bin`, the desktop entry and the icons under the user data directory. The launcher expects `~/.local/bin` on PATH. The installer only installs desktop files.
+The custom protocol feature is on by default. From `desktop/`, `./install.sh` installs the window, and the service if it is built, in `~/.local/bin`, with the menu entry and icons under the user data directory. It starts nothing.
 
 ## Source and licenses
 
