@@ -6,13 +6,14 @@ A tandem is a bicycle for two, so every release is named after something from cy
 |---|---|---|
 | **0.1** | **Axle** | The part everything turns on. The first release |
 | 0.2 | Bell | Files that say they arrived |
-| 0.3 | Cadence | How the laptop ran over time |
-| 0.4 | Drivetrain | More than one laptop or phone |
-| 0.5 | Eyelet | |
-| 0.6 | Fork | |
-| 0.7 | Gear | |
+| 0.3 | Cadence | Two phones, and nothing to the wrong one |
+| 0.4 | Drivetrain | The Line: text and links between your devices |
+| 0.5 | Eyelet | Photos, videos and files in the Line |
+| 0.6 | Fork | To-do lists |
+| 0.7 | Gear | Calendar |
+| 0.8 | Hub | No new features, only made ready for 1.0 |
 
-After that: Hub, Inner tube, Jockey wheel, Kickstand, Lamp, Mudguard, Nut, Outer cable, Pedal, Quick release, Rim, Saddle, Tyre, Upright, Valve, Wheel.
+After that: Inner tube, Jockey wheel, Kickstand, Lamp, Mudguard, Nut, Outer cable, Pedal, Quick release, Rim, Saddle, Tyre, Upright, Valve, Wheel.
 
 ## The number
 
