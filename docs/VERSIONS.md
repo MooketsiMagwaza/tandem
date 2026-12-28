@@ -10,10 +10,9 @@ A tandem is a bicycle for two, so every release is named after something from cy
 | 0.4 | Drivetrain | The Line: text and links between your devices |
 | 0.5 | Eyelet | Photos, videos and files in the Line |
 | 0.6 | Fork | To-do lists |
-| 0.7 | Gear | Calendar |
-| 0.8 | Hub | No new features, only made ready for 1.0 |
+| 0.7 | Gear | No new features, only made ready for 1.0 |
 
-After that: Inner tube, Jockey wheel, Kickstand, Lamp, Mudguard, Nut, Outer cable, Pedal, Quick release, Rim, Saddle, Tyre, Upright, Valve, Wheel.
+After that: Hub, Inner tube, Jockey wheel, Kickstand, Lamp, Mudguard, Nut, Outer cable, Pedal, Quick release, Rim, Saddle, Tyre, Upright, Valve, Wheel.
 
 ## The number
 

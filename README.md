@@ -55,7 +55,7 @@ In the phone app, choose **Try the demo** on the first screen.
 - **Is it still running?** Battery, processor, memory, temperature, network and disk, live, on a dot display you can push around with a finger.
 - **What is making it hot?** Everything that runs, by processor or by memory.
 - **What did it do all day?** The last 6 hours, day or week, with a line for every agent that was at work.
-- **Get in.** A real terminal on the laptop, once you allow that phone on the laptop itself.
+- **Get in.** Start Claude, Codex or a shell on the laptop from the phone. Close the app, come back later, and it is still going. You allow each phone once, on the laptop itself.
 
 <br clear="both">
 
@@ -132,7 +132,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 
 - Linux only on the laptop side. The service reads `/proc` and D-Bus, and the window uses GTK's libraries, so neither builds for Windows or macOS yet.
 - Android does not let an app read the phone's total CPU load, so the phone shows battery, memory, storage and temperature.
-- A Claude session in a plain terminal window can be read but not written to. Start it inside tmux to reply.
+- A Claude session in a plain terminal window can be read but not written to. Start it from the phone, or inside tmux, to reply.
 - The six most recent Codex sessions are listed, not all of them.
 - Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
 - Tested on one phone, a Galaxy S23, plus an emulator.

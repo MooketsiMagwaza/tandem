@@ -17,9 +17,8 @@ Dates are targets for one person with a few evenings a week. If one slips, the m
 | 11 April | **0.4 Drivetrain** | A text or link sent while the other device is off arrives later, once |
 | 2 May | **0.5 Eyelet** | A video survives a cut, a restart and a closed window |
 | 23 May | **0.6 Fork** | A list changed on two phones without a connection ends up the same on both |
-| 13 June | **0.7 Gear** | Tomorrow's events are right on the laptop, repeated and moved ones too |
-| 27 June | **0.8 Hub** | The protocol is frozen, and every update keeps its data |
-| 2 August | **1.0** | A month of daily use without pairing again |
+| 6 June | **0.7 Gear** | The protocol is frozen, and every update keeps its data |
+| 11 July | **1.0** | A month of daily use without pairing again |
 
 ## 0.1 Axle
 
@@ -43,6 +42,9 @@ The first release. [How versions are named](docs/VERSIONS.md).
 - [x] Files both ways, resuming after a cut
 - [ ] Files between a real phone and laptop over a slow network, tried by hand
 - [x] Terminal, allowed per phone on the laptop
+- [x] Several terminal sessions that go on after the app is closed, with Claude or Codex started by one tap
+- [x] Speaking instead of typing, in the terminal and to an agent
+- [ ] Speaking and coming back to a session, tried by hand on the S23
 
 **Feel**
 - [x] Swipe between pages, one widget of each kind, a gallery, undo
@@ -105,12 +107,7 @@ The part that carries what you put in. One list of everything you sent between y
 - [ ] Import and export as text and Markdown
 - [ ] Turn a part of an agent's answer into a to-do, go back to its session, or send a to-do to an agent
 
-## 0.7 Gear: calendar
-
-- [ ] The next 7 days from the phone's calendars, Google's included, without a Google login in Tandem
-- [ ] A new event from the laptop, confirmed on the phone
-
-## 0.8 Hub: hold still
+## 0.7 Gear: hold still
 
 - [ ] No new features. Updates, screen readers, keyboard and translations
 - [ ] Network and power over time
@@ -126,7 +123,6 @@ The part that carries what you put in. One list of everything you sent between y
 
 - [ ] Voice notes, link cards with a picture, and video that plays while it arrives
 - [ ] More than one laptop
-- [ ] Calendar files (.ics), and Google Tasks if a login proves worth it
 
 ## Later
 
@@ -138,6 +134,7 @@ The part that carries what you put in. One list of everything you sent between y
 
 ## Not planned
 
+- A calendar, or signing in to Google. The phone already has good apps for both.
 - Sharing with other people. Pairing gives a device power over the laptop, so it is only for your own.
 - A relay or an account. See [decision 2](docs/decisions/02-tailscale-only.md).
 - Reading what is on the other device's screen.
