@@ -153,7 +153,8 @@ internal val calm = CubicBezierEasing(0.22f,0.9f,0.25f,1f)
         val strings = listOf("M2 20h20","","M4 6h16M4 12h11M4 18h6","M4 19v-5M9 19V9M14 19v-8M19 19V5",
             "M4 8h9M19 8h1M4 16h1M11 16h9","M9 5l7 7-7 7","M15 5l-7 7 7 7",
             "M6 6l12 12M18 6L6 18","M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16",
-            "M7 20V5M3.5 8.5L7 5l3.5 3.5M17 4v15M13.5 15.5L17 19l3.5-3.5","M8 5H5v16h14V5h-3M9 3h6v4H9Z","M5 11h14v10H5ZM8 11V7a4 4 0 0 1 8 0v4")
+            "M7 20V5M3.5 8.5L7 5l3.5 3.5M17 4v15M13.5 15.5L17 19l3.5-3.5","M8 5H5v16h14V5h-3M9 3h6v4H9Z","M5 11h14v10H5ZM8 11V7a4 4 0 0 1 8 0v4",
+            "M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3Z")
         requireNotNull(androidx.core.graphics.PathParser.createPathFromPathData(strings[i])).also {
             when (i) {
                 0 -> it.addRoundRect(4f,5f,20f,16f,2f,2f,android.graphics.Path.Direction.CW)
