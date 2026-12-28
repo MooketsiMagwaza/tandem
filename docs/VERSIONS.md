@@ -5,9 +5,9 @@ A tandem is a bicycle for two, so every release is named after something from cy
 | Number | Name | |
 |---|---|---|
 | **0.1** | **Axle** | The part everything turns on. The first release |
-| 0.2 | Bell | |
-| 0.3 | Cadence | |
-| 0.4 | Drivetrain | |
+| 0.2 | Bell | Files that say they arrived |
+| 0.3 | Cadence | How the laptop ran over time |
+| 0.4 | Drivetrain | More than one laptop or phone |
 | 0.5 | Eyelet | |
 | 0.6 | Fork | |
 | 0.7 | Gear | |

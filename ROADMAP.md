@@ -2,6 +2,19 @@
 
 Ticked means built, and covered by the automatic checks where they can reach. What still has to be tried on real devices has a box of its own.
 
+## When
+
+Dates are targets for one person with a few evenings a week. If one slips, the milestone moves and the [dev log](docs/DEVLOG.md) says why.
+
+| Target | Milestone | It is done when |
+|---|---|---|
+| 3 January 2027 | First push | Every check is green on GitHub |
+| 10 January | 0.1.0-rc.1 | A build signed with the real key runs on a Galaxy S23 |
+| 24 January | **0.1 Axle** | The boxes below are ticked, and anyone can download it |
+| 7 February | 0.1.1 | The small faults listed below are gone, and pairing survives the update |
+| 28 February | **0.2 Bell** | "Saved" appears only once the other side has saved the file |
+| 28 March | **0.3 Cadence** | Network and power have a history, and nothing is slower than in 0.1 |
+
 ## 0.1 Axle
 
 The first release. [How versions are named](docs/VERSIONS.md).
@@ -38,18 +51,38 @@ The first release. [How versions are named](docs/VERSIONS.md).
 - [ ] A signing key and the first public download
 - [ ] CI seen green on GitHub
 
+## 0.1.1
+
+Only fixes, all found by reading the code again.
+
+- [ ] Uninstalling also removes the service's unit and Tandem's own hooks
+- [ ] A long file name keeps its ending
+- [ ] A transfer may take longer than an hour, as long as it moves
+- [ ] An empty file is treated the same in every direction
+
 ## 0.2 Bell
 
 A bell tells the other side something.
 
-- [ ] A receipt when the other side has really saved a file
+- [ ] A receipt when the other side has really saved a file, and a reason when it has not
+- [ ] The version of both sides on screen, with a note when they differ
+- [ ] The window-size check runs on GitHub too
 
-## Next, in no order
+## 0.3 Cadence
+
+Cadence is how steadily you pedal.
+
+- [ ] Network and power over time
+- [ ] Frame rates measured again and compared with 0.1
+- [ ] An Arch package
+
+## 0.4 Drivetrain, no date yet
 
 - [ ] Choose which laptop, when there are two
 - [ ] Choose which phone gets a file, when there are two
-- [ ] Network and power over time
-- [ ] An Arch package
+
+## Some day
+
 - [ ] Other languages. All text is still inside the code
 
 ## 1.0
