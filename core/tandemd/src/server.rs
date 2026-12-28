@@ -275,6 +275,17 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                           });
                                           None
                                       }
+                                      Ok(msg @ (Client::TerminalSessions | Client::TerminalClose{..})) if id != "local" => {
+                                          let (shared, id) = (shared.clone(), id.clone());
+                                          tokio::spawn(async move {
+                                              let said = match msg {
+                                                  Client::TerminalClose{session} => crate::terminal::close(&shared, &id, &session).await,
+                                                  _ => crate::terminal::overview(&shared, &id).await,
+                                              };
+                                              shared.lock().unwrap().direct(key, said);
+                                          });
+                                          None
+                                      }
                                       Ok(msg) => shared.lock().unwrap().handle(&id,can,msg),
                                       Err(_) => Some(error("bad_request"))
                                   }

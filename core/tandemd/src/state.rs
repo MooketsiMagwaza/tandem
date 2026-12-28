@@ -83,6 +83,9 @@ pub fn error(code: &str) -> Value {
         "not_allowed" => "Not allowed",
         "offline" => "Phone offline",
         "busy" => "Two terminals are already open",
+        "no_session" => "That session has ended",
+        "no_folder" => "That folder is gone",
+        "too_many" => "Too many sessions are running",
         "failed" => "Could not start a shell",
         _ => "Invalid request",
     };
@@ -352,7 +355,9 @@ impl State {
                 return self.terminal_ask(id, public_key);
             }
             Unknown => (),
-            Hello { .. } | GetHistory { .. } => return bad(),
+            Hello { .. } | GetHistory { .. } | TerminalSessions | TerminalClose { .. } => {
+                return bad();
+            }
             _ if !local => return denied(),
             RingPhone => {
                 if !self.ring() {
