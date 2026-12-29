@@ -1,0 +1,152 @@
+---
+import Page from '../layouts/Page.astro'
+const app = import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'app/index.html?demo'
+const tasks = [
+  { id: 'approve', name: 'Approve a command', text: 'Open “Fix login redirect”, read what it wants to run, and hold the button until it fills.' },
+  { id: 'send', name: 'Send a file', text: 'Drop the sample below, or a file of your own, then press Send.' },
+  { id: 'day', name: 'Look back over a week', text: 'Go to Day and choose 7 days. Each line under the chart is an agent at work.' },
+]
+---
+<Page title="Use Tandem in your browser" description="The real Tandem laptop window with made-up data. Approve a command, send a file and look back over a week.">
+  <div class="head">
+    <h1>Use the laptop window</h1>
+    <p>This is the window itself, with made-up data and no laptop behind it. A file you send here goes nowhere.</p>
+  </div>
+  <div class="use">
+    <iframe id="app" src={app} title="The Tandem window, a demo"></iframe>
+    <div class="tasks">
+      <h2>Three things to try</h2>
+      <ol>
+        {tasks.map((t) => (
+          <li data-task={t.id}>
+            <span class="tick" aria-hidden="true"></span>
+            <div>
+              <h3>{t.name}<span class="done" role="status"></span></h3>
+              <p>{t.text}</p>
+              {t.id === 'send' && <button class="btn quiet" id="sample">Drop a sample file</button>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <a href={app}>Open the window by itself</a>
+    </div>
+  </div>
+</Page>
+
+<script>
+  const frame = document.querySelector<HTMLIFrameElement>('#app')!
+  const sample = document.querySelector<HTMLButtonElement>('#sample')!
+  const finish = (id: string) => {
+    const li = document.querySelector(`[data-task=${id}]`)!
+    if (li.classList.contains('ok')) return
+    li.classList.add('ok')
+    li.querySelector('.done')!.textContent = 'Done'
+  }
+  let seen: Document | undefined
+  function watch() {
+    const doc = frame.contentDocument
+    if (!doc?.querySelector('#isle') || doc === seen) return
+    seen = doc
+    // There is nothing live to go back to from here.
+    const style = doc.createElement('style')
+    style.textContent = '#demo{display:none!important}#badge{pointer-events:none}'
+    doc.head.append(style)
+    const text = (s: string) => doc.querySelector(s)?.textContent ?? ''
+    const look = () => {
+      if (text('#isle').startsWith('Approved')) finish('approve')
+      if (/^To phone, [\d.]+ [KMG]?B$/.test(text('#files .rows .move small'))) finish('send')
+      if (doc.querySelector('#day.on') && text('#day h2') === 'Last 7 days') finish('day')
+    }
+    new MutationObserver(look).observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+  }
+  frame.addEventListener('load', watch)
+  if (frame.contentDocument?.readyState === 'complete') watch()
+  sample.onclick = () => {
+    const w = frame.contentWindow as (Window & typeof globalThis) | null
+    if (!w) return
+    const data = new w.DataTransfer()
+    data.items.add(new w.File(['A walk at six, by the old pier.\n'.repeat(90000)], 'Notes for tonight.txt', { type: 'text/plain' }))
+    w.dispatchEvent(new w.DragEvent('drop', { dataTransfer: data, cancelable: true }))
+    frame.scrollIntoView({ block: 'nearest' })
+  }
+</script>
+
+<style>
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+    gap: 12px var(--gap);
+    align-items: end;
+    padding: 10px 0 26px;
+  }
+  h1 {
+    font-size: clamp(32px, 4.4vw, 58px);
+  }
+  .use {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 32px;
+    align-items: start;
+  }
+  iframe {
+    width: 100%;
+    height: clamp(540px, calc(100vh - 220px), 800px);
+    border: 1px solid #34302b;
+    border-radius: 28px;
+    background: var(--ground);
+  }
+  h2 {
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+  ol {
+    display: grid;
+    gap: 26px;
+    margin: 22px 0 30px;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    gap: 14px;
+  }
+  li p {
+    margin-top: 4px;
+    font-size: 16px;
+  }
+  .btn {
+    margin-top: 12px;
+    min-height: 46px;
+    padding: 8px 20px;
+  }
+  .tick {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(var(--dim) 1.6px, transparent 2px) 0 0/6.5px 6.5px;
+  }
+  :global(.ok) > .tick {
+    background: var(--field);
+  }
+  .done {
+    margin-left: 10px;
+    color: var(--field);
+    font-size: 15px;
+  }
+  @media (max-width: 1000px) {
+    .head,
+    .use {
+      grid-template-columns: 1fr;
+    }
+    .tasks {
+      grid-row: 1;
+    }
+    ol {
+      gap: 18px;
+    }
+    iframe {
+      height: min(780px, 86vh);
+    }
+  }
+</style>
