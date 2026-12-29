@@ -34,7 +34,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
 
 ## Service → client
-- `{"type":"welcome","protocol":1,"laptop":{"name","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
+- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
 - `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
 - `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
 - `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
@@ -91,7 +91,8 @@ Agent: `{"id","tool":"claude|codex","title","project","state":"needs|work|idle|d
 From the CLI: `blocked` or status `waiting` → needs; `working`/`busy` → work; `idle` → idle; `done`/`stopped` → done; `failed` → failed.
 A `needs` agent without `approval` must be answered at the laptop; clients say so and show no buttons.
 Approval: `{"id","tool","summary","command","expires_at"}`. `command` is what will run, up to 4000 characters, plus `"truncated":true` if cut; clients refuse remote approval of a truncated command.
-Phone: `{"at","name","model","android","battery":{"level","charging","temp","minutes"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+Phone: `{"at","name","model","android","version","battery":{"level","charging","temp","minutes"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+`version` is Tandem's own, on both sides. Without one it is a build from before versions were sent. A difference is worth a note, never a refusal: `protocol` decides that.
 Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
 
 ## Tandem features

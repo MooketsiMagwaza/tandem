@@ -174,7 +174,9 @@ async fn protocol() {
         json!({"type":"hello","protocol":1,"client":"desktop","token":token}),
     )
     .await;
-    assert_eq!(read(&mut desk, "welcome").await["demo"], false);
+    let hi = read(&mut desk, "welcome").await;
+    assert_eq!(hi["demo"], false);
+    assert_eq!(hi["laptop"]["version"], env!("CARGO_PKG_VERSION"));
     read(&mut desk, "agents").await;
     send(
         &mut desk,
@@ -428,10 +430,16 @@ async fn protocol() {
     read(&mut phone, "ring").await;
     send(
         &mut phone,
-        json!({"type":"phone_stats","phone":{"at":100,"model":"unit","network":"wifi","cpu":null}}),
+        json!({"type":"phone_stats","phone":{"at":100,"model":"unit","version":"0.9.1","network":"wifi","cpu":null}}),
     )
     .await;
-    while read(&mut desk, "phone").await["phone"].is_null() {}
+    loop {
+        let phone = read(&mut desk, "phone").await;
+        if !phone["phone"].is_null() {
+            assert_eq!(phone["phone"]["version"], "0.9.1");
+            break;
+        }
+    }
     send(&mut desk, json!({"type":"set_away","mode":"off"})).await;
     read(&mut desk, "away").await;
     assert!(

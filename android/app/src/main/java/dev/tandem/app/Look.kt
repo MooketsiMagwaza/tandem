@@ -142,6 +142,10 @@ import androidx.compose.foundation.text.KeyboardOptions
         app.feed.seen!=null -> "Last seen "+duration(clock.current-app.feed.seen!!)+" ago"
         else -> "Offline"
     },15,p.dim)
+    val mine = remember { activity.version() }
+    val theirs = app.feed.laptop.str("version")
+    T("Phone $mine"+if (app.feed.online) ", laptop ${theirs ?: "unknown"}" else "",15,p.dim)
+    if (app.feed.online && !app.demo) mismatch(mine,theirs)?.let { T(it,14,p.acc) }
     Option("Stay connected","stay",true) {
         if (it) activity.requestAlerts()
         app.reconcile()

@@ -473,3 +473,14 @@ class DayView(day: Obj?) {
 }
 /** The day without what the agents were asked. The tool's name stands in for it. */
 private fun JsonObject.untitled() = JsonObject(this + ("runs" to JsonArray(list("runs").orEmpty().map { JsonObject(it - "title") })))
+
+/** A candidate comes before its release, so 0.2.0-rc.1 is older than 0.2.0. */
+private fun rank(v: String?) = Regex("\\d+").findAll(v ?: "0").map { it.value.toLong() }.toList().let { n ->
+    List(4) { i -> n.getOrNull(i) ?: if (i==3) 1_000_000L else 0L }
+}
+/** What to do when the laptop has another version, or null when they are the same. An early laptop says none. */
+fun mismatch(phone: String,laptop: String?): String? {
+    if (phone==laptop) return null
+    val behind = rank(laptop).zip(rank(phone)).firstOrNull { (a,b) -> a!=b }?.let { (a,b) -> a<b } ?: return null
+    return "Update the ${if (behind) "laptop" else "phone"}. It has the older version, and some things may not work."
+}

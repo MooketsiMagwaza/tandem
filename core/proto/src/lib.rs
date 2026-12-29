@@ -204,6 +204,9 @@ pub struct Phone {
     pub name: Option<String>,
     pub model: Option<String>,
     pub android: Option<String>,
+    /// Of the Tandem app. Early builds do not send it.
+    #[serde(default)]
+    pub version: Option<String>,
     pub battery: Option<PhoneBattery>,
     pub mem_used: Option<u64>,
     pub mem_total: Option<u64>,
@@ -362,6 +365,9 @@ pub struct Laptop {
     pub name: Option<String>,
     pub os: Option<String>,
     pub kernel: Option<String>,
+    /// Of Tandem on the laptop. Early builds do not send it.
+    #[serde(default)]
+    pub version: Option<String>,
     pub cpu: Option<String>,
     pub threads: Option<usize>,
     pub mem_total: Option<u64>,

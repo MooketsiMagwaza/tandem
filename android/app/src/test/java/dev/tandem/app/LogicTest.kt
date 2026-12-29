@@ -359,4 +359,11 @@ class LogicTest {
                 }
         }
     }
+    @Test fun theOlderSideIsNamed() {
+        assertNull(mismatch("0.1.0","0.1.0"))
+        assertTrue(mismatch("0.2.0","0.1.0")!!.startsWith("Update the laptop"))
+        assertTrue(mismatch("0.9.9","0.10.0")!!.startsWith("Update the phone"))
+        assertTrue(mismatch("0.2.0-rc.1","0.2.0")!!.startsWith("Update the phone"))
+        assertTrue(mismatch("0.1.0",null)!!.startsWith("Update the laptop"))
+    }
 }
