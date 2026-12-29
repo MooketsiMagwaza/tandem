@@ -81,13 +81,15 @@ export function view(b: number, drop: number): View {
 type Marks = Record<string, number>
 export function part(p: number, m: Marks, b: number, drop: number): {box: Box; k: number} {
 	const steps: [number, number, Box][] = [
-		[m.scroll, 74, [8, 120, 344, 140]],
+		[m.scroll + 8, 26, [8, 120, 344, 140]],
 		[m.open + 8, 14, [8, 378, 344, 188]],
 		[m.hold - 14, 14, [8, 486, 344, 76]],
 	]
 	let box: Box = [8, 476, 344, 140]
 	for (const [at, take, to] of steps) box = box.map((v, i) => mix(v, to[i], over(p, at, at + take))) as Box
-	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - over(p, m.approved - 4, m.approved + 12))}
+	// While the list scrolls all of it is lit, or the light would be on the wrong agent.
+	const scrolls = over(p, m.scroll - 6, m.scroll + 6) - over(p, m.scroll + 38, m.scroll + 58)
+	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - scrolls) * (1 - over(p, m.approved - 4, m.approved + 12))}
 }
 const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
 /** When each phone lights up: the one in the middle first, then outwards. */
