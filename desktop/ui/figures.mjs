@@ -117,3 +117,18 @@ export function swap(layout, k) {
   const items = layout.items.map((t) => (t[0] === k ? [layout.hero, t[1]] : t))
   return { ...layout, hero: k, items: layout.items.some((t) => t[0] === k) ? items : [[layout.hero, 0], ...items] }
 }
+/** A candidate comes before its release, so 0.2.0-rc.1 is older than 0.2.0. */
+const rank = (v) => {
+  const [major = 0, minor = 0, patch = 0, candidate = 1e6] = String(v).match(/\d+/g)?.map(Number) ?? []
+  return [major, minor, patch, candidate]
+}
+/** What to say about the two versions. A phone that is away says nothing about its own. */
+export function versions(laptop, phone) {
+  if (!laptop.online) return { text: '', note: '' }
+  const text = `Laptop ${laptop.version ?? 'unknown'}` + (phone.online ? `, phone ${phone.version ?? 'unknown'}` : '')
+  if (!phone.online || laptop.version === phone.version) return { text, note: '' }
+  const a = rank(laptop.version ?? 0),
+    b = rank(phone.version ?? 0),
+    at = a.findIndex((n, i) => n !== b[i])
+  return { text, note: `Update the ${a[at] < b[at] ? 'laptop' : 'phone'}. It has the older version, and some things may not work.` }
+}

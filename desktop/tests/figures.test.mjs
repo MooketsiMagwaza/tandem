@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PATIENCE, dayView, mend, reported, shares, shortly, stage, swap } from '../ui/figures.mjs'
+import { PATIENCE, dayView, mend, reported, shares, shortly, stage, swap, versions } from '../ui/figures.mjs'
 
 test('A lost link is given time before it is called offline', () => {
   assert.equal(stage({ online: true, lost: 0 }, 9e9), 'live')
@@ -60,4 +60,14 @@ test('Nothing on Home is there twice, and nothing vanishes', () => {
   assert.deepEqual(swap(next, 'batt'), old)
   assert.deepEqual(swap(old, 'mem').items, [['batt', 0], ['cpu', 1]])
   assert.deepEqual(mend(next, known, metrics, first), next)
+})
+test('two versions are shown, and the older side is named', () => {
+  const say = (a, b) => versions({ online: true, version: a }, { online: true, version: b })
+  assert.deepEqual(say('0.1.0', '0.1.0'), { text: 'Laptop 0.1.0, phone 0.1.0', note: '' })
+  assert.match(say('0.1.0', '0.2.0').note, /^Update the laptop/)
+  assert.match(say('0.10.0', '0.9.9').note, /^Update the phone/)
+  assert.match(say('0.2.0-rc.1', '0.2.0').note, /^Update the laptop/)
+  assert.match(say('0.1.0', undefined).note, /^Update the phone/)
+  assert.deepEqual(versions({ online: true, version: '0.1.0' }, { online: false }), { text: 'Laptop 0.1.0', note: '' })
+  assert.equal(versions({ online: false, version: '0.1.0' }, { online: false }).text, '')
 })

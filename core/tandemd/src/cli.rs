@@ -11,6 +11,7 @@ use std::{
 use tokio::{io::AsyncReadExt, net::TcpStream, time::timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 #[derive(Parser)]
+#[command(version)]
 struct Args {
     #[arg(long,global=true,env="TANDEM_PORT",default_value_t=proto::PORT)]
     port: u16,

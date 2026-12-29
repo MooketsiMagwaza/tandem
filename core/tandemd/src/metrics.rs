@@ -214,7 +214,7 @@ pub fn laptop(s: &Stats) -> Value {
                 .to_string(),
         )
     });
-    json!({"name":hostname(),"os":os,"kernel":read("/proc/sys/kernel/osrelease"),"cpu":cpu,"threads":(!s.cores.is_empty()).then_some(s.cores.len()),"mem_total":s.mem_total,"disk_total":s.disk_total})
+    json!({"name":hostname(),"version":env!("CARGO_PKG_VERSION"),"os":os,"kernel":read("/proc/sys/kernel/osrelease"),"cpu":cpu,"threads":(!s.cores.is_empty()).then_some(s.cores.len()),"mem_total":s.mem_total,"disk_total":s.disk_total})
 }
 #[cfg(test)]
 mod tests {

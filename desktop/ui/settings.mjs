@@ -1,6 +1,6 @@
 import { $, $$, L, T, an, say } from './common.mjs'
 import { ago } from './store.mjs'
-import { stage } from './figures.mjs'
+import { stage, versions } from './figures.mjs'
 
 /** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
 async function showQR(uri) {
@@ -178,6 +178,12 @@ export function settings(state, demo, send, look, home) {
       : state.online
         ? (state.laptop?.name ?? 'This laptop') + ' · Connected'
         : 'Service offline · tandemd run'
+    const seen = state.phone?.online && state.phone.phone
+    const v = versions({ online: state.online, version: state.laptop?.version }, { online: !!seen, version: seen?.version })
+    $('#versions').textContent = v.text
+    $('#versions').hidden = !v.text
+    $('#mismatch').textContent = v.note
+    $('#mismatch').hidden = !v.note
     $('#live').textContent = demo
       ? 'Laptop, live'
       : state.online
