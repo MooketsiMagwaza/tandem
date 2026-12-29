@@ -1,6 +1,6 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {AbsoluteFill, Audio, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
-import {captions, clamp, closeups, colours, DESK_FROM, deskAt, ease, FINALE, homeAt, mix, over, takeAt} from './direction'
+import {captions, clamp, closeups, colours, DESK_FROM, deskAt, ease, FINALE, homeAt, light, mix, over, takeAt} from './direction'
 import {Stage, type Finger, type Pictures} from './stage'
 
 type Hand = [number, number | null, number | null][]
@@ -69,18 +69,19 @@ function finger(p: number, take: {finger: Hand}): Finger {
 }
 
 /** One title at a time. In between, the old and the new are blurred together and cut out again, so one melts into the other. */
-const Title: React.FC<{f: number; titles: [number, string][]; middle: boolean}> = ({f, titles, middle}) => {
+const Title: React.FC<{f: number; titles: [number, string][]; side: 'left' | 'right' | 'top'}> = ({f, titles, side}) => {
 	const n = titles.findLastIndex(([at]) => f >= at),
 		k = n ? clamp((f - titles[n][0]) / 18) : 1,
-		one = (part: number): React.CSSProperties => ({position: 'absolute', left: middle ? '50%' : 0, transform: middle ? 'translateX(-50%)' : undefined, top: 0, whiteSpace: 'nowrap', opacity: Math.pow(part, 0.4), filter: part < 1 ? `blur(${Math.min(60, 7 / Math.max(part, 0.01) - 7)}px)` : undefined})
+		one = (part: number): React.CSSProperties => ({position: 'absolute', ...(side === 'top' ? {left: '50%', transform: 'translateX(-50%)'} : side === 'left' ? {right: 0} : {left: 0}), top: 0, whiteSpace: 'nowrap', opacity: Math.pow(part, 0.4), filter: part < 1 ? `blur(${Math.min(60, 7 / Math.max(part, 0.01) - 7)}px)` : undefined})
 	return (
-		<div style={{position: 'relative', height: 92, fontSize: 88, fontWeight: 600, letterSpacing: '-0.04em', lineHeight: '92px', filter: k < 1 ? 'url(#melt)' : undefined}}>
+		<div style={{position: 'relative', width: '100%', height: 92, fontSize: 88, fontWeight: 600, letterSpacing: '-0.04em', lineHeight: '92px', filter: k < 1 ? 'url(#melt)' : undefined}}>
 			{k < 1 && <div style={one(1 - ease(k))}>{titles[n - 1][1]}</div>}
 			<div style={one(ease(k))}>{titles[n][1]}</div>
 		</div>
 	)
 }
-const Words: React.FC<{f: number; w: number}> = ({f, w}) => (
+/** The words stand right beside the phone, level with what is lit on it, so that both can be seen in one look. */
+const Words: React.FC<{f: number; w: number; h: number; stage: Stage}> = ({f, w, h, stage}) => (
 	<>
 		<svg width={0} height={0} style={{position: 'absolute'}}>
 			<filter id="melt" x="-20%" y="-60%" width="180%" height="220%">
@@ -89,15 +90,18 @@ const Words: React.FC<{f: number; w: number}> = ({f, w}) => (
 		</svg>
 		{captions.map((c) => {
 			if (f < c.from || f > c.to) return null
+			const {box} = light(f),
+				[[edge, middle]] = stage.fromPhone(f, [[c.side === 'left' ? -8 : 368, box[1] + box[3] / 2]]),
+				place: React.CSSProperties = c.side === 'left' ? {right: w - edge + 56, alignItems: 'flex-end'} : {left: edge + 56, alignItems: 'flex-start'}
 			const line = (late: number): React.CSSProperties => {
 				const k = over(f, c.from + late, c.from + late + 16),
 					gone = over(f, c.to - 10, c.to)
 				return {opacity: k * (1 - gone), transform: `translateY(${(1 - k) * 26 - gone * 12}px)`, filter: k < 1 || gone ? `blur(${(1 - k) * 8 + gone * 6}px)` : undefined}
 			}
 			return (
-				<div key={c.from} style={{position: 'absolute', top: 0, bottom: 0, width: w * 0.29, ...(c.side === 'top' ? {left: 0, width: w, paddingTop: 64, alignItems: 'center'} : {[c.side]: w * 0.065, justifyContent: 'center'}), display: 'flex', flexDirection: 'column', color: (Array.isArray(c.dark) ? f >= c.dark[0] && f < c.dark[1] : c.dark) ? colours.INK : colours.BONE}}>
-					<div style={line(0)}><Title f={f} titles={c.titles} middle={c.side === 'top'} /></div>
-					<div style={{fontSize: 33, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 20, opacity: 0.8}}><div style={line(6)}>{c.line}</div></div>
+				<div key={c.from} style={{position: 'absolute', ...(c.side === 'top' ? {left: 0, top: 64, width: w, alignItems: 'center'} : {...place, top: clamp(middle, h * 0.24, h * 0.76) - (c.line ? 74 : 46)}), whiteSpace: 'nowrap', display: 'flex', flexDirection: 'column', color: (Array.isArray(c.dark) ? f >= c.dark[0] && f < c.dark[1] : c.dark) ? colours.INK : colours.BONE}}>
+					<div style={line(0)}><Title f={f} titles={c.titles} side={c.side} /></div>
+					<div style={{fontSize: 36, fontWeight: 400, letterSpacing: '-0.012em', lineHeight: 1.4, marginTop: 12, opacity: 0.85}}><div style={line(c.late ? c.late - c.from : 6)}>{c.line}</div></div>
 				</div>
 			)
 		})}
@@ -214,7 +218,7 @@ export const Film: React.FC<{sound?: boolean}> = ({sound}) => {
 	return (
 		<AbsoluteFill style={{background: colours.BONE, fontFamily: 'Inter'}}>
 			<canvas ref={canvas} width={width} height={height} />
-			<Words f={f} w={width} />
+			{setting && stage.current && <Words f={f} w={width} h={height} stage={stage.current} />}
 			{setting && stage.current && <Name f={f} stage={stage.current} digits={setting.digits} w={width} h={height} />}
 			{sound && <Audio src={staticFile('film/sound.wav')} />}
 		</AbsoluteFill>

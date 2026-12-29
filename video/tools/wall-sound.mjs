@@ -31,7 +31,7 @@ play('clunk', at(drop) + 1, 0.5, { speed: 0.6, soft: 0.4 })
 play('bell', at(drop) + 2, 0.24, { speed: 0.75, soft: 0.45 })
 // The wall moves on by a notch a beat, and every colour is a heavier one.
 for (let i = 1; i < 14; i++) play('ratchet', at(drop + i) + 5, 0.15, { speed: 0.66 + 0.05 * (i % 4), pan: i % 2 ? 0.3 : -0.3, soft: 0.25 })
-for (const [i, add] of [4, 6, 8, 10, 12].entries()) play('clunk', at(drop + add), 0.42, { speed: [0.7, 0.82, 0.94, 0.62, 0.74][i], soft: 0.35 })
+for (const [i, add] of [7.6, 10.2, 12.8].entries()) play('clunk', at(drop + add), 0.42, { speed: [0.7, 0.82, 0.94][i], soft: 0.35 })
 // They turn away one after the other, and the name comes in a column at a time.
 for (let i = 0; i < 18; i++) click(at(drop + 14.4 + i * 0.09), 0.16 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
 play('clunk', at(drop + 15.6), 0.42, { speed: 0.66, soft: 0.45 })

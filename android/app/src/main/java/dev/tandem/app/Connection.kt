@@ -80,6 +80,8 @@ class Tandem : Application() {
     private var sent = -5000L
     private var pingAt = -15000L
     private var attempt = 0
+    /** How many times in a row the laptop turned the saved pairing down. */
+    private var refusals = 0
     private var next = 0L
     private var historyAt = 0L
     private var savedAt = 0L
@@ -202,6 +204,7 @@ class Tandem : Application() {
         sending = null
         revoked = false
         attempt = 0
+        refusals = 0
         next = 0
         historyAt = 0
         vault.clear()
@@ -317,8 +320,9 @@ class Tandem : Application() {
     }
     private fun failed(status: Int = 0) {
         disconnect()
-        // A delayed hello also gets 4401. Only an explicit removal survives a restart.
-        if (status == 4403 || (status == 4401 && attempt > 0)) {
+        refusals = if (status == 4401) refusals+1 else 0
+        // Only an explicit removal survives a restart.
+        if (removed(status,refusals)) {
             revoked = true
             toggle("removedByLaptop",status == 4403)
             toggle("stay",false)
@@ -369,6 +373,7 @@ class Tandem : Application() {
                 return failed()
             }
             attempt = 0
+            refusals = 0
             historyAt = 0
             sent = 0
         }

@@ -1,6 +1,6 @@
 // A wall of phones, every one of them somebody's own. Each frame is drawn from its number alone.
 import * as THREE from 'three'
-import {clamp, ease, mix, over} from './direction'
+import {type Box, clamp, ease, mix, over} from './direction'
 import {DP, metal, PHONE, sheet, slab, lit, studio} from './models'
 
 export const COLS = 7,
@@ -10,16 +10,16 @@ const WIDE = PHONE.w + 1.5,
 /** The song: beats a minute, when the first beat is, in seconds, and the beat its kick comes in on. */
 export type Tempo = {bpm: number; first: number; drop: number}
 export const HERO = {c: 3, r: 3}
+/** How dark a phone is that is not the subject. */
+const DIM = 0.8
 
-/** On the drop the ground changes, and again every second beat. */
+/** On the drop the ground changes. It stays, so that the answer can be read, and changes again only when the words are about colour. */
 export const floods = (drop: number): [number, string][] => [
 	[-9, '#000000'],
 	[drop, '#ff4b2b'],
-	[drop + 4, '#2f4bff'],
-	[drop + 6, '#c9f03a'],
-	[drop + 8, '#ff9fc8'],
-	[drop + 10, '#000000'],
-	[drop + 12, '#ff4b2b'],
+	[drop + 7.6, '#2f4bff'],
+	[drop + 10.2, '#c9f03a'],
+	[drop + 12.8, '#ff9fc8'],
 	[drop + 15.6, '#f5efe7'],
 ]
 const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
@@ -28,7 +28,7 @@ const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
 const slid = (c: number, b: number, drop: number) => {
 	const rest = drop - 15,
 		before = (step(clamp((b - rest) / 2, (8 - rest) / 2, 0)) * TALL) / 2 + (Math.min(b, 8) - 8) * 0.7
-	const after = b > drop ? (step(b - drop) * TALL) / 4 : 0
+	const after = b > drop ? (step(b - drop) * TALL) / 8 : 0
 	return (c % 2 ? 1 : -1) * (before + after)
 }
 export function spot(c: number, r: number, b: number, drop: number) {
@@ -37,23 +37,59 @@ export function spot(c: number, r: number, b: number, drop: number) {
 	return {x: (c - HERO.c) * WIDE, y: ((((y + high / 2) % high) + high) % high) - high / 2}
 }
 type View = {x: number; y: number; far: number; back: number; roll: number; yaw: number}
+type Spot = {c: number; r: number}
+/** One phone at a time is lit: first what runs on the laptop, then its day, then the agent. The rest is there, but dim. */
+export const subjects = (drop: number): [number, Spot][] => [
+	[0, {c: 2, r: 2}],
+	[8, {c: 3, r: 1}],
+	[15.2, HERO],
+]
+/** How much light a phone gets. At the end all of them are the subject. */
+const lightOn = (c: number, r: number, b: number, drop: number) => {
+	const all = subjects(drop)
+	let k = 0
+	for (const [at, s] of all) k = mix(k, +(s.c === c && s.r === r), over(b, at - 0.4, at + 1.6))
+	return Math.max(k, over(b, drop + 7, drop + 8.6))
+}
+/** The camera goes along with the lit phone, so it holds still under the words while the others slide by. */
 export function view(b: number, drop: number): View {
-	const shots: [number, number, View][] = [
-		[0, 0, {x: 1, y: 3, far: 58, back: 0.62, roll: 0.4, yaw: 0}],
-		[0, 11, {x: -1, y: 1, far: 74, back: 0.72, roll: 0.46, yaw: 0}],
-		[7.5, 6, {x: 2, y: 0, far: 60, back: 0.5, roll: 0.3, yaw: 0.1}],
-		[14.6, 4, {x: -1, y: 1, far: 56, back: 0.56, roll: -0.4, yaw: -0.08}],
-		[drop - 17, 4, {x: 0, y: 2.7, far: 38, back: 0.05, roll: 0.03, yaw: -0.1}],
-		[drop - 12, 12, {x: 0, y: 2.5, far: 34.5, back: 0, roll: 0, yaw: 0.05}],
-		[drop - 0.1, 2.2, {x: 0, y: 0, far: 80, back: 0.6, roll: -0.36, yaw: 0}],
-		[drop + 4, 12, {x: -2, y: 2, far: 70, back: 0.5, roll: -0.5, yaw: -0.1}],
+	const [a, day, hero] = subjects(drop).map(([, s]) => s)
+	const shots: [number, number, Spot, View][] = [
+		[0, 0, a, {x: 0.6, y: 3.6, far: 56, back: 0.42, roll: 0.22, yaw: 0}],
+		[0, 9, a, {x: 0.2, y: 3.4, far: 48, back: 0.36, roll: 0.18, yaw: 0}],
+		[7.6, 3, day, {x: 0, y: 3.4, far: 48, back: 0.32, roll: -0.16, yaw: 0}],
+		[14.8, 3, hero, {x: 0, y: 3.2, far: 46, back: 0.26, roll: 0.1, yaw: 0}],
+		[drop - 17, 4, hero, {x: 0, y: 2.7, far: 38, back: 0.05, roll: 0.03, yaw: -0.06}],
+		[drop - 12, 12, hero, {x: 0, y: 2.5, far: 34.5, back: 0, roll: 0, yaw: 0.03}],
+		[drop - 0.1, 2.2, hero, {x: 0, y: 3.4, far: 50, back: 0.3, roll: -0.16, yaw: 0}],
+		[drop + 6.6, 4, hero, {x: -2, y: 2, far: 78, back: 0.5, roll: -0.4, yaw: 0}],
 	]
-	const now = {...shots[0][2]}
-	for (const [at, take, to] of shots) {
-		const k = take ? over(b, at, at + take) : 1
-		for (const n in now) now[n as keyof View] = mix(now[n as keyof View], to[n as keyof View], k)
+	const seen = ([at, , s, v]: (typeof shots)[number]) => {
+		// In the last one the whole wall is the subject. The camera stays, or it would leave the wall behind.
+		const p = spot(s.c, s.r, at > drop + 6 ? Math.min(b, at) : b, drop)
+		return {...v, x: v.x + p.x, y: v.y + p.y}
+	}
+	const now = seen(shots[0])
+	for (const shot of shots) {
+		const k = shot[1] ? over(b, shot[0], shot[0] + shot[1]) : 1,
+			to = seen(shot)
+		if (k) for (const n in now) now[n as keyof View] = mix(now[n as keyof View], to[n as keyof View], k)
 	}
 	return now
+}
+/** On the phone in the middle the light goes on to the part that matters, in dp, timed by its own take. */
+type Marks = Record<string, number>
+export function part(p: number, m: Marks, b: number, drop: number): {box: Box; k: number} {
+	const steps: [number, number, Box][] = [
+		[m.scroll + 8, 26, [8, 120, 344, 140]],
+		[m.open + 8, 14, [8, 378, 344, 188]],
+		[m.hold - 14, 14, [8, 486, 344, 76]],
+	]
+	let box: Box = [8, 476, 344, 140]
+	for (const [at, take, to] of steps) box = box.map((v, i) => mix(v, to[i], over(p, at, at + take))) as Box
+	// While the list scrolls all of it is lit, or the light would be on the wrong agent.
+	const scrolls = over(p, m.scroll - 6, m.scroll + 6) - over(p, m.scroll + 38, m.scroll + 58)
+	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - scrolls) * (1 - over(p, m.approved - 4, m.approved + 12))}
 }
 const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
 /** When each phone lights up: the one in the middle first, then outwards. */
@@ -85,6 +121,14 @@ export class WallStage {
 	private phones: {group: THREE.Group; screen: THREE.MeshBasicMaterial; dark: THREE.MeshBasicMaterial; under: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; c: number; r: number}[] = []
 	private maps = new Map<string, THREE.Texture>()
 	private touch = new THREE.Group()
+	/** Dims all of the middle phone's screen but one part. */
+	private mask = new THREE.ShaderMaterial({
+		uniforms: {box: {value: new THREE.Vector4()}, k: {value: 0}},
+		vertexShader: 'varying vec2 at; void main(){ at=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+		fragmentShader: 'uniform vec4 box; uniform float k; varying vec2 at; void main(){ vec2 o=abs(at-box.xy)-box.zw+.4; float d=length(max(o,0.))+min(max(o.x,o.y),0.)-.4; gl_FragColor=vec4(0.,0.,0.,k*.8*smoothstep(-.03,.12,d)); }',
+		transparent: true,
+		depthWrite: false,
+	})
 	private raw: THREE.WebGLRenderTarget
 	private sum: THREE.WebGLRenderTarget
 	private quad = new THREE.Mesh(triangle)
@@ -124,6 +168,7 @@ export class WallStage {
 			put(face, screen, 0, 0, d / 2 + 0.03)
 			put(eye, black, 0, 780 * DP * 0.5 - 17 * DP, d / 2 + 0.05)
 			put(face, dark, 0, 0, d / 2 + 0.06)
+			if (c === HERO.c && r2 === HERO.r) put(face, this.mask, 0, 0, d / 2 + 0.09)
 			put(side, frame, w / 2 + 0.01, 3.3, 0)
 			const under = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.88, h * 1.37), new THREE.MeshBasicMaterial({map: shade, color: 0, transparent: true, depthWrite: false}))
 			under.renderOrder = -1
@@ -175,11 +220,14 @@ export class WallStage {
 			// Fainter as they rise. Many soft shadows on top of each other would make mud of the colour.
 			p.under.material.opacity = 0.34 / (1 + up * 1.2)
 			const on = ease((b - wakes(p.c, p.r)) / 0.45)
-			p.dark.opacity = 1 - on
+			p.dark.opacity = Math.max(1 - on, DIM * (1 - lightOn(p.c, p.r, b, drop)))
 		}
 	}
 	/** [pictures] is one image for each source. Phones that show the same one share it. */
-	draw(b: number, blur: number, drop: number, pictures: Map<string, ImageBitmap>, which: (c: number, r: number) => string, finger: {x: number; y: number; k: number} | null) {
+	draw(b: number, blur: number, drop: number, pictures: Map<string, ImageBitmap>, which: (c: number, r: number) => string, finger: {x: number; y: number; k: number} | null, lit: {box: Box; k: number}) {
+		const [bx, by, bw, bh] = lit.box
+		this.mask.uniforms.box.value.set((bx + bw / 2 - 180) * DP, (390 - by - bh / 2) * DP, (bw / 2) * DP, (bh / 2) * DP)
+		this.mask.uniforms.k.value = lit.k
 		for (const [name, image] of pictures) {
 			let t = this.maps.get(name)
 			if (!t) {
