@@ -138,7 +138,7 @@ export async function serve(port = 8788) {
       rnd: (a, b) => a + (b - a) * Math.random(),
       hash: (x) => Math.abs(Math.sin(x * 83)) % 1,
     })
-    const { S, P, A, D, runs } = sim
+    const { S, P, A } = sim
     let ok = false,
       last = now(),
       topics = [],
@@ -146,7 +146,6 @@ export async function serve(port = 8788) {
       isPhone = false,
       expiry = now() + 120000,
       request = true
-    const start = now() - 47 * 1800000
     const agents = () =>
       send('agents', {
         agents: A.map((a, i) => ({
@@ -345,16 +344,7 @@ export async function serve(port = 8788) {
           topics = m.topics
           return sample()
         case 'get_history':
-          return send('history', {
-            step_ms: 1800000,
-            start,
-            cpu: D.map((v, i) => (i === 21 ? null : v * 100)),
-            runs: runs.map(([a, b, title]) => ({
-              title,
-              start: start + a * 1800000,
-              end: b === 48 ? null : start + b * 1800000,
-            })),
-          })
+          return send('history', sim.history(m.hours))
         case 'devices':
           return devices()
         case 'set_away':
@@ -430,7 +420,9 @@ export async function serve(port = 8788) {
         else if (op === 1)
           try {
             message(JSON.parse(bytes))
-          } catch {
+          } catch (e) {
+            // Without this a fault in here looks like a service that is offline.
+            console.error(e)
             return close(1007)
           }
       }
