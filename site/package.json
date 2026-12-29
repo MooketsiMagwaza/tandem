@@ -1,0 +1,24 @@
+{
+  "name": "tandem-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "app": "node tools/app.mjs",
+    "dev": "npm run app && astro dev",
+    "phone": "npm run app && TANDEM_LAN=1 astro dev --host",
+    "build": "npm run app && astro build",
+    "preview": "astro preview",
+    "check": "astro check && node --test"
+  },
+  "dependencies": {
+    "astro": "7.5.4",
+    "jsqr": "1.4.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "typescript": "5.9.3"
+  }
+}

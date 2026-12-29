@@ -30,7 +30,9 @@ That needed a link between the two machines, and a link goes both ways. So the p
 
 No account, no server of mine, no cloud push. Both devices meet on your own [Tailscale](https://tailscale.com) network.
 
-**See it in a minute**, without a phone or an install. With Node.js 22.15 or newer, from this folder:
+**[Try it in your browser](https://mooketsimagwaza.github.io/tandem/)**: use the laptop window, or connect your own laptop and phone.
+
+**See it in a minute** from this folder, without a phone or an install. With Node.js 22.15 or newer:
 
 ```sh
 node desktop/tools/mock-server.mjs     # then open http://127.0.0.1:8788/?demo
@@ -134,6 +136,9 @@ systemctl --user enable --now tandemd
 Install `android/app/build/outputs/apk/release/app-release.apk` on the phone and scan the code from **Look → Phone → Pair a phone**. An app you build yourself is signed
 with your own debug key, so moving to a published one later means installing it afresh. On Debian and Ubuntu, `packaging/deb.sh` packs what you built.
 
+To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing the Debian package, run `tandemd hooks remove` and
+`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem` until you delete it.
+
 Approving Claude's commands from the phone needs its hooks: `tandemd hooks print` shows them, `tandemd hooks install` adds them and keeps a copy of your settings, and
 `tandemd hooks remove` takes them out again. Read [Security](docs/SECURITY.md) first: a paired phone sees a lot.
 
@@ -146,6 +151,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`android/`](android) | The phone app | Kotlin, Jetpack Compose |
 | [`protocol/`](protocol) | What they say to each other | JSON over a WebSocket |
 | [`video/`](video) | The film at the top | Remotion, three.js |
+| [`site/`](site) | The website | Astro |
 
 ## Known limitations
 

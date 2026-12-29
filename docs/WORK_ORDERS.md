@@ -11,7 +11,7 @@ These are local checks for the first public build. A completed build alone does 
 | 05 | First visit | Find the logo, demo and install instructions without scrolling. Follow the setup guide on a clean machine | The package installs and runs on a clean Debian 13. Building from source by the README is not tried yet: [#19](https://github.com/MooketsiMagwaza/tandem/issues/19) |
 | 06 | Downloads | Build and verify the signed ARM64 and universal APKs, Debian package and checksums. Test the candidate-to-final update | Package passed on a clean Debian 13, see below, and GitHub installs and removes it on every push. Release key: [#15](https://github.com/MooketsiMagwaza/tandem/issues/15). Linux and Android only |
 | 07 | Git and documentation review | Review commit subjects, release order, changelog, dev log and contribution instructions. Check both branches before publication | Independent review complete. Original dates are in the local backup |
-| 08 | Product page | Review a standalone product page with the demo, supported devices and install links | [Local HTML page](index.html) built. Hosting waits for a yes: [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) |
+| 08 | Product page | Review a standalone product page with the demo, supported devices and install links | Now an [Astro site](../site). GitHub publishes it from `main`: [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) |
 | 09 | Device checks | Reopen a session, interrupt a large transfer in each direction and measure frame rates on the Galaxy | Waits for the phone: [#17](https://github.com/MooketsiMagwaza/tandem/issues/17), [#18](https://github.com/MooketsiMagwaza/tandem/issues/18) |
 | 10 | First push | Confirm the GitHub destination, pass CI, enable private reporting and open milestones and issues | Done on 29 December. Private reporting is on. Milestones and issues are open |
 
@@ -37,6 +37,7 @@ The earlier pairing update was installed on a Galaxy with the development signin
 | 12 | GitHub issues | Done. Every open order has an issue, linked above. The outcome of a test is written in the issue and here. |
 | 13 | Terminal input | Try btop, Codex and Claude on the paired laptop. Cancel dictation before sending. Ensure no audio or transcript lands in logs. |
 | 14 | Project page | Check the demo and setup link on desktop and mobile. Replace the build button with verified downloads after publication. |
+| 16 | Website | An Astro landing page, the real window with three tasks, and two browsers that pair by QR code. Nine checks pass in Chromium on every push. A real phone and camera: [#38](https://github.com/MooketsiMagwaza/tandem/issues/38). Hosting: [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) |
 | 15 | Films that are easier to follow | A viewer could not tell whether to look at the words or the screen. Light one thing, dim the rest and put the words beside it. Stop either film anywhere and the subject is clear at a glance. |
 
 
@@ -46,6 +47,6 @@ Both Linux binaries compiled in release mode. The 0.1.0 amd64 package built offl
 
 On 29 December the package from `aae9f14` was installed on a fresh Debian 13 machine, without the recommended packages. The service started, a stand-in phone paired over loopback and was let in, and after `tandemd forget` it was refused. The window opened on a virtual screen and stayed open. The service came back after a restart, and its log held no token. A real phone over Tailscale was not part of this.
 
-Removing the package took its files away but left the service running until the next login, and its link in `~/.config/systemd/user` stayed. That is part of [#20](https://github.com/MooketsiMagwaza/tandem/issues/20). Pairings and readings in `~/.local/state/tandem` stay on purpose.
+Removing the package took its files away but left the service running until the next login, and its link in `~/.config/systemd/user` stayed. Since [#20](https://github.com/MooketsiMagwaza/tandem/issues/20) the package stops the service first, and GitHub checks that on every push. The link stays, because a package can't change a home folder. Pairings and readings in `~/.local/state/tandem` stay on purpose.
 
 The ARM64 APK passed signature verification with the development certificate. The checksums in `dist/SHA256SUMS` cover the local APK and Debian package. The public signing key and GitHub jobs still need verification. Update the laptop service, desktop and phone together to try device messages.

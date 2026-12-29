@@ -1,0 +1,271 @@
+---
+import { Image } from 'astro:assets'
+import Page from '../layouts/Page.astro'
+import agents from '../../../docs/images/phone-agents.png'
+import dayPicture from '../../../docs/images/phone-day.png'
+import home from '../../../docs/images/phone-home.png'
+import desktop from '../../../docs/images/desktop-home.png'
+import phone from '../../../docs/images/desktop-phone.png'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const source = 'https://github.com/MooketsiMagwaza/tandem'
+const shows = [
+  { picture: agents, alt: 'Plan usage and coding sessions on the phone', name: 'Who is working', text: 'Your Claude Code and Codex sessions, what each is doing, and how much of both plans is left.' },
+  { picture: home, alt: 'The laptop’s battery, processor and memory on the phone', name: 'How the laptop is', text: 'Battery, processor, memory and temperature, live. Start a shell or an agent from here and come back to it later.' },
+  { picture: dayPicture, alt: 'A day of processor use as dots on the phone', name: 'What it did all day', text: 'The last six hours, day or week, with a line for every agent that was at work.' },
+]
+---
+<Page title="Tandem: approve a command from your phone" description="Your Linux laptop and Android phone, working as a pair. Answer a coding agent from your phone, and your phone from the laptop.">
+  <section class="hero">
+    <div class="words">
+      <h1>Approve a command from your phone.</h1>
+      <p>You leave a coding agent running and walk away. It stops to ask if it may run something. With Tandem the question comes to your phone. Say yes there, and it goes on.</p>
+    </div>
+    <div class="pair" id="pair">
+      <div class="panel" id="laptop">
+        <canvas class="dots" aria-hidden="true"></canvas>
+        <div class="bar"><span>Laptop</span></div>
+        <div class="cap" role="status"><strong id="state">Claude is waiting</strong><code>npm run migrate</code></div>
+      </div>
+      <div class="panel deep" id="phone">
+        <canvas class="dots" aria-hidden="true"></canvas>
+        <div class="bar"><span>Phone</span></div>
+        <button class="cap" id="hold"><i></i><strong>Hold to approve</strong><span>Try it here</span></button>
+      </div>
+    </div>
+    <div class="row">
+      <a class="btn" href={base + 'demo/'}>Use the laptop window</a>
+      <a class="btn quiet" href="#install">Build and install</a>
+    </div>
+  </section>
+
+  <section class="part">
+    <h2>The laptop, on your phone</h2>
+    <ul class="shows">
+      {shows.map((s) => (
+        <li>
+          <div class="crop"><Image src={s.picture} alt={s.alt} widths={[360, 540]} sizes="(max-width: 760px) 92vw, 400px" /></div>
+          <h3>{s.name}</h3>
+          <p>{s.text}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="part wide">
+    <div>
+      <h2>The phone, on your laptop</h2>
+      <p>Answer a message or a call without picking the phone up. Send files both ways, change the music, and ring the phone when it’s under a cushion.</p>
+    </div>
+    <Image class="window" src={phone} alt="The phone’s battery, music, volume and notifications in the laptop window" widths={[720, 1240]} sizes="(max-width: 760px) 92vw, 1240px" />
+  </section>
+
+  <section class="part own">
+    <h2>Try it with your own two devices</h2>
+    <div>
+      <p>Each one shows a code and scans the other’s. Then your laptop’s browser can ask your phone, send it a message and make it ring. Nothing to install, no server in between. You only need both on the same Wi-Fi.</p>
+      <a class="btn cream" href={base + 'connect/'}>Connect them</a>
+    </div>
+  </section>
+
+  <section class="part private">
+    <h2>Only your two devices</h2>
+    <dl>
+      <div><dt>In between</dt><dd>No account and no server of ours. The devices meet on your own <a href="https://tailscale.com">Tailscale</a> network, which encrypts the link.</dd></div>
+      <div><dt>Off until you turn it on</dt><dd>Opening a terminal, writing back to an agent, and copying the clipboard across by itself.</dd></div>
+      <div><dt>Kept on the laptop</dt><dd>A week of readings, and when an agent worked. Commands, conversations and notifications are never written down.</dd></div>
+      <div><dt>What a paired phone sees</dt><dd>A lot. <a href={source + '/blob/main/docs/SECURITY.md'}>Read what protects it</a> before you pair one.</dd></div>
+    </dl>
+  </section>
+
+  <section class="part install" id="install">
+    <div>
+      <h2>Build it yourself, for now</h2>
+      <p>The first public build is still being tested. Until it is out, you build both apps from source.</p>
+      <ul>
+        <li>Linux with systemd, stable Rust, GTK 3 and WebKitGTK 4.1</li>
+        <li>Android 12 or newer, with JDK 21 and the Android SDK to build the app</li>
+        <li>Tailscale on both</li>
+      </ul>
+      <a class="btn" href={source + '#install'}>Read the steps</a>
+    </div>
+    <Image class="window" src={desktop} alt="The laptop window with the laptop’s battery on the left and the phone’s on the right" widths={[720, 1240]} sizes="(max-width: 760px) 92vw, 700px" />
+  </section>
+</Page>
+
+<script>
+  import { Dots } from '../scripts/dots'
+  import { hold } from '../scripts/hold'
+  const el = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
+  const laptop = new Dots(el<HTMLCanvasElement>('#laptop canvas'), 'WAIT', 1),
+    phone = new Dots(el<HTMLCanvasElement>('#phone canvas'), 'OK?', 0.5),
+    button = el<HTMLButtonElement>('#hold'),
+    state = el('#state')
+  hold(button, () => {
+    button.disabled = true
+    button.querySelector('strong')!.textContent = 'Approved'
+    button.querySelector('span')!.textContent = ''
+    phone.say('OK')
+    setTimeout(() => {
+      laptop.say('GO')
+      state.textContent = 'Claude goes on'
+    }, 350)
+    setTimeout(() => {
+      laptop.say('WAIT')
+      phone.say('OK?')
+      state.textContent = 'Claude is waiting'
+      button.querySelector('strong')!.textContent = 'Hold to approve'
+      button.querySelector('span')!.textContent = 'Once more'
+      button.disabled = false
+    }, 6000)
+  })
+</script>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 30px;
+    padding-top: clamp(14px, 3vh, 44px);
+  }
+  .words {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+    gap: 18px var(--gap);
+    align-items: end;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1.9fr 1fr;
+    gap: var(--gap);
+  }
+  .panel {
+    height: clamp(270px, min(38vw, 52vh), 480px);
+  }
+  button.cap {
+    position: relative;
+    border: 0;
+    overflow: hidden;
+    text-align: start;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    background: var(--ink) !important;
+    color: var(--fink) !important;
+  }
+  button.cap > :not(i) {
+    position: relative;
+  }
+  button.cap i {
+    position: absolute;
+    inset: 0;
+    background: var(--field);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  button.cap:global(.holding) i {
+    transform: none;
+    transition: transform 0.9s linear;
+  }
+  .part {
+    margin-top: clamp(80px, 10vw, 140px);
+  }
+  .part > h2 {
+    margin-bottom: 30px;
+  }
+  .shows {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 34px var(--gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .crop {
+    aspect-ratio: 4/5;
+    margin-bottom: 20px;
+    overflow: hidden;
+    border-radius: var(--round);
+    background: var(--card);
+  }
+  .shows p {
+    margin-top: 6px;
+    max-width: 38ch;
+  }
+  .wide > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 60px;
+    align-items: end;
+    margin-bottom: 30px;
+  }
+  .window {
+    border-radius: 24px;
+    border: 1px solid #34302b;
+  }
+  .own {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 60px;
+    padding: clamp(26px, 5vw, 64px);
+    border-radius: var(--round);
+    background: var(--field);
+    color: var(--fink);
+  }
+  .own h2 {
+    margin: 0;
+  }
+  .own p {
+    margin-bottom: 26px;
+    color: inherit;
+  }
+  dl {
+    margin: 0;
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 4px 40px;
+    padding: 20px 0;
+    border-top: 1px solid #34302b;
+  }
+  dt {
+    font-weight: 600;
+  }
+  dd {
+    margin: 0;
+    color: var(--dim);
+    max-width: 62ch;
+  }
+  .install {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 40px;
+    align-items: center;
+  }
+  .install h2 {
+    margin-bottom: 16px;
+  }
+  .install ul {
+    margin: 20px 0 28px;
+    padding-left: 20px;
+  }
+  @media (max-width: 760px) {
+    .words,
+    .shows,
+    .wide > div,
+    .install,
+    .own,
+    dl > div {
+      grid-template-columns: 1fr;
+    }
+    .pair {
+      grid-template-columns: 1fr;
+    }
+    .panel {
+      height: 240px;
+    }
+    .crop {
+      aspect-ratio: 1;
+    }
+  }
+</style>

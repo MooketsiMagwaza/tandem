@@ -20,7 +20,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const scratch = path.join(import.meta.dirname, '../build/tmp')
 fs.mkdirSync(scratch, { recursive: true })
 const home = fs.mkdtempSync(path.join(scratch, 'resize-')),
-  browser = spawn('chromium', ['--headless=new', '--hide-scrollbars', '--remote-debugging-port=0', '--user-data-dir=' + home, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
+  browser = spawn(process.env.CHROMIUM ?? 'chromium', ['--headless=new', '--hide-scrollbars', '--remote-debugging-port=0', '--user-data-dir=' + home, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
 // Without its browser the check would wait for ever.
 let said = ''
 const stopped = (code) => (console.error(`The browser stopped (${code}) before the check was done\n${said}`), process.exit(2))

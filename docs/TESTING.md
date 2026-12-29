@@ -5,9 +5,10 @@
 | Service | `cd core && cargo test --locked` | Parsers, history, approvals, files, and the real binary over real sockets with fake `claude`, `codex`, D-Bus and shell |
 | Service | `cargo clippy --locked --all-targets -- -D warnings` | Lints |
 | Desktop | `cd desktop && node --test` | Protocol, figures, layouts, transfers, conversation, terminal banner |
-| Desktop | `node tools/resize-check.mjs` | 11 pages at 12 window sizes, and each frame of a resize |
+| Desktop | `node tools/resize-check.mjs` | 11 pages at 12 window sizes, and each frame of a resize. GitHub runs it too and keeps the pictures when it fails |
 | Phone | `cd android && ./gradlew :app:testDebugUnitTest` | Logic, motion maths, and pictures of the main screens, working, waiting and offline |
 | Phone | `./gradlew :app:lintDebug` | Android lint |
+| Website | `cd site && npm ci && npm run build && npm run check` | Types, widths from 320 px, links, no other hosts, the hold to approve, the three tasks, and two pages that pair through their codes |
 
 The phone's screens are drawn to `android/app/build/screens`: working, connecting, offline, connected but empty, and every widget size. Look at them after any
 change you can see.

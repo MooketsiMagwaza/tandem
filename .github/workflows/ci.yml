@@ -23,6 +23,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node --test
+      - name: Every page at every window size
+        env: { CHROMIUM: google-chrome }
+        run: node tools/resize-check.mjs build/sizes
+      - if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: window-sizes, path: desktop/build/sizes, if-no-files-found: ignore, retention-days: 7 }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
@@ -62,7 +69,15 @@ jobs:
           systemd-analyze verify --user /usr/lib/systemd/user/tandemd.service
           dpkg -L tandem | grep tandem > "$RUNNER_TEMP/files"
           test -s "$RUNNER_TEMP/files"
+          # A user's own service has to stop with the package, or it goes on from memory.
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for _ in $(seq 20); do if [ -S "$XDG_RUNTIME_DIR/bus" ]; then break; fi; sleep 1; done
+          systemctl --user start tandemd
+          sleep 2
+          systemctl --user is-active tandemd
           sudo apt-get purge -y tandem
+          if systemctl --user is-active tandemd; then echo 'The service is still running'; exit 1; fi
           while read -r f; do if [ -e "$f" ]; then echo "Left behind: $f"; exit 1; fi; done < "$RUNNER_TEMP/files"
   film:
     runs-on: ubuntu-24.04
@@ -72,4 +87,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci
+      - run: npm run check
+  site:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: site } }
+    env: { ASTRO_TELEMETRY_DISABLED: 1, CHROMIUM: google-chrome }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run build
       - run: npm run check

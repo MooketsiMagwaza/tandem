@@ -63,10 +63,10 @@ The first release. [How versions are named](docs/VERSIONS.md).
 
 Only fixes, all found by reading the code again.
 
-- [ ] Uninstalling also removes the service's unit and Tandem's own hooks
-- [ ] A long file name keeps its ending
-- [ ] A transfer may take longer than an hour, as long as it moves
-- [ ] An empty file is treated the same in every direction
+- [x] Uninstalling also removes the service's unit and Tandem's own hooks
+- [x] A long file name keeps its ending
+- [x] A transfer may take longer than an hour, as long as it moves
+- [x] An empty file is treated the same in every direction
 
 ## 0.2 Bell
 
@@ -74,7 +74,7 @@ A bell tells the other side something.
 
 - [ ] A receipt when the other side has really saved a file, and a reason when it has not
 - [ ] The version of both sides on screen, with a note when they differ
-- [ ] The window-size check runs on GitHub too
+- [x] The window-size check runs on GitHub too
 
 ## 0.3 Cadence
 

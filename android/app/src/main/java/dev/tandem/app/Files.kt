@@ -26,7 +26,11 @@ private val step = 1L shl 20
 fun chunk(start: Long,size: Long) = "bytes $start-${minOf(size,start+step)-1}/$size"
 /** The last part of a path, without anything a file system could trip over. */
 fun fileName(raw: String) = raw.substringAfterLast('/').substringAfterLast('\\').filter { it>=' ' && it !in "<>:\"|?*" }
-    .trim().trimStart('.').take(120).ifBlank { "file" }
+    .trim().trimStart('.').let { if (it.length<=120) it else {
+        // The ending says what opens the file.
+        val ending = it.substringAfterLast('.',"").takeIf { e -> e.length in 1..11 && ' ' !in e }?.let { e -> ".$e" }.orEmpty()
+        it.take(120-ending.length).trimEnd(' ','.')+ending
+    } }.ifBlank { "file" }
 
 class Photos(private val app: Tandem,private val link: PhoneLink) {
     private val store = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -144,7 +148,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
 
     /** Fetches a file the laptop offered. It may still be on its way to the service, so this waits for it. */
     fun receive(id: String,raw: String,size: Long,mime: String?) {
-        if (!Regex("[A-Za-z0-9_-]{12,128}").matches(id) || size !in 1..(4L shl 30)) throw Refused("bad_request")
+        if (!Regex("[A-Za-z0-9_-]{12,128}").matches(id) || size !in 0..(4L shl 30)) throw Refused("bad_request")
         if (moves.containsKey(id)) return
         if (StatFs(Environment.getExternalStorageDirectory().path).availableBytes<size+(50L shl 20)) throw Refused("too_large")
         val name = fileName(raw)
@@ -226,7 +230,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
     }
     private fun upload(source: ParcelFileDescriptor,name: String,mime: String) {
         val id = UUID.randomUUID().toString()
-        began(Transfer(id,name,source.statSize.takeIf { it>0 },0,false))
+        began(Transfer(id,name,source.statSize.takeIf { it>=0 },0,false))
         val job = link.scope.launch(Dispatchers.IO,CoroutineStart.LAZY) {
             var copy: File? = null
             var problem: String? = null
@@ -255,7 +259,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
     }
     private suspend fun push(id: String,fd: ParcelFileDescriptor,name: String,mime: String) {
         val size = fd.statSize
-        if (size<=0) throw Refused("empty")
+        if (size<0) throw IOException("No size")
         if (size>4L shl 30) throw Refused("too_large")
         row(id) { it.copy(size=size) }
         link.ask("offer_file") { put("transfer_id",id); put("name",name); put("size",size); put("mime",mime) }

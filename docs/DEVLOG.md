@@ -55,6 +55,15 @@ The first run on GitHub was red with every test green: the account had no room l
 The Debian package had only ever been built, not lived with. On an empty machine it installed, paired and forgot a phone without trouble. Removing it was the surprise: the files were
 gone and the service was still running from memory. GitHub now installs and removes the package on every push.
 
+Later the terminal test missed its one-second limit twice on GitHub and never here. It looked like a busy machine, but both runs took the same time to a hundredth of a second. The service read every sensor while holding
+the lock that terminals, pairing and messages wait for, so one slow sensor stopped all of them. Making a sensor slow on purpose here failed the same line. The sensors are now read first and the lock is taken after.
+
+## Two browsers without a server
+
+The website should let somebody try Tandem with their own phone. The first worry was time: a browser looking for the other side gives up after a while, and holding up a phone takes a while. In Chromium the
+laptop could still answer 50 seconds late. The second was size. A full session description makes a code too dense for a laptop camera, but only a key, a password, a fingerprint and an address differ each time.
+The rest is written again on the other side, which left 120 to 200 characters.
+
 ## Device checks still open
 
 On the Galaxy S23, reopen a running Claude conversation after closing the app, check dictation online and offline, and interrupt a large file transfer in each direction. Frame rates still need measuring. See the [roadmap](../ROADMAP.md) for release criteria.
