@@ -33,6 +33,10 @@ Tandem can read notifications, approve commands and open a shell. This page says
 - **Files** arrive in one folder, without overwriting, with paths stripped from names, and are never opened.
 - **The desktop window** has a strict content policy and loads nothing from the internet. Text from the service goes in as text, never as HTML.
 
+## Messages between devices
+
+The conversation uses the Files permission. Text goes directly to the paired device through the laptop service. It never enters the SMS inbox or the clipboard. Each side keeps up to 60 messages in memory and clears them on disconnect. A checklist is text with a box at the start of each line. Ticking a box changes it on that screen only. Attached files follow the usual download rules.
+
 ## What is kept
 
 | Kept | Where | How long |

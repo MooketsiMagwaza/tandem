@@ -253,6 +253,34 @@ async fn protocol() {
     )
     .await;
     read(&mut desk, "capabilities").await;
+    // Device messages must reach the open conversation without touching the clipboard.
+    send(
+        &mut phone,
+        json!({"type":"laptop_do","req":"note","action":"chat_text","text":"☐ pack charger"}),
+    )
+    .await;
+    let note = read(&mut desk, "chat_text").await;
+    assert_eq!(note["text"], "☐ pack charger");
+    assert_eq!(note["device_id"], pair["device_id"]);
+    send(
+        &mut desk,
+        json!({"type":"result","req":note["req"],"ok":true}),
+    )
+    .await;
+    assert_eq!(read(&mut phone, "result").await["req"], "note");
+    send(
+        &mut desk,
+        json!({"type":"phone_do","req":"reply","action":"chat_text","text":"Done"}),
+    )
+    .await;
+    let reply = read(&mut phone, "phone_do").await;
+    assert_eq!(reply["text"], "Done");
+    send(
+        &mut phone,
+        json!({"type":"result","req":reply["req"],"ok":true}),
+    )
+    .await;
+    assert_eq!(read(&mut desk, "result").await["req"], "reply");
     for typ in ["media", "controls", "message", "call"] {
         send(&mut phone,json!({"type":typ,"source":"phone","thread_id":"x","message":{},"call":null,"media":null})).await;
         read(&mut desk, typ).await;

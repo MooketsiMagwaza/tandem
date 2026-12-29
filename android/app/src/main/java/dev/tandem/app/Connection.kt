@@ -115,7 +115,9 @@ class Tandem : Application() {
         super.onCreate()
         host = prefs.getString("host",null)?.takeIf(::allowed)
         if (host!=null) restore(prefs.getString("last",null),System.currentTimeMillis())?.let { feed = it }
-        revoked = prefs.getBoolean("revoked",false)
+        // Older builds persisted handshake timeouts as revocations. Retry those once on upgrade.
+        revoked = prefs.getBoolean("removedByLaptop",false)
+        if (prefs.contains("revoked")) prefs.edit().remove("revoked").apply()
         if (revoked) notice = "Access lost. Forget this laptop and pair again."
         signals.channels()
     }
@@ -315,9 +317,10 @@ class Tandem : Application() {
     }
     private fun failed(status: Int = 0) {
         disconnect()
-        if (status == 4401 || status == 4403) {
+        // A delayed hello also gets 4401. Only an explicit removal survives a restart.
+        if (status == 4403 || (status == 4401 && attempt > 0)) {
             revoked = true
-            toggle("revoked",true)
+            toggle("removedByLaptop",status == 4403)
             toggle("stay",false)
             notice = "Access lost. Forget this laptop and pair again."
             stopService(Intent(this,LinkService::class.java))
@@ -325,7 +328,11 @@ class Tandem : Application() {
     }
     private fun connect(now: Long) {
         val h = host ?: return
-        val token = runCatching { vault.read(h) }.getOrNull() ?: return failed(4401)
+        val token = runCatching { vault.read(h) }.getOrNull()
+        if (token == null) {
+            if (attempt == 0) say("Unlock your phone to retry the saved pairing.")
+            return failed()
+        }
         received = now
         val request = Request.Builder().url(url(h).resolve("/v1/ws")!!).build()
         socket = client.newWebSocket(request,object: WebSocketListener() {

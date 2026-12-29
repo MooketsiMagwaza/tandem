@@ -1,38 +1,36 @@
 # Changelog
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+## 0.1.0 Axle (unreleased)
 
-Each version has a name as well as a number. [Versions](docs/VERSIONS.md) explains both, and the [dev log](docs/DEVLOG.md) tells how it was made.
+Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR code on the laptop to connect.
 
-## 0.1.0 Axle, not published yet
+### Between devices
 
-The first release: the part everything else turns on.
+- Open the conversation beside the terminal shortcut. Send text without changing either clipboard. Tap + for files, pictures and checklists. Messages clear when you disconnect.
+- Retry a delayed connection using the saved pairing. Removing a phone on the laptop still blocks it.
 
-### Added
-- Laptop readings on the phone and the desktop, on a dot display that moves under a finger.
-- Claude Code and Codex sessions: state, command, conversation and replies. Claude's requests can be approved with a hold and a fingerprint or screen lock.
-- The phone on the laptop: notifications, messages, calls, photos, music, files and finding it.
-- Pairing by QR code, over Tailscale only. A terminal that each phone has to be allowed to open.
-- Terminal sessions that go on after the app is closed. Start Claude, Codex or a shell in a folder, see what is still running, and go back to it.
-- Speak to an agent or into the terminal. You read and change the words before they are used.
-- A Debian package.
-- Swipe between pages on the phone. The bar at the bottom follows the finger.
-- A widget gallery on both devices, with undo and reset. Files, clipboard and locking the laptop are widgets too.
-- Claude and Codex as two cards with their own marks, both windows, reset times, and each account by itself.
-- Day shows CPU, memory, temperature or battery over 6 hours, a day or a week, with every agent that worked.
-- Filters for agents, and the tool's name on every one.
-- The last numbers seen are on screen at once when the phone app opens, with how old they are.
-- An interrupted file goes on from where the laptop says it was.
+### On the phone
 
-### Good to know
-- The laptop side is Linux only. The phone needs Android 12 or newer, and a 64-bit ARM chip.
-- An earlier build was tried on one real phone, a Galaxy S23. [What is not proven yet](ROADMAP.md) has an empty box on the roadmap.
+- Check laptop CPU, memory, temperature and battery. The Day page shows the last six hours, day or week. When you reopen the app, it shows the last readings and their age while it reconnects.
+- Follow Claude Code and Codex conversations, reply and check usage limits for each account. Review Claude approval requests and confirm with a fingerprint or screen lock.
+- Once the laptop allows terminal access, start a shell, Claude or Codex in a folder. Close the app and tap the running session to pick up where you left off.
+- Type `/voice` and press Enter in the Android terminal, or send `/voice` in an agent conversation. Review the transcript before you insert or send it.
+- Choose widgets for Home, rearrange them and undo layout changes.
 
-### Security
-- With sharing set to status only, a phone does not see titles or requests either. Requests are answered on the laptop.
-- With two phones connected, the desktop shows one of them until it leaves, and a reply never goes to the other.
-- Forgetting a phone clears what it last said from the laptop. Forgetting the laptop clears unsent messages from the phone.
-- Titles and commands are never written to the history file, and readings older than a week leave the disk.
-- Text of more than one line is shown in full before it is pasted into the terminal. Control characters other than tabs are dropped.
-- Copied text goes to the phone only if you turn that on.
-- Email addresses in usage records are dropped where they are read.
+### On the laptop
+
+- Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
+- Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed.
+- Check laptop readings and agent activity in the desktop window. The service keeps running when you close it.
+- Install the service and desktop window together with the Debian package.
+
+### Privacy and controls
+
+- Status-only sharing hides session titles, commands and approval requests. Handle approvals on the laptop in this mode.
+- Clipboard sharing requires opt-in. The phone previews multiline terminal pastes and strips control characters except tabs and line breaks.
+- The laptop keeps up to a week of readings. It excludes commands and session titles from the history file.
+- The desktop targets replies to the selected phone. Forgetting a phone clears its shared state on the laptop. Forgetting the laptop clears pending messages on the phone.
+
+### Requirements
+
+Linux and Android 12 or later on 64-bit ARM. See the [roadmap](ROADMAP.md) for outstanding device tests and the [dev log](docs/DEVLOG.md) for implementation details.
