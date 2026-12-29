@@ -22,6 +22,8 @@ On a tiling desktop, resizing the window exposed a blank Look page caused by a m
 
 Stepping through the [demo](DEMO_VIDEO.md) frame by frame exposed two layout bugs. The remove button covered a widget’s name, and dragging across the dot display pulled the digits too far apart to read. Both apps now limit how far the dots move.
 
+The first viewers liked the look of the films and got lost in them. Their eyes went back and forth between the words and a screen full of lit numbers. One thing is lit at a time now, and the words stand next to it.
+
 ## Keeping replies private
 
 Status-only sharing still exposed commands through approval requests. A separate path leaked session titles. The service now filters both, and the phone clears the conversation when sharing stops.
@@ -38,9 +40,20 @@ A full battery sometimes left the last column of `samples.csv` blank. The servic
 
 A delayed handshake could leave the phone showing “Access lost” after the connection recovered. The app now retries with the saved pairing. The laptop can still revoke access when you remove a phone.
 
+That was half of it. The laptop closed a late connection and a refused one with the same code, so a phone that had already failed once took a slow network for a removal. The two
+have codes of their own now, and the phone wants to hear a refusal twice from an older laptop before it believes it. One test connects, says nothing until it is cut off and gets in
+with the same pairing. Then it removes the phone and sees it stay out.
+
 Typing `/voice` in a remote terminal sent the command to the laptop, where the microphone was out of reach. Tandem now opens dictation on Android so you can review the words before sending them.
 
 The old Text button replaced the other device’s clipboard. The conversation now sends text directly between the two devices. Each side confirms receipt before the sender clears the draft.
+
+## The first push
+
+The first run on GitHub was red with every test green: the account had no room left for the pictures the phone job keeps. Keeping them is a help and not a check, so it can no longer fail the job.
+
+The Debian package had only ever been built, not lived with. On an empty machine it installed, paired and forgot a phone without trouble. Removing it was the surprise: the files were
+gone and the service was still running from memory. GitHub now installs and removes the package on every push.
 
 ## Device checks still open
 
