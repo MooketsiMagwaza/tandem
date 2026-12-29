@@ -45,7 +45,8 @@ jobs:
             (cd android && ./gradlew --no-daemon :app:assembleRelease "${args[@]}")
             apk=android/app/build/outputs/apk/release/app-release.apk
             cert=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
-            grep -Fqx "Signer #1 certificate SHA-256 digest: $EXPECTED" <<< "$cert"
+            fingerprint=$(awk -F': ' '/^(Signer #1|V[0-9]+ Signer):? certificate SHA-256 digest:/ { print $NF }' <<< "$cert" | sort -u)
+            test "$fingerprint" = "$EXPECTED"
             if grep -qi 'Android Debug' <<< "$cert"; then exit 1; fi
             cp "$apk" "dist/tandem-$arch.apk"
           done
