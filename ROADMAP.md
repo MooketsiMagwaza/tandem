@@ -64,9 +64,9 @@ The first release. [How versions are named](docs/VERSIONS.md).
 Only fixes, all found by reading the code again.
 
 - [ ] Uninstalling also removes the service's unit and Tandem's own hooks
-- [ ] A long file name keeps its ending
-- [ ] A transfer may take longer than an hour, as long as it moves
-- [ ] An empty file is treated the same in every direction
+- [x] A long file name keeps its ending
+- [x] A transfer may take longer than an hour, as long as it moves
+- [x] An empty file is treated the same in every direction
 
 ## 0.2 Bell
 

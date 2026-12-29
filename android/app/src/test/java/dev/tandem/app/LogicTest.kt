@@ -305,6 +305,8 @@ class LogicTest {
         assertEquals("bytes 4194304-4999999/5000000",chunk(4194304,5000000))
         assertEquals("passwd",fileName("../../etc/passwd"))
         assertEquals("file",fileName("..."))
+        assertEquals("é".repeat(116)+".pdf",fileName("é".repeat(200)+".pdf"))
+        assertEquals("b".repeat(120),fileName("b".repeat(200)))
         assertEquals("a…",clip("a\uD83D\uDE00b",2))
         assertNull(number("My Bank"))
         assertEquals("+27 82 000 0000",number(" +27 82 000 0000 "))

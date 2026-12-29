@@ -382,6 +382,23 @@ async fn protocol() {
         fs::read(temp.path().join("Downloads/Tandem/test.dat")).unwrap(),
         b"abcdef"
     );
+    // An empty file is there as soon as it is offered, and the window hears of it.
+    send(&mut phone,json!({"type":"laptop_do","req":"e","action":"offer_file","size":0,"transfer_id":"nothing-in-it","name":"empty.txt"})).await;
+    assert_eq!(read(&mut phone, "result").await["ok"], true);
+    loop {
+        let m = read(&mut desk, "transfer").await;
+        if m["id"] == "nothing-in-it" {
+            assert_eq!(
+                (&m["state"], &m["name"]),
+                (&json!("done"), &json!("empty.txt"))
+            );
+            break;
+        }
+    }
+    assert_eq!(
+        fs::read(temp.path().join("Downloads/Tandem/empty.txt")).unwrap(),
+        b""
+    );
     send(&mut phone,json!({"type":"phone_notifications","notifications":[{"id":"one","app":"Test","at":10,"title":"First"}]})).await;
     while read(&mut desk, "phone").await["notifications"]
         .as_array()

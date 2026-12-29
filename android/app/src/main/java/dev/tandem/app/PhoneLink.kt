@@ -263,7 +263,6 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         "not_allowed" -> "Your laptop doesn’t allow that"
         "timeout" -> "Your laptop didn’t answer"
         "too_large" -> "That’s too big to send"
-        "empty" -> "Nothing to send"
         else -> "That didn’t work"
     }
 
