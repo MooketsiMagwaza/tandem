@@ -26,3 +26,10 @@ needed, and the app closed as it opened. So:
 - [ ] Send a file each way and cut the connection halfway
 - [ ] Open a terminal, then end it from the laptop
 - [ ] Look at the log: no commands, titles, messages or tokens
+
+## Phone and laptop checks
+
+Record the commit, device, Android version, Linux distribution and result in the [work orders](WORK_ORDERS.md).
+
+- Start an agent in a new terminal. Type `/voice` and press Enter. Speak, watch the microphone indicator, then cancel. Confirm the agent received nothing. Repeat with Insert, edit the draft and send it. Run a shell command containing `/voice` as an argument and verify that it reaches the shell unchanged.
+- Open the conversation next to the terminal shortcut. Send messages in both directions with clipboard sync off. Send two tasks, check one, then transfer a photo and a document. Disconnect. Verify that the conversation is empty when you reconnect and that the previous phone’s draft cannot reach another device.
