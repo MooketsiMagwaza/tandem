@@ -125,6 +125,13 @@ class LogicTest {
         assertEquals(listOf(1000L,2000L,4000L,8000L,16000L,30000L,30000L),(0..6).map(::retry))
         assertEquals(30000L,retry(Int.MAX_VALUE))
     }
+    @Test fun lateIsNotRemoved() {
+        assertFalse(removed(0,0))
+        assertFalse(removed(4408,0))
+        assertFalse(removed(4401,1))
+        assertTrue(removed(4401,2))
+        assertTrue(removed(4403,0))
+    }
     @Test fun quietAcrossMidnight() {
         assertTrue(quiet(22,22,7))
         assertTrue(quiet(1,22,7))
