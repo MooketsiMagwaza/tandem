@@ -18,7 +18,14 @@ pub struct Item {
     file: Option<tempfile::NamedTempFile>,
     path: Option<PathBuf>,
     incoming: bool,
-    start: Instant,
+    /// When a piece last moved, or the offer was made.
+    moved: Instant,
+}
+impl Item {
+    /// An hour without a single byte. How long the whole file takes does not matter.
+    fn over(&self) -> bool {
+        self.moved.elapsed().as_secs() >= 3600
+    }
 }
 #[derive(Default)]
 pub struct Store {
@@ -70,7 +77,7 @@ fn place(tmp: &std::path::Path, name: &str) -> Option<PathBuf> {
 }
 impl Store {
     pub fn clean(&mut self) {
-        self.items.retain(|_, v| v.start.elapsed().as_secs() < 3600)
+        self.items.retain(|_, v| !v.over())
     }
     pub fn allowed(&self, id: &str, user: &str) -> bool {
         self.items
@@ -122,7 +129,7 @@ impl Store {
             incoming,
             file: None,
             path,
-            start: Instant::now(),
+            moved: Instant::now(),
         };
         if let Some(p) = &item.path {
             let meta = p.metadata().map_err(|_| bad)?;
@@ -264,7 +271,7 @@ pub async fn file(
         let s = shared.lock().unwrap();
         let id = user(&s, &h, peer.ip().is_loopback())?;
         let t = s.link.files.items.get(&k).ok_or(Code::NOT_FOUND)?;
-        if !s.link.files.allowed(&k, &id) || t.start.elapsed().as_secs() >= 3600 {
+        if !s.link.files.allowed(&k, &id) || t.over() {
             return Err(Code::FORBIDDEN);
         }
         let write = method == Method::PUT;
@@ -336,18 +343,20 @@ pub async fn file(
                 buf.truncate(n);
                 pos += n as u64;
                 {
-                    let s = service.lock().unwrap();
+                    let mut s = service.lock().unwrap();
                     let t = s
                         .link
                         .files
                         .items
-                        .get(&tid)
+                        .get_mut(&tid)
                         .ok_or(std::io::ErrorKind::Interrupted)?;
-                    if t.start.elapsed().as_secs() >= 3600 {
+                    if t.over() {
                         return Err(std::io::ErrorKind::TimedOut.into());
                     }
-                    if !t.incoming && (pos == size || pos % (1 << 20) < n as u64) {
-                        s.emit(crate::state::Event::Desktop(json!({"type":"transfer","id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size{"done"}else{"active"}})))
+                    t.moved = Instant::now();
+                    let news = (!t.incoming && (pos == size || pos % (1 << 20) < n as u64)).then(|| json!({"type":"transfer","id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size{"done"}else{"active"}}));
+                    if let Some(news) = news {
+                        s.emit(crate::state::Event::Desktop(news))
                     }
                 }
                 Ok(Some((buf, (file, pos, service, tid))))
@@ -386,8 +395,9 @@ pub async fn file(
     while let Some(block) = stream.next().await {
         let bytes = block.map_err(|_| bad)?;
         pos += bytes.len() as u64;
-        if !shared.lock().unwrap().link.files.items.contains_key(&k) {
-            return Err(Code::GONE);
+        match shared.lock().unwrap().link.files.items.get_mut(&k) {
+            Some(t) => t.moved = Instant::now(),
+            None => return Err(Code::GONE),
         }
         if pos > stop {
             return Err(bad);
@@ -466,6 +476,23 @@ fn blob_checks() {
     assert_eq!(cache.get(&k).unwrap().0, b);
     cache.0.get_mut(&k).unwrap().2 -= std::time::Duration::from_secs(3601);
     assert!(cache.get(&k).is_none())
+}
+#[test]
+fn a_slow_transfer_goes_on_and_a_quiet_one_ends() {
+    let mut s = Store::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture");
+    std::fs::write(&path, b"1").unwrap();
+    let hour = std::time::Duration::from_secs(3601);
+    for id in ["slow-transfer", "quiet-transfer"] {
+        let v = json!({"transfer_id":id,"name":"abc","size":1});
+        s.offer("p", &v, false, Some(path.clone())).unwrap();
+        s.items.get_mut(id).unwrap().moved -= hour;
+    }
+    s.items.get_mut("slow-transfer").unwrap().moved = Instant::now();
+    s.clean();
+    assert!(s.allowed("slow-transfer", "p"));
+    assert!(!s.allowed("quiet-transfer", "p"))
 }
 #[test]
 fn offers() {
