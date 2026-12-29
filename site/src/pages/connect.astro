@@ -1,0 +1,316 @@
+---
+import Page from '../layouts/Page.astro'
+---
+<Page title="Connect your laptop and phone in the browser" description="Pair two of your own devices with a QR code each way. Nothing to install and no server in between, only the Wi-Fi you are both on.">
+  <div class="connect">
+    <section data-step="start">
+      <h1>Connect your own two devices</h1>
+      <p class="lead">Nothing to install. Your laptop and phone each show a code and scan the other’s. Then the two browsers talk to each other directly, over the Wi-Fi they share.</p>
+      <div class="row">
+        <button class="btn" id="with-camera">Turn on the camera and start</button>
+        <button class="btn quiet" id="without">Start without a camera</button>
+      </div>
+      <ul>
+        <li>Open this page on the laptop first. The camera reads the phone’s code, on this page only, and goes off once you’re connected.</li>
+        <li>Both devices have to be on the same network. No server passes anything on.</li>
+        <li>This is a taste of Tandem. The app connects over Tailscale, so it also works away from home.</li>
+      </ul>
+    </section>
+
+    <section data-step="codes" hidden>
+      <h1>One code each way</h1>
+      <div class="codes">
+        <div>
+          <h2>Scan this with the phone</h2>
+          <canvas id="offer" class="qr" role="img" aria-label="QR code for the phone"></canvas>
+          <p id="only-here" hidden>This page is open from this computer only, so a phone can’t load it. Run <code>npm run phone</code> to share it on your network.</p>
+        </div>
+        <div>
+          <h2>Then hold the phone up here</h2>
+          <div class="eye"><video id="camera" muted playsinline></video></div>
+          <details id="paste">
+            <summary>Paste the phone’s code instead</summary>
+            <form>
+              <label for="pasted">The code from the phone</label>
+              <textarea id="pasted" rows="3" autocomplete="off" spellcheck="false"></textarea>
+              <button class="btn quiet">Connect</button>
+            </form>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section data-step="join" hidden>
+      <h1>Connect to the laptop?</h1>
+      <p class="lead">You scanned a code from a laptop showing this page. They’ll share battery level and messages, and the laptop can make this phone ring.</p>
+      <button class="btn" id="join">Connect</button>
+    </section>
+
+    <section data-step="reply" hidden>
+      <h1>Hold this up to the laptop</h1>
+      <canvas id="reply" class="qr" role="img" aria-label="QR code for the laptop"></canvas>
+      <p>About 20 cm from its camera, with the screen bright.</p>
+      <button class="btn quiet" id="copy">Copy the code instead</button>
+    </section>
+
+    <section data-step="joined" hidden>
+      <h1 class="skip">Connected</h1>
+      <div class="joined">
+        <div class="panel" id="screen">
+          <canvas class="dots" aria-hidden="true"></canvas>
+          <div class="bar"><span id="who"></span></div>
+          <div class="cap"><strong id="about">Connected</strong><span id="detail"></span></div>
+        </div>
+        <div class="side">
+          <div id="laptop-does" class="card">
+            <h2>Ask before running this</h2>
+            <code>npm run migrate -- --env staging</code>
+            <p id="answer" role="status">An example. Nothing runs on this laptop.</p>
+            <div class="row">
+              <button class="btn" id="ask">Ask the phone</button>
+              <button class="btn quiet" id="ring">Ring it</button>
+            </div>
+          </div>
+          <div id="request" class="card cream" role="alert" hidden>
+            <h2>Claude wants to run</h2>
+            <code id="command"></code>
+            <p>An example. Nothing runs on the laptop.</p>
+            <div class="row">
+              <button class="btn" id="allow"><i></i><span>Hold to approve</span></button>
+              <button class="btn plain" id="deny">Deny</button>
+            </div>
+          </div>
+          <div class="card talk">
+            <h2>Messages</h2>
+            <div id="thread" role="log" aria-label="Messages between the two devices"></div>
+            <form id="say">
+              <input aria-label="Message" placeholder="Message" maxlength="2000" autocomplete="off" />
+              <button class="btn cream">Send</button>
+            </form>
+          </div>
+          <button class="btn quiet" id="leave">Disconnect</button>
+        </div>
+      </div>
+    </section>
+
+    <section data-step="ended" id="ended" hidden>
+      <h2></h2>
+      <p class="why lead"></p>
+      <p class="next"></p>
+      <button class="btn" id="again">Try again</button>
+    </section>
+    <p id="status" role="status"></p>
+    <noscript><p>This page needs JavaScript to connect two browsers.</p></noscript>
+  </div>
+</Page>
+
+<script>
+  import '../scripts/connect'
+</script>
+
+<style>
+  .connect {
+    padding-top: clamp(14px, 4vh, 48px);
+    min-height: 66vh;
+  }
+  h1 {
+    max-width: 14ch;
+    font-size: clamp(36px, 5.6vw, 74px);
+  }
+  h1.skip {
+    font-size: 16px;
+  }
+  h2 {
+    font-size: 21px;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+  #ended h2 {
+    font-size: clamp(32px, 4.6vw, 60px);
+    letter-spacing: -0.04em;
+  }
+  .lead {
+    margin: 20px 0 28px;
+    font-size: 19px;
+  }
+  .next {
+    margin-bottom: 28px;
+  }
+  ul {
+    display: grid;
+    gap: 10px;
+    margin: 44px 0 0;
+    padding-left: 20px;
+    color: var(--dim);
+    max-width: 68ch;
+  }
+  #status {
+    min-height: 1.6em;
+    margin-top: 22px;
+    color: var(--ink);
+  }
+  .codes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 40px;
+    margin-top: 34px;
+  }
+  [data-step='codes'] h1 {
+    max-width: none;
+    font-size: clamp(30px, 4vw, 50px);
+  }
+  .codes h2 {
+    margin-bottom: 14px;
+  }
+  .qr {
+    display: block;
+    width: 100%;
+    max-width: 430px;
+    border-radius: 24px;
+    image-rendering: pixelated;
+  }
+  .qr + p {
+    margin-top: 14px;
+  }
+  .eye {
+    aspect-ratio: 4/3;
+    max-height: 430px;
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--card);
+  }
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* Like a mirror, or it is hard to aim. */
+    transform: scaleX(-1);
+  }
+  details {
+    margin-top: 16px;
+  }
+  summary {
+    min-height: 44px;
+    padding: 9px 0;
+    cursor: pointer;
+  }
+  details form {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+  }
+  textarea,
+  input {
+    width: 100%;
+    padding: 13px 20px;
+    border: 1px solid #5c554d;
+    border-radius: 26px;
+    background: var(--ground);
+    color: var(--ink);
+  }
+  [data-step='reply'] {
+    display: grid;
+    gap: 18px;
+    justify-items: start;
+  }
+  .joined {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: var(--gap);
+  }
+  .panel {
+    min-height: clamp(240px, 36vw, 520px);
+  }
+  .side {
+    display: grid;
+    gap: var(--gap);
+    align-content: start;
+  }
+  .card {
+    display: grid;
+    gap: 12px;
+    padding: 22px;
+    border-radius: 30px;
+    background: var(--card);
+  }
+  .card .quiet {
+    background: #37312c;
+  }
+  .card code {
+    overflow-wrap: anywhere;
+  }
+  .card.cream {
+    background: var(--ink);
+    color: var(--fink);
+  }
+  .card.cream p {
+    color: #5c5149;
+  }
+  .plain {
+    background: var(--fink);
+    color: var(--ink);
+  }
+  #allow {
+    position: relative;
+    overflow: hidden;
+    flex: 1;
+    white-space: nowrap;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #allow span {
+    position: relative;
+  }
+  #allow i {
+    position: absolute;
+    inset: 0;
+    background: #ff9a84;
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  #allow:global(.holding) i {
+    transform: none;
+    transition: transform 0.9s linear;
+  }
+  #thread {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 60px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  #thread :global(p) {
+    align-self: flex-start;
+    max-width: 85%;
+    padding: 9px 16px;
+    border-radius: 20px;
+    background: #37312c;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  #thread :global(.mine) {
+    align-self: flex-end;
+    background: var(--field);
+    color: var(--fink);
+  }
+  #say {
+    display: flex;
+    gap: 8px;
+  }
+  @media (max-width: 860px) {
+    .codes,
+    .joined {
+      grid-template-columns: 1fr;
+    }
+    /* A question is what matters on a phone, so it comes above everything else. */
+    .side {
+      display: contents;
+    }
+    #request {
+      order: -1;
+    }
+  }
+</style>

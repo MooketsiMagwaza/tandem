@@ -37,6 +37,7 @@ The earlier pairing update was installed on a Galaxy with the development signin
 | 12 | GitHub issues | Done. Every open order has an issue, linked above. The outcome of a test is written in the issue and here. |
 | 13 | Terminal input | Try btop, Codex and Claude on the paired laptop. Cancel dictation before sending. Ensure no audio or transcript lands in logs. |
 | 14 | Project page | Check the demo and setup link on desktop and mobile. Replace the build button with verified downloads after publication. |
+| 16 | Website | An Astro landing page, the real window with three tasks, and two browsers that pair by QR code. Nine checks pass in Chromium on every push. A real phone and camera: [#38](https://github.com/MooketsiMagwaza/tandem/issues/38). Hosting: [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) |
 | 15 | Films that are easier to follow | A viewer could not tell whether to look at the words or the screen. Light one thing, dim the rest and put the words beside it. Stop either film anywhere and the subject is clear at a glance. |
 
 

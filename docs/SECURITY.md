@@ -37,6 +37,14 @@ Tandem can read notifications, approve commands and open a shell. This page says
 
 The conversation uses the Files permission. Text goes directly to the paired device through the laptop service. It never enters the SMS inbox or the clipboard. Each side keeps up to 60 messages in memory and clears them on disconnect. A checklist is text with a box at the start of each line. Ticking a box changes it on that screen only. Attached files follow the usual download rules.
 
+## The connection on the website
+
+The website can connect two browsers to show the idea. It has nothing to do with the app, its service or its pairing.
+
+- Each code carries a one-time key, the fingerprint of that browser's encryption key, and its address on the local network. Whoever photographs both codes learns that address. The link itself is encrypted, and each side checks the other's fingerprint.
+- No server takes part, and none is asked for an address. The site only delivers the page. The laptop's code sits after the `#` of a link, which browsers do not send to a server.
+- The camera is read on the page and switched off once connected. Messages stay in memory and are cleared on disconnect. What arrives is checked, and shown as text.
+
 ## What is kept
 
 | Kept | Where | How long |

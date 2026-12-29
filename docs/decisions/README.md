@@ -9,3 +9,4 @@
 | [5](05-one-widget-each.md) | One widget of each kind |
 | [6](06-one-version-and-a-name.md) | One version for every part, and a name |
 | [7](07-astro-for-the-website.md) | Astro for the website, and only there |
+| [8](08-two-browsers-no-server.md) | Two browsers, no server |
