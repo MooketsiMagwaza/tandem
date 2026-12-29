@@ -1,6 +1,6 @@
 import { $, $$, L, T, an, say } from './common.mjs'
 import { ago } from './store.mjs'
-import { stage, versions } from './figures.mjs'
+import { fresh, stage, versions } from './figures.mjs'
 
 /** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
 async function showQR(uri) {
@@ -212,9 +212,11 @@ export function settings(state, demo, send, look, home) {
       b.setAttribute('aria-pressed', b.dataset.away === state.away?.mode)
     }
     const devices = state.devices ?? []
-    if (type === 'devices' && JSON.stringify(devices) === lastDevices) type = 'refresh'
+    // The time changes all the time. Drawing the list again for it would undo a removal that waits to be confirmed.
+    const shape = JSON.stringify(devices.map((d) => ({ ...d, seen_at: null })))
+    if (type === 'devices' && shape === lastDevices) type = 'refresh'
     if (['devices', 'offline', 'welcome', 'init'].includes(type)) {
-      lastDevices = type === 'devices' ? JSON.stringify(devices) : null
+      lastDevices = type === 'devices' ? shape : null
       $('#devices').replaceChildren()
       for (const d of devices) {
         const row = document.createElement('div')
@@ -230,15 +232,14 @@ export function settings(state, demo, send, look, home) {
           }
           if (send('forget', { device_id: d.id })) send('devices')
         }
-        row.append(
-          document.createTextNode(
-            (d.name ?? 'Phone') + ' · ' + (d.online ? 'Online' : ago(d.seen_at)),
-          ),
-          remove,
-        )
+        row.append(document.createElement('span'), remove)
         $('#devices').append(row)
       }
     }
+    devices.forEach((d, i) => {
+      const line = $('#devices').children[i]?.firstChild
+      if (line) line.textContent = `${d.name ?? 'Phone'} · ${state.online ? fresh(d) : 'Not known while the service is offline'}`
+    })
     if (type === 'devices' && !devices.some((d) => d.kind === 'phone')) state.phone = null
     const phone = state.phone
     const paired = demo || devices.some((d) => d.kind === 'phone') || state.devices == null

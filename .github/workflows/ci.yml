@@ -10,11 +10,18 @@ jobs:
     defaults: { run: { working-directory: core } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - run: sudo apt-get update && sudo apt-get install -y dbus-daemon tmux
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # The other device may not be updated yet. This is the last published client, asking today's service for everything it knew.
+      - name: An older client on this service
+        env: { OLD: adb52a68b }
+        run: |
+          git show "$OLD":core/tandemd/tests/websocket.rs > tandemd/tests/old_client.rs
+          cargo test --locked -p tandemd --test old_client
   desktop:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: desktop } }
