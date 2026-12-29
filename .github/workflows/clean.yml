@@ -1,0 +1,19 @@
+name: Clean machines
+# Installs Tandem by the README on systems that never had it, and removes it. Slow, so only when something about that changes, and once a week.
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['packaging/**', README.md, desktop/install.sh, desktop/uninstall.sh, .github/workflows/clean.yml]
+  schedule: [{ cron: '20 4 * * 1' }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: 'clean-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { system: [arch, ubuntu] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: sudo packaging/clean.sh ${{ matrix.system }}

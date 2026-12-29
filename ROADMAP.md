@@ -111,7 +111,7 @@ The part that carries what you put in. One list of everything you sent between y
 
 - [ ] No new features. Updates, screen readers, keyboard and translations
 - [x] Network and power over time
-- [ ] An Arch package
+- [x] An Arch package
 
 ## 1.0
 
