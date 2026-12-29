@@ -85,6 +85,11 @@ private fun why(a: Obj,sharing: String) = when {
     val ready = words.isNotBlank() && (app.sending==null || problem!=null) && app.feed.online
     fun go() {
         if (!ready) return
+        if (words.trim().equals("/voice",ignoreCase=true)) {
+            words = ""
+            speaking = true
+            return
+        }
         app.buzz(10)
         app.tell(id,words)
         words = ""

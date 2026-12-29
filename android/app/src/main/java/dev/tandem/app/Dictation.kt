@@ -38,7 +38,10 @@ class Dictation(private val context: Context,private val heard: (String)->Unit) 
         private set
     private var engine: SpeechRecognizer? = null
 
+    var talking by mutableStateOf(false)
+        private set
     fun start() {
+        talking = false
         stop()
         problem = null
         if (!private && !SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -75,8 +78,8 @@ class Dictation(private val context: Context,private val heard: (String)->Unit) 
                 }
             }
             override fun onRmsChanged(rms: Float) { if (engine===e) level = ((rms+2)/12).coerceIn(0f,1f) }
-            override fun onBeginningOfSpeech() {}
-            override fun onEndOfSpeech() {}
+            override fun onBeginningOfSpeech() { if (engine===e) talking = true }
+            override fun onEndOfSpeech() { if (engine===e) talking = false }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEvent(type: Int,params: Bundle?) {}
         })
@@ -113,7 +116,7 @@ class Dictation(private val context: Context,private val heard: (String)->Unit) 
     LaunchedEffect(Unit) { listen() }
     LaunchedEffect(app.visible) { if (!app.visible) ear.stop() }
     DisposableEffect(Unit) { onDispose { ear.stop() } }
-    AlertDialog(onDismissRequest=close,containerColor=p.card,title={ T(if (ear.listening) "Listening" else "Check the words",20,w=600) },text={
+    AlertDialog(onDismissRequest=close,containerColor=p.card,title={ T(if (ear.listening && ear.talking) "Hearing you" else if (ear.listening) "Listening" else "Check the words",20,w=600) },text={
         Column(fill,Arrangement.spacedBy(12.dp),Alignment.CenterHorizontally) {
             if (ear.listening) Orb((84+ear.level*20).toInt(),"listening",p.acc)
             Field(if (ear.listening) joined(words,ear.partial) else words,{ if (!ear.listening && it.length<=8000) words = it },"What you say",lines=6)
@@ -124,7 +127,7 @@ class Dictation(private val context: Context,private val heard: (String)->Unit) 
         }
     },confirmButton={ Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         val ready = words.isNotBlank() && !ear.listening
-        Chip("Insert",ready && send==null) { if (ready) use(words) }
+        Chip("Insert",ready) { if (ready) use(words) }
         if (send!=null) Chip("Send",ready) { if (ready) send(words) }
     } },dismissButton={ Chip("Cancel",action=close) })
 }
