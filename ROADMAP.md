@@ -57,7 +57,7 @@ The first release. [How versions are named](docs/VERSIONS.md).
 - [ ] Installed, paired and removed again on a clean machine
 - [x] One version for all three parts, checked by a test
 - [ ] A signing key and the first public download
-- [ ] CI seen green on GitHub
+- [x] CI seen green on GitHub
 
 ## 0.1.1
 
