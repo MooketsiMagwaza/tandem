@@ -38,9 +38,11 @@ jobs:
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug
       # Shrinking can break what the debug build does not.
       - run: ./gradlew :app:assembleRelease
+      # The pictures are a help, not a check. A full artifact store must not fail the tests.
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screens, path: android/app/build/screens }
+        continue-on-error: true
+        with: { name: screens, path: android/app/build/screens, retention-days: 5 }
   film:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: video } }
