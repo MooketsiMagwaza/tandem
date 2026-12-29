@@ -10,6 +10,7 @@
 ```sh
 (cd core && cargo build --release --locked)
 (cd desktop/src-tauri && cargo build --release --locked)
+mkdir -p dist
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
 apk=android/app/build/outputs/apk/release/app-release.apk   # both builds write this file, so each is copied away
@@ -37,3 +38,9 @@ keytool -genkeypair -keystore tandem.jks -alias tandem -keyalg RSA -keysize 4096
 ```
 
 Without `TANDEM_KEYSTORE` the build uses the debug key, which is fine for your own phone but not for a download.
+
+## Build downloads on GitHub
+
+Run **Actions → Build downloads** on the reviewed main branch after CI passes. The workflow uses the `release` environment. Configure the base64-encoded keystore as `TANDEM_KEYSTORE_BASE64`, the password as `TANDEM_KEYSTORE_PASSWORD` and the SHA-256 signing certificate fingerprint as the environment variable `TANDEM_CERT_SHA256` (lowercase hex without colons).
+
+Unpack the artifact and run `sha256sum -c SHA256SUMS` inside it. Check both APKs against the pinned certificate and try the Debian package on a clean system. Publish only after the [work orders](WORK_ORDERS.md) for the candidate pass.
