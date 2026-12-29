@@ -65,8 +65,8 @@ Whoever opens a terminal can do anything the laptop's user can, so it is off unt
 **Sessions.** `open` may also say which one: `"session"` for one that is there (`no_session` if it has ended), or `"start":"shell|claude|codex"` with an optional
 `"folder"` such as `~/shop` (`no_folder`) for a new one. With neither it is the session `tandem`. `opened` carries its `session`. New ones are `tandem-1`, `tandem-2` and so on, so
 `tmux attach -t tandem-1` opens the same one on the laptop. A tool runs through the login shell, which stays when the tool ends.
-A phone that may open terminals can ask `{"type":"terminal_sessions"}` and gets `{"type":"sessions","persistent","sessions":[{"id","kind","running","folder","since","used","open"}],"folders":[..]}`,
-the last used first. `running` is the program in front, `folders` are places agents have worked in. `{"type":"terminal_close","session"}` ends one with everything in it, and is
+A phone that may open terminals can ask `{"type":"terminal_sessions"}` and gets `{"type":"sessions","persistent","sessions":[{"id","kind","running","ended","folder","since","used","open"}],"folders":[..]}`,
+the last used first. `running` is the program in front, `ended` is true once the tool has stopped and only its shell is left, `folders` are places agents have worked in. `{"type":"terminal_close","session"}` ends one with everything in it, and is
 answered in the same way. Sessions that Tandem did not make are never listed or touched.
 
 Desktops get `{"type":"terminals","open":[{"id","device_id","name","since"}]}`; *local* `{"type":"terminal_end","id"}` ends one within a second. Input and output are never logged.

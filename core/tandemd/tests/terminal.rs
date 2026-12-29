@@ -471,6 +471,7 @@ async fn keeps_several_sessions() {
         (&json!("claude"), &json!("~/shop"))
     );
     assert_eq!(one("tandem-2")["kind"], "shell");
+    assert_eq!(one("tandem-1")["ended"], false);
 
     // Back to the first one, which has been waiting. When the tool ends, a shell is left.
     let mut a = svc.enter(&p, json!({"session":"tandem-1"})).await;
@@ -479,6 +480,16 @@ async fn keeps_several_sessions() {
     shows(&mut a, "heard hello").await;
     types(&mut a, b"echo left-$((2+3))\n").await;
     shows(&mut a, "left-5").await;
+    send(&mut p.socket, json!({"type":"terminal_sessions"})).await;
+    let list = until(&mut p.socket, "sessions").await;
+    let ended = |id: &str| {
+        let all = list["sessions"].as_array().unwrap();
+        all.iter().find(|s| s["id"] == id).unwrap()["ended"].clone()
+    };
+    assert_eq!(
+        (ended("tandem-1"), ended("tandem-2")),
+        (json!(true), json!(false))
+    );
     drop(a);
 
     send(
