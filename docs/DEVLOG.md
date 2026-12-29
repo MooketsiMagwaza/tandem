@@ -2,11 +2,9 @@
 
 How Tandem was made, with the wrong turns. The [changelog](../CHANGELOG.md) says what you get. This says what it took.
 
-The first version came together in two days, 28 and 29 December 2026, in large pieces of work rather than small ones. Before it was published the history was put in
-order: large commits were split by subject, branches that led nowhere were left out, and messages were made clearer. Each commit kept the date its work was first committed.
-The split parts were built again one by one, but they were not written in those small steps.
+Large commits were split by subject and dead ends left out before this was published, so the history reads more tidily than the work went.
 
-## 28 December 2026
+## Beginnings
 
 **The protocol came first.** Before any app, one page said what the two sides send each other. The service, the window and the phone app were then written against the same
 page, each on its own branch, and met at the end. Most of what did not fit was found on paper.
@@ -14,7 +12,7 @@ page, each on its own branch, and met at the end. Most of what did not fit was f
 **The look came from a prototype.** One HTML page ([`design/prototype.html`](../design/prototype.html)) held the dot display, the colours and the movement. Everything after
 that was measured against it.
 
-## 29 December 2026
+## Wrong turns, and what they taught
 
 **A window can be any shape.** A tiling window manager gives an app whatever is left over. The window now has a check that opens 11 pages at 12 sizes and follows each frame of a resize.
 It has caught more than the tests have, including a missing import that left the Look page empty.

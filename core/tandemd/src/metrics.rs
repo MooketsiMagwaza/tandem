@@ -68,7 +68,9 @@ fn battery(root: &Path) -> Option<Battery> {
     let power = get("power_now").or_else(|| Some(get("current_now")? * voltage?));
     let level = get("capacity")
         .or_else(|| Some(100. * current? / full?))
-        .filter(|x| *x <= 100.);
+        // A full battery may hold a little more than its rated charge, and some then give no number at all.
+        .map(|v| v.min(100.))
+        .or_else(|| (state == Some("full")).then_some(100.));
     let remaining = match state {
         Some("charging") => full.zip(current).map(|(f, c)| f - c),
         Some("discharging") => current,
@@ -261,6 +263,16 @@ mod tests {
         assert_eq!(s.cpu, Some(25.));
         assert_eq!(s.cores, [Some(25.)]);
         assert!(s.battery.unwrap().minutes.is_none());
+        put("class/power_supply/b/status", "Full");
+        put("class/power_supply/b/capacity", "104");
+        let level = |m: &mut Monitor| m.sample(dir, dir).battery.unwrap().level;
+        assert_eq!(level(&mut m), Some(100.));
+        for k in ["capacity", "charge_now"] {
+            fs::remove_file(dir.join(format!("class/power_supply/b/{k}"))).unwrap()
+        }
+        assert_eq!(level(&mut m), Some(100.));
+        put("class/power_supply/b/status", "Discharging");
+        assert_eq!(level(&mut m), None);
         assert_eq!(ticks("cpu foo"), None);
         assert_eq!(kb("", "MemTotal:"), None);
     }

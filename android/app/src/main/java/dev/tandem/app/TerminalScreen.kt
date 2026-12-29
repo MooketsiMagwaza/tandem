@@ -111,8 +111,7 @@ private fun placeName(folder: String?) = if (folder==null || folder=="~") "Home"
         T(if (all.isEmpty()) "Nothing is running" else "Still running",22,w=600,m=Modifier.padding(start=4.dp,top=8.dp,bottom=4.dp),ls=-0.02f)
         T("Sessions keep going on your laptop when you close the app.",14,p.dim,m=Modifier.padding(start=4.dp,bottom=14.dp))
         for (s in all) {
-            // The shell stays after its tool has ended, so what is in front tells whether it is still at work.
-            val left = s.str("kind")!="shell" && s.str("running") in setOf("sh","bash","zsh","fish","dash")
+            val left = s.flag("ended")==true
             Row(fill.padding(bottom=8.dp).panel(p.card,24).clickable(onClickLabel="Open") { open(Ask(session=s.str("id"))) }.padding(start=16.dp,top=12.dp,bottom=12.dp,end=6.dp),
                 Arrangement.spacedBy(14.dp),Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).panel(p.chip,22),Alignment.Center) { ToolSign(s.str("kind"),22) }
