@@ -31,12 +31,25 @@ fn clean(s: &str) -> String {
         .unwrap_or("")
         .chars()
         .filter(|c| !c.is_control())
-        .take(56)
         .collect();
-    match name.trim_matches([' ', '.']) {
-        "" => "download".into(),
-        v => v.into(),
+    match shorten(name.trim_matches([' ', '.'])) {
+        v if v.is_empty() => "download".into(),
+        v => v,
     }
+}
+/// At most 56 characters. The ending stays, because it says what opens the file.
+fn shorten(name: &str) -> String {
+    let long = name.chars().count();
+    if long <= 56 {
+        return name.into();
+    }
+    let ending = name
+        .rfind('.')
+        .map(|i| &name[i..])
+        .filter(|e| (2..=12).contains(&e.chars().count()) && !e.contains(' '))
+        .unwrap_or("");
+    let start: String = name.chars().take(56 - ending.chars().count()).collect();
+    start.trim_end_matches([' ', '.']).to_string() + ending
 }
 /// Gives a finished file its name, next to where it was written. A name that is taken gets a number in front.
 fn place(tmp: &std::path::Path, name: &str) -> Option<PathBuf> {
@@ -422,7 +435,12 @@ fn a_taken_name_is_kept() {
 #[test]
 fn names() {
     assert_eq!(clean("../../file"), "file");
-    assert_eq!(clean(".."), "download")
+    assert_eq!(clean(".."), "download");
+    assert_eq!(clean(&("é".repeat(80) + ".pdf")), "é".repeat(52) + ".pdf");
+    // Not an ending, only a sentence with a full stop in it.
+    let said = "a".repeat(50) + ". And then it went on for a while";
+    assert_eq!(clean(&said), "a".repeat(50) + ". And");
+    assert_eq!(clean(&"b".repeat(90)), "b".repeat(56))
 }
 #[test]
 fn blob_checks() {

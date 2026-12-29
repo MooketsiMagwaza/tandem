@@ -26,7 +26,11 @@ private val step = 1L shl 20
 fun chunk(start: Long,size: Long) = "bytes $start-${minOf(size,start+step)-1}/$size"
 /** The last part of a path, without anything a file system could trip over. */
 fun fileName(raw: String) = raw.substringAfterLast('/').substringAfterLast('\\').filter { it>=' ' && it !in "<>:\"|?*" }
-    .trim().trimStart('.').take(120).ifBlank { "file" }
+    .trim().trimStart('.').let { if (it.length<=120) it else {
+        // The ending says what opens the file.
+        val ending = it.substringAfterLast('.',"").takeIf { e -> e.length in 1..11 && ' ' !in e }?.let { e -> ".$e" }.orEmpty()
+        it.take(120-ending.length).trimEnd(' ','.')+ending
+    } }.ifBlank { "file" }
 
 class Photos(private val app: Tandem,private val link: PhoneLink) {
     private val store = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
