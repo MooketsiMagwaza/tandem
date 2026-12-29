@@ -1,6 +1,6 @@
 ---
-name: An idea
-about: Something Tandem could do
+name: Feature request
+about: Suggest a change to Tandem
 labels: enhancement
 ---
 **What are you trying to do?**

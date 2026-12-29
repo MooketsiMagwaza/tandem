@@ -1,8 +1,10 @@
 ---
-name: Something is wrong
-about: It broke, or did something you did not expect
+name: Bug report
+about: Report a crash, incorrect result or connection problem
 labels: bug
 ---
+Public report. For vulnerabilities, use the Security tab. Remove pairing codes, device addresses and personal data from screenshots.
+
 **What happened, and what did you expect?**
 
 **How can it be repeated?**
