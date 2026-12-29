@@ -13,7 +13,7 @@ jobs:
       - run: cargo build --manifest-path core/Cargo.toml --release --locked
       - run: cargo build --manifest-path desktop/src-tauri/Cargo.toml --release --locked
       - run: packaging/deb.sh dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: linux, path: 'dist/*.deb', if-no-files-found: error, retention-days: 1 }
   android:
     if: github.ref == 'refs/heads/main'
@@ -50,7 +50,7 @@ jobs:
             if grep -qi 'Android Debug' <<< "$cert"; then exit 1; fi
             cp "$apk" "dist/tandem-$arch.apk"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: android, path: 'dist/*.apk', if-no-files-found: error, retention-days: 1 }
   downloads:
     needs: [linux, android]
@@ -59,5 +59,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
       - run: cd dist && sha256sum *.deb *.apk > SHA256SUMS && sha256sum -c SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: tandem-downloads, path: dist, if-no-files-found: error, retention-days: 7 }
