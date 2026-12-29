@@ -46,6 +46,6 @@ Both Linux binaries compiled in release mode. The 0.1.0 amd64 package built offl
 
 On 29 December the package from `aae9f14` was installed on a fresh Debian 13 machine, without the recommended packages. The service started, a stand-in phone paired over loopback and was let in, and after `tandemd forget` it was refused. The window opened on a virtual screen and stayed open. The service came back after a restart, and its log held no token. A real phone over Tailscale was not part of this.
 
-Removing the package took its files away but left the service running until the next login, and its link in `~/.config/systemd/user` stayed. That is part of [#20](https://github.com/MooketsiMagwaza/tandem/issues/20). Pairings and readings in `~/.local/state/tandem` stay on purpose.
+Removing the package took its files away but left the service running until the next login, and its link in `~/.config/systemd/user` stayed. Since [#20](https://github.com/MooketsiMagwaza/tandem/issues/20) the package stops the service first, and GitHub checks that on every push. The link stays, because a package can't change a home folder. Pairings and readings in `~/.local/state/tandem` stay on purpose.
 
 The ARM64 APK passed signature verification with the development certificate. The checksums in `dist/SHA256SUMS` cover the local APK and Debian package. The public signing key and GitHub jobs still need verification. Update the laptop service, desktop and phone together to try device messages.

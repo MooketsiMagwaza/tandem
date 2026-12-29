@@ -62,7 +62,15 @@ jobs:
           systemd-analyze verify --user /usr/lib/systemd/user/tandemd.service
           dpkg -L tandem | grep tandem > "$RUNNER_TEMP/files"
           test -s "$RUNNER_TEMP/files"
+          # A user's own service has to stop with the package, or it goes on from memory.
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for _ in $(seq 20); do if [ -S "$XDG_RUNTIME_DIR/bus" ]; then break; fi; sleep 1; done
+          systemctl --user start tandemd
+          sleep 2
+          systemctl --user is-active tandemd
           sudo apt-get purge -y tandem
+          if systemctl --user is-active tandemd; then echo 'The service is still running'; exit 1; fi
           while read -r f; do if [ -e "$f" ]; then echo "Left behind: $f"; exit 1; fi; done < "$RUNNER_TEMP/files"
   film:
     runs-on: ubuntu-24.04
