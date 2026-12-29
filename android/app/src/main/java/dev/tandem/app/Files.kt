@@ -22,6 +22,14 @@ import okhttp3.MediaType.Companion.toMediaType
 import okio.BufferedSink
 
 private val step = 1L shl 20
+/** The phone itself could not write a file, so asking the laptop again is of no use. */
+private class Unsaved(cause: IOException): IOException(cause)
+/** What the laptop hears once a file it sent is saved, or is not. */
+fun receipt(id: String,name: String,size: Long,ok: Boolean,full: Boolean) = frame("transfer") {
+    put("id",id); put("name",name); put("size",size); put("sent",if (ok) size else 0L)
+    put("direction","outgoing"); put("state",if (ok) "done" else "failed")
+    if (!ok) put("code",if (full) "storage" else "lost")
+}
 /** The pieces a file is sent in, so that a lost connection costs one of them and not the whole file. */
 fun chunk(start: Long,size: Long) = "bytes $start-${minOf(size,start+step)-1}/$size"
 /** The last part of a path, without anything a file system could trip over. */
@@ -163,21 +171,31 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
                 put(MediaStore.Downloads.IS_PENDING,1)
             })
             var ok = false
+            var full = uri==null
             try {
                 if (uri!=null) ok = app.contentResolver.openFileDescriptor(uri,"rw")?.use { fd ->
                     FileOutputStream(fd.fileDescriptor).use { fetch(id,name,size,it) }
                 }==true
                 if (ok) app.contentResolver.update(uri!!,ContentValues().apply { put(MediaStore.Downloads.IS_PENDING,0) },null,null)
-            } catch (_: IOException) {} finally {
+            } catch (_: Unsaved) { full = true; ok = false } catch (_: IOException) { ok = false } finally {
                 moves.remove(id)
                 row(id) { it.copy(state=if (ok) "done" else if (isActive) "failed" else "cancelled",uri=uri.takeIf { ok },sent=if (ok) size else it.sent) }
                 // Half a file is of no use to anyone.
                 if (!ok && uri!=null) app.contentResolver.delete(uri,null,null)
-                if (isActive) note(id,name,if (ok) "Saved to Download/Tandem" else "Could not receive it",null,false) else manager.cancel(id,4)
+                if (isActive) note(id,name,if (ok) "Saved to Download/Tandem" else if (full) "Could not save it. Is the phone full?" else "Could not receive it",null,false) else manager.cancel(id,4)
+                if (isActive) report(id,name,size,ok,full)
             }
         }
         moves[id] = Move(name,job,true)
         job.start()
+    }
+    /** Tells the laptop how saving went. The link may be down just now, and the file was saved all the same. */
+    private fun report(id: String,name: String,size: Long,ok: Boolean,full: Boolean) = link.scope.launch {
+        val m = receipt(id,name,size,ok,full)
+        repeat(200) {
+            if (app.send(m)) return@launch
+            delay(3000)
+        }
     }
     private suspend fun fetch(id: String,name: String,size: Long,out: FileOutputStream): Boolean {
         var at = 0L
@@ -188,7 +206,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
             // Ten minutes without a single byte means nobody is sending any more.
             if (SystemClock.elapsedRealtime()-idle>600000) return false
             try {
-                link.client.newCall(link.request("/v1/file/$id").header("Range","bytes=$at-").build()).execute().use { r ->
+                link.client.newCall(link.request("/v1/file/$id").header("Range","bytes=$at-").header("Tandem-Receipt","1").build()).execute().use { r ->
                     if (r.code==404 || r.code==403 || r.code==410) return false
                     if (r.code==206 && r.header("Content-Range")?.startsWith("bytes $at-")==true) {
                         val input = r.body!!.byteStream()
@@ -197,7 +215,8 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
                             if (n<0) break
                             currentCoroutineContext().ensureActive()
                             if (at+n>size) return false
-                            out.write(buffer,0,n)
+                            // Trying again would not make room.
+                            try { out.write(buffer,0,n) } catch (e: IOException) { throw Unsaved(e) }
                             at += n
                             idle = SystemClock.elapsedRealtime()
                             moved(id,at)
@@ -205,10 +224,10 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
                         }
                     }
                 }
-            } catch (_: IOException) {} catch (_: Refused) {}
+            } catch (e: Unsaved) { throw e } catch (_: IOException) {} catch (_: Refused) {}
             if (at<size) delay(700)
         }
-        out.fd.sync()
+        try { out.fd.sync() } catch (e: IOException) { throw Unsaved(e) }
         return true
     }
 

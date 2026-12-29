@@ -384,6 +384,77 @@ async fn protocol() {
         fs::read(temp.path().join("Downloads/Tandem/test.dat")).unwrap(),
         b"abcdef"
     );
+    // A file for the phone counts as saved when the phone says so, not when the last byte has gone out.
+    let fetch = |id: &str, receipt: &str| {
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(c,"GET /v1/file/{id} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nRange: bytes=0-\r\n{receipt}Connection: close\r\n\r\n",pair["token"].as_str().unwrap()).unwrap();
+        let mut response = String::new();
+        std::io::Read::read_to_string(&mut c, &mut response).unwrap();
+        assert!(response.ends_with("abc"), "{response}");
+    };
+    for (id, receipt) in [
+        ("to-a-new-phone", "Tandem-Receipt: 1\r\n"),
+        ("to-an-old-phone", ""),
+    ] {
+        send(&mut desk,json!({"type":"phone_do","req":"f","action":"offer_file","transfer_id":id,"size":3,"name":"notes.txt"})).await;
+        let asked = read(&mut phone, "phone_do").await;
+        send(&mut phone,json!({"type":"result","req":asked["req"],"ok":true,"data":{"receipt":!receipt.is_empty()}})).await;
+        read(&mut desk, "result").await;
+        let put = http(
+            "PUT",
+            &format!("file/{id}"),
+            "Content-Range: bytes 0-2/3\r\n",
+            b"abc",
+        );
+        assert!(put.starts_with(b"HTTP/1.1 200"));
+        let news = read(&mut desk, "transfer").await;
+        assert_eq!(
+            (&news["id"], &news["state"]),
+            (&json!(id), &json!("active"))
+        );
+        fetch(id, receipt);
+        let news = read(&mut desk, "transfer").await;
+        let state = if receipt.is_empty() { "done" } else { "active" };
+        assert_eq!((&news["id"], &news["state"]), (&json!(id), &json!(state)));
+    }
+    send(&mut phone,json!({"type":"transfer","id":"to-a-new-phone","name":"else","sent":3,"size":3,"state":"done","direction":"outgoing"})).await;
+    let news = read(&mut desk, "transfer").await;
+    assert_eq!(
+        (&news["state"], &news["saved"], &news["name"]),
+        (&json!("done"), &json!(true), &json!("notes.txt"))
+    );
+    // The command line waits for the same word, and fails when the phone could not keep the file.
+    let file = temp.path().join("report.txt");
+    fs::write(&file, "abc").unwrap();
+    for (state, says) in [
+        ("done", "Saved on the phone"),
+        ("failed", "could not save it"),
+    ] {
+        let sender = Command::new(BIN)
+            .env("XDG_STATE_HOME", temp.path())
+            .env("TANDEM_PORT", port.to_string())
+            .arg("send")
+            .arg(&file)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let asked = read(&mut phone, "phone_do").await;
+        send(
+            &mut phone,
+            json!({"type":"result","req":asked["req"],"ok":true,"data":{"receipt":true}}),
+        )
+        .await;
+        send(&mut phone,json!({"type":"transfer","id":asked["transfer_id"],"name":"report.txt","sent":3,"size":3,"state":state,"code":"storage","direction":"outgoing"})).await;
+        let out = tokio::task::spawn_blocking(move || sender.wait_with_output().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(out.status.success(), state == "done");
+        let text = [out.stdout, out.stderr].concat();
+        assert!(String::from_utf8_lossy(&text).contains(says));
+        assert_eq!(read(&mut desk, "transfer").await["state"], state);
+    }
     // An empty file is there as soon as it is offered, and the window hears of it.
     send(&mut phone,json!({"type":"laptop_do","req":"e","action":"offer_file","size":0,"transfer_id":"nothing-in-it","name":"empty.txt"})).await;
     assert_eq!(read(&mut phone, "result").await["ok"], true);

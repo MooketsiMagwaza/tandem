@@ -261,6 +261,12 @@ impl State {
                 let peer = self.link.files.items.get(tid)?.peer.clone();
                 if kind == "transfer_cancel" {
                     self.link.files.items.remove(tid);
+                } else {
+                    // Only a phone has something to say here: how saving what it was sent went.
+                    v = match self.link.files.receipt(tid, &v) {
+                        Some(v) if !local => v,
+                        _ => return denied(),
+                    };
                 }
                 for (&dst, user) in &self.link.routes {
                     if user != id && (user == "local" || user == &peer) {
