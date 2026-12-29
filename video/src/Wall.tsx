@@ -3,7 +3,7 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {AbsoluteFill, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
 import {clamp, ease, over} from './direction'
-import {floods, HERO, type Tempo, WallStage} from './wallstage'
+import {floods, HERO, part, type Tempo, WallStage} from './wallstage'
 
 export const wallFrames = ({bpm, first, drop}: Tempo) => Math.round((first + ((drop + 24) * 60) / bpm) * 60)
 const INK = '#0c0b0a',
@@ -37,9 +37,9 @@ function finger(p: number, take: Take) {
 }
 
 const lines = (drop: number): [number, number, string[]][] => [
-	[0.4, 8, ['Your laptop', 'is busy.']],
-	[8.4, 15.2, ['Every agent.', 'Every reading.']],
-	[15.4, drop - 16.6, ['All of it,', 'on your phone.']],
+	[0.4, 8, ['What your laptop', 'is running.']],
+	[8.4, 15.2, ['What it did', 'all day.']],
+	[15.4, drop - 16.6, ['What your agents', 'are doing.']],
 	[drop - 15, drop - 8, ['When an agent', 'needs you, it asks.']],
 	[drop - 7.6, drop - 0.3, ['You answer', 'from anywhere.']],
 	[drop + 0.5, drop + 7, ['Approved.']],
@@ -132,7 +132,7 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 			const list = b > drop + 17 ? [] : ['phone', ...SOURCES]
 			const images = await Promise.all(list.map(async (s, i) => [s, await load(s === 'phone' ? path(s, p) : s === 'home' ? path(s, sway(90 + f * 0.8, take.home.frames)) : path('wall/' + s, sway(i * 23 + f * 0.6, take.wall[s])), s === 'phone')] as const))
 			// Half of the time of a frame, like a shutter.
-			if (!stale) stage.current!.draw(b, (0.5 / 60 / 60) * bpm, drop, new Map(images), which, finger(p, take))
+			if (!stale) stage.current!.draw(b, (0.5 / 60 / 60) * bpm, drop, new Map(images), which, finger(p, take), part(p, take.marks, b, drop))
 			for (const [, i] of images) i.close()
 			continueRender(wait)
 		}
@@ -144,7 +144,7 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 	const all = floods(drop),
 		n = all.findLastIndex(([at]) => b >= at),
 		k = ease((b - all[n][0]) / (all[n][0] === drop ? 1.2 : 1.1))
-	const from = n === 1 && stage.current ? stage.current.button(drop, drop) : ([[0.5, 0.5], [0.5, 0.6], [0.1, 0.9], [0.95, 0.3], [0.3, 1], [0.9, 0.9], [0.1, 0.4], [0.5, 0.45]] as [number, number][])[n]
+	const from = n === 1 && stage.current ? stage.current.button(drop, drop) : ([[0.5, 0.5], [0.5, 0.6], [0.1, 0.9], [0.95, 0.3], [0.3, 1], [0.5, 0.45]] as [number, number][])[n]
 	const circle = k < 1 ? `circle(${k * 125}% at ${from[0] * 100}% ${from[1] * 100}%)` : undefined
 	const near = over(b, drop - 17, drop - 13) * (1 - over(b, drop, drop + 1.6))
 	/** The colour behind the phones, and again in front of the furthest of them, where the words are. */

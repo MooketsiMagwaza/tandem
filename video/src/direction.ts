@@ -136,15 +136,50 @@ export function ground(f: number) {
 /** The agent's orb leaves the glass and lands as the chart on Day. In moments of the take. */
 export const LIFT = {seen: 991, off: 1017, go: 1036, land: 1121}
 
-/** The title melts from one word into the next, in time with what the finger does. */
-export type Caption = {from: number; to: number; side: 'left' | 'right' | 'top'; dark?: boolean | [number, number]; line: string; titles: [number, string][]}
+/** The one thing to look at: a part of the phone's screen in dp, left, top, width and height. The rest goes dim, and the words stand beside it.
+ *  None means that everything is lit. */
+export type Box = [number, number, number, number]
+type Light = {at: number; take: number; box: Box | null}
+const lights: Light[] = [
+	{at: 168, take: 24, box: [10, 242, 340, 160]}, // the two tiles that change places
+	{at: 262, take: 24, box: [180, 242, 170, 262]}, // the one that is stretched
+	{at: 334, take: 24, box: [6, 242, 348, 384]}, // what is pulled up, and the way it goes
+	{at: 440, take: 24, box: null},
+	{at: 480, take: 0, box: [6, 120, 348, 296]}, // both plans
+	{at: 566, take: 22, box: [8, 120, 344, 140]}, // the agent that needs you
+	{at: 684, take: 20, box: [8, 378, 344, 116]}, // what it wants to run
+	{at: 738, take: 16, box: [8, 486, 344, 76]}, // the button
+	{at: 810, take: 18, box: [0, 34, 360, 330]}, // back at work
+	{at: 896, take: 20, box: null},
+	{at: 980, take: 20, box: [6, 390, 348, 318]}, // the chart
+	{at: 1170, take: 0, box: [8, 120, 344, 214]}, // the colours
+	{at: 1366, take: 14, box: null},
+]
+/** Where the light is and how strong. Between two subjects it slides, so the eye can go along. Without one it stays where it was. */
+export function light(f: number): {box: Box; k: number} {
+	let box = lights[0].box!,
+		k = 0
+	for (const l of lights) {
+		const go = l.take ? over(f, l.at, l.at + l.take) : +(f >= l.at - 0.5)
+		if (!go) break
+		// Coming on, there is nothing to slide from.
+		if (l.box) box = k < 0.01 ? l.box : (box.map((v, i) => mix(v, l.box![i], go)) as Box)
+		k = mix(k, l.box ? 1 : 0, go)
+	}
+	return {box, k}
+}
+/** At the end the laptop is what matters, and the phone beside it goes dim. */
+export const deskLight = (f: number) => over(f, 1600, 1630) * (1 - over(f, FINALE - 16, FINALE))
+
+/** One thought for each scene. It is there before the finger moves and does not change while something else does. Only the approval has three steps. */
+export type Caption = {from: number; to: number; side: 'left' | 'right' | 'top'; dark?: boolean | [number, number]; line: string; late?: number; titles: [number, string][]}
 export const captions: Caption[] = [
-	{from: 146, to: 478, side: 'left', dark: true, line: 'Every widget goes where you put it.', titles: [[0, 'Your home.'], [217, 'Swap.'], [273, 'Stretch.'], [368, 'Pull up.'], [436, 'Yours.']]},
-	{from: 482, to: 572, side: 'right', dark: true, line: 'Used so far, and when it resets.', titles: [[0, 'Both plans.']]},
-	{from: 578, to: 659, side: 'left', dark: true, line: 'What each one is doing.', titles: [[0, 'Your agents.']]},
-	{from: 680, to: 898, side: 'left', line: 'Then your fingerprint. Then it runs.', titles: [[0, 'It asks.'], [750, 'You hold.'], [810, 'Approved.']]},
-	{from: 976, to: 1168, side: 'right', line: 'All day, in dots.', titles: [[0, 'Your CPU.'], [1020, 'Memory.'], [1065, 'Heat.'], [1110, 'Battery.']]},
-	{from: 1172, to: 1376, side: 'left', dark: [1257, 1347], line: 'Pick a colour. Everything follows.', titles: [[0, 'Your light.'], [1200, 'Cobalt.'], [1245, 'Lime.'], [1290, 'Rose.'], [1335, 'Vermilion.']]},
+	{from: 140, to: 478, side: 'left', dark: true, line: 'Every widget goes where you put it.', titles: [[0, 'Your home.']]},
+	{from: 482, to: 566, side: 'right', dark: true, line: 'Used so far, and when it resets.', titles: [[0, 'Both plans.']]},
+	{from: 584, to: 659, side: 'left', dark: true, line: '', titles: [[0, 'One needs you.']]},
+	{from: 686, to: 898, side: 'left', line: 'After your fingerprint, it runs.', late: 828, titles: [[0, 'It asks.'], [750, 'You hold.'], [810, 'Approved.']]},
+	{from: 984, to: 1168, side: 'right', line: 'What the laptop did, in dots.', titles: [[0, 'Your day.']]},
+	{from: 1172, to: 1370, side: 'left', dark: [1257, 1347], line: 'Pick one. Everything follows.', titles: [[0, 'Your colour.']]},
 	{from: 1622, to: 1796, side: 'top', line: '', titles: [[0, 'And the other way round.']]},
 ]
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
-import {camera, clamp, DESK, ease, FLOOR, ground, lamps, LIFT, mix, over, place, studioLevel, sweep, takeAt, twin} from './direction'
+import {camera, clamp, DESK, deskLight, ease, FLOOR, ground, lamps, LIFT, light, mix, over, place, studioLevel, sweep, takeAt, twin} from './direction'
 import {ball, between, cloud, DP, LAPTOP, laptop, LID, PHONE, phone, studio} from './models'
 
 export type Pictures = {phone?: ImageBitmap; desk?: ImageBitmap; close?: {image: ImageBitmap; y: number; h: number}}
@@ -128,12 +128,13 @@ export class Stage {
 			depthWrite: false,
 		})
 		this.finish = new THREE.ShaderMaterial({
-			uniforms: {map: {value: this.sum.texture}, before: {value: new THREE.Vector3()}, now: {value: new THREE.Vector3()}, fill: {value: 1}, from: {value: new THREE.Vector3()}, box: {value: new THREE.Vector4()}, shade: {value: 0}, dark: {value: 0}, aspect: {value: width / height}, seed: {value: 0}},
+			uniforms: {map: {value: this.sum.texture}, before: {value: new THREE.Vector3()}, now: {value: new THREE.Vector3()}, fill: {value: 1}, from: {value: new THREE.Vector3()}, box: {value: new THREE.Vector4()}, shade: {value: 0}, dark: {value: 0}, aspect: {value: width / height}, seed: {value: 0}, lit: {value: new THREE.Vector4()}, dim: {value: 0}},
 			vertexShader,
 			// Behind everything is one plain colour, and the next one coming over it. The phone throws a soft shadow on it.
 			// In the studio only what is really there is lit, and everything else is black. The screens glow a little.
+			// What is not the subject goes dim, but never the ground behind it.
 			// A little noise keeps soft edges free of bands.
-			fragmentShader: `uniform sampler2D map; uniform float fill,shade,dark,aspect,seed; uniform vec3 before,now,from; uniform vec4 box; varying vec2 at;
+			fragmentShader: `uniform sampler2D map; uniform float fill,shade,dark,aspect,seed; uniform vec3 before,now,from; uniform vec4 box,lit; uniform float dim; varying vec2 at;
 				float noise(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453); }
 				vec3 soft(float level,float wide){
 					vec3 s=vec3(0.);
@@ -147,6 +148,9 @@ export class Stage {
 					vec2 q=abs((at-box.xy+vec2(-.004,.018))*vec2(aspect,1.))-box.zw+.05;
 					float far=length(max(q,0.))+min(max(q.x,q.y),0.)-.05;
 					room*=1.-shade*(.27*exp(-max(far,0.)*max(far,0.)*260.)+.1*exp(-max(far,0.)*9.));
+					vec2 o=abs((at-lit.xy)*vec2(aspect,1.))-lit.zw+.022;
+					float out_=length(max(o,0.))+min(max(o.x,o.y),0.)-.022;
+					c.rgb*=1.-dim*.8*smoothstep(-.002,.012,out_);
 					vec3 v=c.rgb+room*(1.-clamp(c.a,0.,1.));
 					v+=(soft(3.,.012)*.1+soft(5.,.045)*.06)*dark;
 					v=mix(v,1.-exp(-v*1.9),smoothstep(.98,1.6,max(v.r,max(v.g,v.b))));
@@ -326,6 +330,11 @@ export class Stage {
 			u.from.value.set(ax, ay, 1.02 * Math.hypot(Math.max(ax, 1 - ax) * w, Math.max(ay, 1 - ay)))
 		} else u.from.value.set(0, 0, 0)
 		u.dark.value = dark
+		const l = light(f),
+			desk = deskLight(f)
+		const [a1, b1, a2, b2] = desk ? [...this.fromDesk(f, -0.03, -0.05), ...this.fromDesk(f, 1.03, 1.9)] : [...this.onPhone(l.box[0], l.box[1]), ...this.onPhone(l.box[0] + l.box[2], l.box[1] + l.box[3])]
+		u.lit.value.set((a1 + a2) / 2 / this.width, 1 - (b1 + b2) / 2 / this.height, Math.abs(a2 - a1) / 2 / this.height, Math.abs(b2 - b1) / 2 / this.height)
+		u.dim.value = desk ? desk * 0.75 : l.k
 		u.seed.value = (f % 97) * 0.13
 		this.quad.material = this.finish
 		this.renderer.setRenderTarget(null)
