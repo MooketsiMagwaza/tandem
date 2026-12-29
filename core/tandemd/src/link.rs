@@ -58,8 +58,8 @@ impl State {
     }
     /// An empty file is complete with the offer.
     fn arrived(&self, id: &str) {
-        if let Some(name) = self.link.files.name(id) {
-            let msg = json!({"type":"transfer","id":id,"name":name,"size":0,"sent":0,"direction":"incoming","state":"done"});
+        if let Some((name, peer)) = self.link.files.name(id) {
+            let msg = json!({"type":"transfer","device_id":peer,"id":id,"name":name,"size":0,"sent":0,"direction":"incoming","state":"done"});
             for (&dest, user) in &self.link.routes {
                 if user == "local" {
                     self.direct(dest, msg.clone())
@@ -71,7 +71,8 @@ impl State {
         let local = id == "local";
         let req = v["req"].clone();
         let denied = || Some(error("not_allowed"));
-        let kind = v["type"].as_str()?;
+        let kind = v["type"].as_str()?.to_string();
+        let kind = kind.as_str();
         if matches!(kind, "phone_do" | "laptop_do") && !(req.is_string() || req.is_number()) {
             return Some(error("bad_request"));
         }
@@ -167,11 +168,15 @@ impl State {
                 if self.link.pending.get(wire)?.0 != id {
                     return denied();
                 }
-                let (_, dest, original, _) = self.link.pending.remove(wire)?;
+                let (from, dest, original, _) = self.link.pending.remove(wire)?;
                 v["req"] = original;
+                if from != "local" {
+                    v["device_id"] = json!(from)
+                }
                 self.direct(dest, v);
             }
             "capabilities" if !local => {
+                v["device_id"] = json!(id);
                 self.link.caps.insert(id.into(), v["features"].clone());
                 if self.current().is_some_and(|c| c == id) {
                     self.emit(Event::Desktop(v))
@@ -181,6 +186,8 @@ impl State {
                 if matches!(kind, "media" | "controls") && v["source"] != "phone" {
                     return denied();
                 }
+                // Who said it is known from the connection, whatever the message claims.
+                v["device_id"] = json!(id);
                 if kind != "message" {
                     let said = self.link.events.entry(id.into()).or_default();
                     said.insert(kind.into(), v.clone());
@@ -268,6 +275,7 @@ impl State {
                         _ => return denied(),
                     };
                 }
+                v["device_id"] = json!(peer);
                 for (&dst, user) in &self.link.routes {
                     if user != id && (user == "local" || user == &peer) {
                         self.direct(dst, v.clone());

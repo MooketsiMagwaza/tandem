@@ -36,7 +36,10 @@ pub enum Client {
     GetHistory {
         hours: u32,
     },
-    RingPhone,
+    RingPhone {
+        #[serde(default)]
+        device_id: Option<String>,
+    },
     /// From a phone: it would like to open terminals, and this is its key.
     TerminalAsk {
         public_key: String,
@@ -407,9 +410,13 @@ pub enum Server {
         text: String,
     },
     Capabilities {
+        #[serde(default)]
+        device_id: Option<String>,
         features: Value,
     },
     Result {
+        #[serde(default)]
+        device_id: Option<String>,
         req: Value,
         ok: bool,
         data: Option<Value>,
@@ -423,6 +430,8 @@ pub enum Server {
         fields: serde_json::Map<String, Value>,
     },
     Transfer {
+        #[serde(default)]
+        device_id: Option<String>,
         id: String,
         name: String,
         sent: u64,
@@ -435,20 +444,30 @@ pub enum Server {
         code: Option<String>,
     },
     TransferCancel {
+        #[serde(default)]
+        device_id: Option<String>,
         id: String,
     },
     Call {
+        #[serde(default)]
+        device_id: Option<String>,
         call: Option<Value>,
     },
     Media {
+        #[serde(default)]
+        device_id: Option<String>,
         source: String,
         media: Option<Value>,
     },
     Message {
+        #[serde(default)]
+        device_id: Option<String>,
         thread_id: String,
         message: Value,
     },
     Controls {
+        #[serde(default)]
+        device_id: Option<String>,
         source: String,
         volume_media: Option<f64>,
         volume_ring: Option<f64>,

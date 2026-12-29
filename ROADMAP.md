@@ -80,7 +80,7 @@ A bell tells the other side something.
 
 Cadence is how steadily you pedal. One laptop and two phones, before anything is kept for them.
 
-- [ ] Everything sent names the phone it is for, and everything received says where it came from
+- [x] Everything sent names the phone it is for, and everything received says where it came from
 - [ ] When each phone was last up to date
 - [ ] Old and new versions tried against each other
 

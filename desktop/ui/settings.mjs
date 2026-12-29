@@ -130,7 +130,7 @@ export function settings(state, demo, send, look, home) {
     if (blocked) $('#qr').hidden = true
   }
   $('#ring').onclick = () => {
-    if (send('ring_phone')) say('Ring requested')
+    if (send('ring_phone', state.phone?.device_id && { device_id: state.phone.device_id })) say('Ring requested')
   }
   $('#away').onclick = (e) => {
     const mode = e.target.dataset.away

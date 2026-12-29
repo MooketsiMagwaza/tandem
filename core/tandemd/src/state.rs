@@ -171,7 +171,7 @@ impl State {
             return Vec::new();
         };
         let caps = self.link.caps.get(id);
-        caps.map(|f| json!({"type":"capabilities","features":f}))
+        caps.map(|f| json!({"type":"capabilities","device_id":id,"features":f}))
             .into_iter()
             .chain(
                 self.link
@@ -359,7 +359,10 @@ impl State {
                 return bad();
             }
             _ if !local => return denied(),
-            RingPhone => {
+            RingPhone { device_id } => {
+                if device_id.is_some_and(|meant| self.current() != Some(&meant)) {
+                    return Some(error("gone"));
+                }
                 if !self.ring() {
                     return Some(error("offline"));
                 }

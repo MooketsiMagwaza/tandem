@@ -607,6 +607,67 @@ async fn protocol() {
     .await
     .unwrap();
     assert_eq!(refused["code"], "gone");
+    // Both leave and come back, in either order. Whoever is back first is the one on screen, and nothing meant for one reaches the other.
+    let (a, b) = (&pair, &other);
+    for (early, late) in [(b, a), (a, b)] {
+        let before = [phone, second];
+        for mut gone in before {
+            gone.close(None).await.unwrap();
+        }
+        while read(&mut desk, "phone").await["online"] != false {}
+        let mut back = Vec::new();
+        for who in [early, late] {
+            let mut s = connect_async(&endpoint).await.unwrap().0;
+            send(&mut s,json!({"type":"hello","client":"phone","token":who["token"],"protocol":1,"can_approve":true})).await;
+            read(&mut s, "welcome").await;
+            let name = if who == b { "Second" } else { "Sample" };
+            // It cannot pass for the other one by saying so.
+            send(&mut s, json!({"type":"call","device_id":"else","call":{"state":"ringing","name":name,"number":null,"photo":null,"since":2}})).await;
+            send(&mut s, json!({"type":"ping"})).await;
+            read(&mut s, "pong").await;
+            back.push(s)
+        }
+        let call = read(&mut desk, "call").await;
+        assert_eq!(call["device_id"], early["device_id"]);
+        for kind in ["ring_phone", "phone_do"] {
+            let ask = |who: &Value| json!({"type":kind,"req":"r","action":"clipboard","text":"x","device_id":who["device_id"]});
+            let answer = if kind == "phone_do" {
+                "result"
+            } else {
+                "error"
+            };
+            send(&mut desk, ask(late)).await;
+            assert_eq!(read(&mut desk, answer).await["code"], "gone");
+            send(&mut desk, ask(early)).await;
+            let got = read(&mut back[0], if kind == "phone_do" { kind } else { "ring" }).await;
+            if kind == "phone_do" {
+                send(
+                    &mut back[0],
+                    json!({"type":"result","req":got["req"],"ok":true}),
+                )
+                .await;
+                assert_eq!(
+                    read(&mut desk, "result").await["device_id"],
+                    early["device_id"]
+                );
+            }
+        }
+        // The other one was sent nothing at all.
+        send(&mut back[1], json!({"type":"ping"})).await;
+        while let Some(Ok(frame)) = back[1].next().await {
+            let Message::Text(text) = frame else { continue };
+            assert!(
+                !text.contains("phone_do") && !text.contains("\"ring\""),
+                "{text}"
+            );
+            if text.contains("pong") {
+                break;
+            }
+        }
+        let y = back.pop().unwrap();
+        let x = back.pop().unwrap();
+        (phone, second) = if early == a { (x, y) } else { (y, x) };
+    }
     send(
         &mut desk,
         json!({"type":"forget","device_id":pair["device_id"]}),

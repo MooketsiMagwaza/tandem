@@ -790,18 +790,26 @@ export function phoneLink(state, demo, send, go) {
   }
   async function sync() {
     if (reason('clipboard')) return
+    // Reading the clipboard takes a moment. If another phone takes over meanwhile, this was not meant for it.
+    const whose = phone
     try {
-      await request('clipboard', demo ? { text: 'A walk at six' } : await invoke('clipboard'))
+      const copied = demo ? { text: 'A walk at six' } : await invoke('clipboard')
+      await request('clipboard', { ...copied, ...(whose && { device_id: whose }) })
       say('Clipboard sent')
     } catch (e) {
       say(typeof e === 'string' ? e : 'Clipboard unavailable')
     }
   }
+  /** A phone's name, but only when there is more than one it could be. */
+  function named(id) {
+    const phones = (state.devices ?? []).filter((d) => d.kind === 'phone')
+    return phones.length > 1 ? phones.find((d) => d.id === id)?.name : undefined
+  }
   function progress(m) {
     // While this window is still sending, only the end of it is news. A small file can be saved before the last answer is in.
     const over = ['done', 'failed'].includes(m.state)
     if (reason('files') || !m.id || (known.get(m.id)?.local && !over)) return
-    board({ id: m.id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code })
+    board({ id: m.id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code, phone: named(m.device_id) })
   }
   function update(m) {
     if (m.type === 'chat_text') {
@@ -824,6 +832,8 @@ export function phoneLink(state, demo, send, go) {
     if (m.type === 'transfer') return progress(m)
     if (m.type === 'phone' && m.online && !disabled.has('files')) waiting.reconnect()
     if (m.type === 'result') return pending.get(m.req)?.(m)
+    // Said by a phone that is no longer the one on screen.
+    if (phone && m.device_id && m.device_id !== phone && ['capabilities', 'media', 'call', 'controls', 'message'].includes(m.type)) return
     // Another phone took over: what is on screen was said by the one before.
     const other = m.type === 'phone' && m.device_id && phone && m.device_id !== phone
     if (m.type === 'phone' && m.device_id) phone = m.device_id
