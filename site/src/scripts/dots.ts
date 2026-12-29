@@ -39,7 +39,7 @@ export class Dots {
     if (!w || !h) return
     this.canvas.width = w * d
     this.canvas.height = h * d
-    this.#cols = Math.round(Math.min(64, Math.max(34, w / 10)))
+    this.#cols = Math.round(Math.min(64, Math.max(46, w / 10)))
     this.#rows = Math.ceil(h / (w / this.#cols))
     this.#mask = this.#old = this.#draw()
     this.#go()

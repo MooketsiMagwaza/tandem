@@ -8,7 +8,7 @@ interface Props {
 const { title, description } = Astro.props
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const here = Astro.url.pathname
-const links: [string, string][] = [['demo/', 'Try it']]
+const links: [string, string][] = [['demo/', 'Try it'], ['connect/', 'Connect']]
 const source = 'https://github.com/MooketsiMagwaza/tandem'
 ---
 <!doctype html>
@@ -38,6 +38,7 @@ const source = 'https://github.com/MooketsiMagwaza/tandem'
       <a href={source + '/blob/main/docs/SECURITY.md'}>Security</a>
       <a href={source + '/blob/main/ROADMAP.md'}>Roadmap</a>
       <a href={source + '/blob/main/CHANGELOG.md'}>Changelog</a>
+      <a href={base + 'licences.txt'}>Licences</a>
     </footer>
   </body>
 </html>

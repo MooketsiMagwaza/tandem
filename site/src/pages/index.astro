@@ -59,6 +59,14 @@ const shows = [
     <Image class="window" src={phone} alt="The phone’s battery, music, volume and notifications in the laptop window" widths={[720, 1240]} sizes="(max-width: 760px) 92vw, 1240px" />
   </section>
 
+  <section class="part own">
+    <h2>Try it with your own two devices</h2>
+    <div>
+      <p>Each one shows a code and scans the other’s. Then your laptop’s browser can ask your phone, send it a message and make it ring. Nothing to install, no server in between. You only need both on the same Wi-Fi.</p>
+      <a class="btn cream" href={base + 'connect/'}>Connect them</a>
+    </div>
+  </section>
+
   <section class="part private">
     <h2>Only your two devices</h2>
     <dl>
@@ -194,6 +202,22 @@ const shows = [
     border-radius: 24px;
     border: 1px solid #34302b;
   }
+  .own {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 60px;
+    padding: clamp(26px, 5vw, 64px);
+    border-radius: var(--round);
+    background: var(--field);
+    color: var(--fink);
+  }
+  .own h2 {
+    margin: 0;
+  }
+  .own p {
+    margin-bottom: 26px;
+    color: inherit;
+  }
   dl {
     margin: 0;
   }
@@ -230,6 +254,7 @@ const shows = [
     .shows,
     .wide > div,
     .install,
+    .own,
     dl > div {
       grid-template-columns: 1fr;
     }

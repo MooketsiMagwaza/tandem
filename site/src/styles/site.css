@@ -180,6 +180,16 @@ textarea {
   margin-right: auto;
 }
 
+@media (max-width: 480px) {
+  .top {
+    gap: 6px 16px;
+  }
+  .top .name {
+    gap: 9px;
+    font-size: 18px;
+  }
+}
+
 /* A dot display, the same object as in the app. */
 .panel {
   position: relative;

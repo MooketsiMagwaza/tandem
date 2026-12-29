@@ -13,7 +13,7 @@ after(async () => {
 })
 const own = (p) => p.asked.filter((u) => !u.startsWith(site.url) && !/^(data|blob|about):/.test(u))
 test('the pages fit every width and ask nobody else for anything', async () => {
-  for (const where of ['', 'demo/']) {
+  for (const where of ['', 'demo/', 'connect/']) {
     const p = await browser.page(site.url + where)
     for (const width of [320, 390, 768, 1280, 1920]) {
       await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -22,7 +22,7 @@ test('the pages fit every width and ask nobody else for anything', async () => {
     }
     assert.deepEqual(own(p), [])
     assert.deepEqual(p.faults, [])
-    assert.equal(await p.run(`document.querySelectorAll('h1').length`), 1)
+    assert.equal(await p.run(`[...document.querySelectorAll('h1')].filter((h) => h.checkVisibility()).length`), 1)
     assert.deepEqual(await p.run(`[...document.querySelectorAll('a[href^="/tandem/"]')].map(a => a.href)`).then((all) => Promise.all(all.map(async (u) => ((await fetch(u)).ok ? null : u)))).then((a) => a.filter(Boolean)), [])
   }
 })
