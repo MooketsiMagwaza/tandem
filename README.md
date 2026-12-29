@@ -1,7 +1,7 @@
 <p align="center"><img src="desktop/src-tauri/icons/tandem.svg" width="112" alt="The Tandem mark: dots on orange"></p>
 <h1 align="center">Tandem</h1>
-<p align="center"><b>Your laptop and your phone, each able to see the other.</b><br>
-Approve what a coding agent wants to run, from your Android phone. Answer the phone from your Linux desktop.</p>
+<p align="center"><b>Review coding agent requests from your phone.</b><br>
+Check Claude Code and Codex from Android. Answer calls and send files from your Linux desktop.</p>
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.1.0_Axle,_in_development-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.1.0 Axle, in development">
   <img src="https://img.shields.io/badge/laptop-Linux-f5efe7?style=flat-square&labelColor=12100e" alt="Linux on the laptop">
@@ -9,12 +9,13 @@ Approve what a coding agent wants to run, from your Android phone. Answer the ph
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-f5efe7?style=flat-square&labelColor=12100e" alt="MIT licence"></a>
 </p>
 
-<p align="center"><img src="docs/images/reveal.webp" width="100%" alt="The name Tandem comes apart into dots that fly into a phone. Tiles are swapped, stretched and pulled up on its home screen. An agent is approved, its orb becomes a chart, the colours change, and the phone stretches into a laptop"></p>
-<p align="center"><sub>Filmed from the real apps in their demo, one frame at a time. <a href="docs/DEMO_VIDEO.md">How it was made</a></sub></p>
+<p align="center"><a href="#install"><b>Build and install Tandem</b></a> · <a href="docs/WORK_ORDERS.md">Release checks</a></p>
+
+<p align="center"><a href="docs/images/readme.mp4"><img src="docs/images/reveal.webp" width="100%" alt="The name Tandem comes apart into dots that fly into a phone. Tiles are swapped, stretched and pulled up on its home screen. An agent is approved, its orb becomes a chart, the colours change, and the phone stretches into a laptop"></a></p>
+<p align="center"><sub><a href="docs/images/readme.mp4">Watch the demo with sound (MP4, 34 seconds, 23 MB)</a> · <a href="docs/DEMO_VIDEO.md">How it was made</a></sub></p>
 
 <p align="center">
   <a href="#answer-your-agents">What it does</a> ·
-  <a href="#install">Install</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/SECURITY.md">Security</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
@@ -47,6 +48,10 @@ In the phone app, choose **Try the demo** on the first screen.
 - **Know what is left.** How much of both plans is used, over five hours and over the week, and when each starts again.
 
 <br clear="both">
+
+Open the speech bubble next to **>_** to send a message to your laptop. Tap **+** for a photo, a file or a checklist. The conversation lasts until you disconnect.
+
+Type `/voice` and press Enter in a Tandem terminal to dictate on Android. Check the transcript, then insert it or send it. This uses your phone’s speech recognizer. Audio stays out of the terminal connection.
 
 ## Keep an eye on the laptop
 
@@ -96,6 +101,20 @@ and speak [one small protocol](protocol/PROTOCOL.md). [Architecture](docs/ARCHIT
 
 ## Install
 
+The first public build is in testing. To try it now, build both apps from source. If you have Git installed, start with a fresh checkout of the [repository](https://github.com/MooketsiMagwaza/tandem).
+
+```sh
+git clone https://github.com/MooketsiMagwaza/tandem.git
+cd tandem
+```
+
+On Ubuntu 24.04, install the native dependencies before building.
+
+```sh
+sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tmux
+```
+
+
 You need Linux with systemd, stable Rust, the development packages of GTK 3 and WebKitGTK 4.1, and Tailscale on both devices. The phone needs Android 12 or
 newer, and building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0. It is built for 64-bit ARM phones. Add `-Puniversal` to the last
 line for the emulator.
@@ -128,7 +147,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`protocol/`](protocol) | What they say to each other | JSON over a WebSocket |
 | [`video/`](video) | The film at the top | Remotion, three.js |
 
-## Honest limits
+## Known limitations
 
 - Linux only on the laptop side. The service reads `/proc` and D-Bus, and the window uses GTK's libraries, so neither builds for Windows or macOS yet.
 - Android does not let an app read the phone's total CPU load, so the phone shows battery, memory, storage and temperature.
@@ -136,6 +155,10 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 - The six most recent Codex sessions are listed, not all of them.
 - Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
 - Tested on one phone, a Galaxy S23, plus an emulator.
+
+## Contributing
+
+Report bugs and suggest features in the Issues tab. For pull requests, see [Contributing](CONTRIBUTING.md). Report vulnerabilities [privately](SECURITY.md).
 
 ## Licence
 
