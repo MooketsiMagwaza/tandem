@@ -77,6 +77,9 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
                     T(feed.status(now,name).replaceFirstChar(Char::uppercase),15,p.fink,600,lines=1,h=1.3f)
                     if (stage!=Stage.Live) T(if (stage==Stage.Offline) (feed.seen?.let { ago(now-it).replaceFirstChar(Char::uppercase)+". " } ?: "")+"Tap to retry" else feed.seen?.let { "Readings from "+ago(now-it) } ?: "No readings yet",13,p.fink,lines=1,h=1.3f)
                 }
+                if (!editing) Box(Modifier.size(44.dp).panel(p.fink,22).clickable(onClickLabel="Device messages") { activity?.files = true },Alignment.Center) {
+                    IconAt(13,p.field,21)
+                }
                 if (!editing) Box(Modifier.size(52.dp,44.dp).panel(p.fink,22).clickable(onClickLabel="Terminal") { activity?.terminal = true },Alignment.Center) {
                     T(">_",15,p.field,700,font=androidx.compose.ui.text.font.FontFamily.Monospace)
                 }

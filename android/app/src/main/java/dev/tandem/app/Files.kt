@@ -69,7 +69,26 @@ class Photos(private val app: Tandem,private val link: PhoneLink) {
     }
 }
 
+data class DeviceText(val text: String,val mine: Boolean)
+
 class Files(private val app: Tandem,private val link: PhoneLink) {
+    val messages = mutableStateListOf<DeviceText>()
+    fun rememberText(text: String,mine: Boolean) {
+        messages.add(DeviceText(text,mine))
+        if (messages.size>60) messages.removeAt(0)
+    }
+    suspend fun sendMessage(text: String): Boolean {
+        if (!link.on("files")) { app.say("File sharing is off"); return false }
+        if (text.toByteArray().size>16000) { app.say("Message too long"); return false }
+        try {
+            link.ask("chat_text") { put("text",text) }
+            rememberText(text,true)
+            return true
+        } catch (e: Refused) {
+            app.say(link.sorry(e.code))
+            return false
+        }
+    }
     private class Move(val name: String,val job: Job,val incoming: Boolean)
     private val moves = ConcurrentHashMap<String,Move>()
     /** What the Files page shows, newest first. */

@@ -108,6 +108,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         calls.repeat()
     }
     fun stop() {
+        files.messages.clear()
         waiting.values.forEach { it.completeExceptionally(Refused("offline")) }
         waiting.clear()
         messages.stop()
@@ -157,7 +158,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
             "threads","messages","send_message" -> "messages"
             "call_log","call","dial" -> "calls"
             "photos","photo" -> "photos"
-            "offer_file" -> "files"
+            "offer_file","chat_text" -> "files"
             "media","volume","dnd","clipboard" -> action
             "ring" -> null
             else -> throw Refused("bad_request")
@@ -185,6 +186,15 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
             "dnd" -> { quiet(m.flag("on") ?: throw Refused("bad_request")); JsonNull }
             "ring" -> {
                 withContext(Dispatchers.Main) { if (m.flag("on")==false) app.signals.silence() else app.signals.ring() }
+                JsonNull
+            }
+            "chat_text" -> {
+                val text = need(m,"text")
+                if (text.isBlank() || text.toByteArray().size>16000) throw Refused("bad_request")
+                withContext(Dispatchers.Main) {
+                    if (!running || !on("files")) throw Refused("offline")
+                    files.rememberText(text,false)
+                }
                 JsonNull
             }
             "clipboard" -> { files.paste(m); JsonNull }
