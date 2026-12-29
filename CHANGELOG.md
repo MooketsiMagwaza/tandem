@@ -22,7 +22,8 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 - Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed.
 - Check laptop readings and agent activity in the desktop window. The service keeps running when you close it.
-- Install the service and desktop window together with the Debian package.
+- Install the service and desktop window together with the Debian package. Removing it stops the service.
+- `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
 
 ### Privacy and controls
 

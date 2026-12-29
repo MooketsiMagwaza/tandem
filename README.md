@@ -134,6 +134,9 @@ systemctl --user enable --now tandemd
 Install `android/app/build/outputs/apk/release/app-release.apk` on the phone and scan the code from **Look → Phone → Pair a phone**. An app you build yourself is signed
 with your own debug key, so moving to a published one later means installing it afresh. On Debian and Ubuntu, `packaging/deb.sh` packs what you built.
 
+To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing the Debian package, run `tandemd hooks remove` and
+`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem` until you delete it.
+
 Approving Claude's commands from the phone needs its hooks: `tandemd hooks print` shows them, `tandemd hooks install` adds them and keeps a copy of your settings, and
 `tandemd hooks remove` takes them out again. Read [Security](docs/SECURITY.md) first: a paired phone sees a lot.
 
