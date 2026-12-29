@@ -186,11 +186,12 @@ impl Start {
             Start::Codex => "codex",
         }
     }
-    /// Through the user's own login shell, because that is what knows where the tool is. The shell stays when it ends.
+    /// Through the user's own login shell, because that is what knows where the tool is. The shell stays when it ends, and
+    /// leaves a mark: the program in front cannot tell, because a tool may itself be started by a script.
     fn script(self) -> Option<String> {
         let tool = (self != Start::Shell).then(|| self.name())?;
         Some(format!(
-            r#"exec "$SHELL" -l -i -c '{tool}; exec "$SHELL" -l'"#
+            r#"exec "$SHELL" -l -i -c '{tool}; tmux set-option @tandem_ended 1 2>/dev/null; exec "$SHELL" -l'"#
         ))
     }
 }
@@ -230,20 +231,21 @@ fn folder(short: &str) -> Option<PathBuf> {
     (path.is_absolute() && path.is_dir()).then_some(path)
 }
 fn listed(line: &str) -> Option<Value> {
-    let mut f = line.splitn(7, '|');
+    let mut f = line.splitn(8, '|');
     let id = f.next().filter(|n| ours(n))?;
     let mut time = || f.next()?.parse::<i64>().ok().map(|s| s * 1000);
     let (since, used) = (time(), time());
     let open = f.next()? != "0";
     let kind = f.next().filter(|k| !k.is_empty()).unwrap_or("shell");
+    let ended = f.next()? == "1";
     let running = f.next()?;
     Some(
-        json!({"id":id,"kind":kind,"running":running,"folder":short(f.next()?),"since":since,"used":used,"open":open}),
+        json!({"id":id,"kind":kind,"running":running,"ended":ended,"folder":short(f.next()?),"since":since,"used":used,"open":open}),
     )
 }
 /// The sessions kept in tmux, the last used first.
 pub async fn sessions() -> Vec<Value> {
-    let form = "#{session_name}|#{session_created}|#{session_activity}|#{session_attached}|#{@tandem}|#{pane_current_command}|#{pane_current_path}";
+    let form = "#{session_name}|#{session_created}|#{session_activity}|#{session_attached}|#{@tandem}|#{@tandem_ended}|#{pane_current_command}|#{pane_current_path}";
     let out = crate::agents::output("tmux", &["list-sessions", "-F", form], 2)
         .await
         .unwrap_or_default();
@@ -734,14 +736,14 @@ mod tests {
         ] {
             assert!(!ours(no));
         }
-        let s = listed("tandem-2|10|20|0|claude|node|/srv/a|b").unwrap();
+        let s = listed("tandem-2|10|20|0|claude||node|/srv/a|b").unwrap();
         assert_eq!(
             (s["kind"].as_str(), s["used"].as_i64()),
             (Some("claude"), Some(20_000))
         );
         assert_eq!(s["folder"], "/srv/a|b");
-        assert_eq!(listed("tandem|10|20|1||bash|/").unwrap()["kind"], "shell");
-        assert!(listed("work|10|20|1||bash|/").is_none());
+        assert_eq!(listed("tandem|10|20|1|||bash|/").unwrap()["kind"], "shell");
+        assert!(listed("work|10|20|1|||bash|/").is_none());
         assert_eq!(free(&[s]).as_deref(), Some("tandem-1"));
         assert!(free(&vec![json!({}); KEPT]).is_none());
         assert!(folder("relative").is_none() && folder("/no/such/place").is_none());

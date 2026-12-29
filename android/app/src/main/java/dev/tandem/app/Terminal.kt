@@ -145,7 +145,7 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
                         "opened" -> {
                             persistent = m.flag("persistent")==true
                             // From here on it is this one, not another new one.
-                            m.str("session")?.let { ask = ask.copy(session=it,start=null,folder=null) }
+                            m.str("session")?.let { ask = ask.copy(session=it) }
                             phase = Phase.Open
                             emulator?.dimensions?.let(::resized)
                         }
@@ -236,9 +236,9 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
 
 /** The demo's own list. */
 val demoSessions: Obj = parse("""{"persistent":true,"folders":["~","~/web-shop","~/notes"],"sessions":[
-    {"id":"tandem-1","kind":"claude","running":"claude","folder":"~/web-shop","used":1},
-    {"id":"tandem-2","kind":"codex","running":"codex","folder":"~/notes","used":1},
-    {"id":"tandem-3","kind":"claude","running":"bash","folder":"~","used":1}]}""")!!
+    {"id":"tandem-1","kind":"claude","folder":"~/web-shop","used":1},
+    {"id":"tandem-2","kind":"codex","folder":"~/notes","used":1},
+    {"id":"tandem-3","kind":"claude","ended":true,"folder":"~","used":1}]}""")!!
 
 /** What the demo shows instead of a shell. It runs nothing. */
 class FakeShell(private val show: (String)->Unit) {
