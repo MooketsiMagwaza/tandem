@@ -702,7 +702,8 @@ export function phoneLink(state, demo, send, go) {
     let at = 0,
       active = false,
       stopped = false,
-      offered = false
+      offered = false,
+      receipt = false
     stops.set(id, () => (stopped = true))
     board({ id, name: file.name, size: file.size, sent: 0, state: 'active', direction: 'outgoing', local: true })
     async function resume() {
@@ -711,7 +712,8 @@ export function phoneLink(state, demo, send, go) {
       waiting.forget(id)
       try {
         if (!offered) {
-          await request('offer_file', { transfer_id: id, name: file.name, size: file.size, mime: file.type })
+          const answer = await request('offer_file', { transfer_id: id, name: file.name, size: file.size, mime: file.type })
+          receipt = answer?.receipt === true
           offered = true
         }
         while (at < file.size && !stopped) {
@@ -734,10 +736,10 @@ export function phoneLink(state, demo, send, go) {
             })
           // When an answer got lost on the way, the service knows better how much it has.
           at = Number.isSafeInteger(told) ? checkpoint(at, told, file.size) : end
-          if (!stopped) board({ id, sent: at, state: 'active' })
+          if (!stopped && !['done', 'failed'].includes(known.get(id)?.state)) board({ id, sent: at, state: 'active' })
         }
-        // The service has all of it. From here its own messages say how far the phone is. Of an empty file there is nothing to fetch, so none come.
-        if (!stopped) board({ id, state: demo || !file.size ? 'done' : 'waiting', local: false })
+        // The service has all of it. From here its own messages say how far the phone is. An early phone app says nothing about an empty file.
+        if (!stopped && !['done', 'failed'].includes(known.get(id)?.state)) board({ id, state: demo || (!file.size && !receipt) ? 'done' : 'waiting', local: false })
       } catch (e) {
         if (stopped) return
         if (!offered) return board({ id, state: 'failed', local: false })
@@ -796,8 +798,10 @@ export function phoneLink(state, demo, send, go) {
     }
   }
   function progress(m) {
-    if (reason('files') || !m.id || known.get(m.id)?.local) return
-    board({ id: m.id, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction })
+    // While this window is still sending, only the end of it is news. A small file can be saved before the last answer is in.
+    const over = ['done', 'failed'].includes(m.state)
+    if (reason('files') || !m.id || (known.get(m.id)?.local && !over)) return
+    board({ id: m.id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code })
   }
   function update(m) {
     if (m.type === 'chat_text') {

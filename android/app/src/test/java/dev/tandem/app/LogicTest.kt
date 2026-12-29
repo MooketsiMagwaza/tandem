@@ -366,4 +366,11 @@ class LogicTest {
         assertTrue(mismatch("0.2.0-rc.1","0.2.0")!!.startsWith("Update the phone"))
         assertTrue(mismatch("0.1.0",null)!!.startsWith("Update the laptop"))
     }
+    @Test fun savedOrWhyNot() {
+        val good = receipt("id","a.txt",0,ok=true,full=false)
+        assertEquals("done",good.str("state")); assertNull(good.str("code")); assertEquals(0L,good.long("sent"))
+        assertEquals("storage",receipt("id","a.txt",9,ok=false,full=true).str("code"))
+        val lost = receipt("id","a.txt",9,ok=false,full=false)
+        assertEquals("failed",lost.str("state")); assertEquals("lost",lost.str("code")); assertEquals(0L,lost.long("sent"))
+    }
 }

@@ -198,7 +198,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
                 JsonNull
             }
             "clipboard" -> { files.paste(m); JsonNull }
-            else -> { files.receive(need(m,"transfer_id"),need(m,"name"),m.long("size") ?: throw Refused("bad_request"),m.str("mime")); JsonNull }
+            else -> { files.receive(need(m,"transfer_id"),need(m,"name"),m.long("size") ?: throw Refused("bad_request"),m.str("mime")); buildJsonObject { put("receipt",true) } }
         }
     }
     private fun need(m: Obj,key: String) = m.str(key)?.takeIf { it.isNotEmpty() } ?: throw Refused("bad_request")

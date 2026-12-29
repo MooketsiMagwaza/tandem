@@ -206,7 +206,13 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             "phone" => println!("{}", crate::system::bar(&v)),
             "result" => {
                 ensure!(v["ok"] == true, "File offer rejected");
-                println!("Phone accepted the offer")
+                if v["data"]["receipt"] != true {
+                    println!("Phone accepted the offer")
+                } else {
+                    let id = request["transfer_id"].as_str().unwrap_or_default();
+                    saved(&mut socket, id).await?;
+                    println!("Saved on the phone")
+                }
             }
             "pairing" => {
                 let qr = qrcode::QrCode::new(v["uri"].as_str().context("No pairing URI")?)?;
@@ -230,6 +236,35 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
         return Ok(());
     }
     bail!("Connection closed")
+}
+/// Waits until the phone says how it went. A big file may take hours, but not without anything moving.
+async fn saved(
+    socket: &mut (impl StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin),
+    id: &str,
+) -> Result<()> {
+    let mut last = tokio::time::Instant::now();
+    loop {
+        let wait = last + Duration::from_secs(660);
+        let frame = tokio::time::timeout_at(wait, socket.next())
+            .await
+            .context("The phone stopped answering")?
+            .context("Connection closed")??;
+        let Message::Text(t) = frame else { continue };
+        let v: Value = serde_json::from_str(&t)?;
+        if v["id"] != id {
+            continue;
+        }
+        last = tokio::time::Instant::now();
+        match (v["type"].as_str(), v["state"].as_str()) {
+            (Some("transfer_cancel"), _) => bail!("Cancelled on the phone"),
+            (Some("transfer"), Some("done")) => return Ok(()),
+            (Some("transfer"), Some("failed")) if v["code"] == "storage" => {
+                bail!("The phone could not save it. Is it full?")
+            }
+            (Some("transfer"), Some("failed")) => bail!("It did not arrive"),
+            _ => (),
+        }
+    }
 }
 pub async fn run() -> Result<()> {
     let args = Args::parse();
@@ -286,6 +321,7 @@ WantedBy=default.target",
             env::current_exe()?.display().to_string().replace('%', "%%"),
             args.port
         ),
+        cmd @ Command::Send { .. } => query(&dir?, args.port, cmd).await?,
         cmd => timeout(Duration::from_secs(18), query(&dir?, args.port, cmd))
             .await
             .context("Service timed out")??,

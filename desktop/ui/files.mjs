@@ -157,8 +157,8 @@ export function filesPage(does) {
     r.bar.style.width = `round(up, ${(m.state === 'done' ? 1 : part) * 100}%, 8px)`
     const seconds = rate > 0 ? (m.size - m.sent) / rate : null
     r.note.textContent = {
-      done: `${from}, ${bytes(m.size)}`,
-      failed: 'It didn’t arrive',
+      done: `${m.saved ? 'Saved on your phone' : from}, ${bytes(m.size)}`,
+      failed: m.code === 'storage' ? 'Your phone couldn’t save it. It may be full' : 'It didn’t arrive',
       cancelled: 'Cancelled',
       paused: 'Interrupted. It goes on by itself once your phone is back.',
       waiting: 'Waiting for your phone',

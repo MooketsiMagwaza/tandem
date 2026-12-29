@@ -79,6 +79,23 @@ impl Store {
     pub fn clean(&mut self) {
         self.items.retain(|_, v| !v.over())
     }
+    /// What a phone says about a file it was sent. The name and size are the ones that were offered, whatever it says.
+    pub fn receipt(&mut self, id: &str, v: &Value) -> Option<Value> {
+        let t = self.items.get_mut(id).filter(|t| !t.incoming)?;
+        t.moved = Instant::now();
+        let saved = match v["state"].as_str()? {
+            "done" => true,
+            "failed" => false,
+            _ => return None,
+        };
+        let code = (!saved).then(|| match v["code"].as_str() {
+            Some("storage") => "storage",
+            _ => "lost",
+        });
+        Some(
+            json!({"type":"transfer","id":id,"name":t.name,"size":t.size,"sent":if saved { t.size } else { 0 },"direction":"outgoing","state":v["state"],"saved":saved,"code":code}),
+        )
+    }
     pub fn name(&self, id: &str) -> Option<&str> {
         self.items.get(id).map(|t| t.name.as_str())
     }
@@ -270,6 +287,8 @@ pub async fn file(
 ) -> Result<Response, Code> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
     let bad = Code::RANGE_NOT_SATISFIABLE;
+    // The phone says so when it will tell how saving went. An early one does not, and then reading it all has to do.
+    let receipt = h.contains_key("tandem-receipt");
     let (mut fd, size, offset, write, _guard) = {
         let s = shared.lock().unwrap();
         let id = user(&s, &h, peer.ip().is_loopback())?;
@@ -357,7 +376,7 @@ pub async fn file(
                         return Err(std::io::ErrorKind::TimedOut.into());
                     }
                     t.moved = Instant::now();
-                    let news = (!t.incoming && (pos == size || pos % (1 << 20) < n as u64)).then(|| json!({"type":"transfer","id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size{"done"}else{"active"}}));
+                    let news = (!t.incoming && (pos == size || pos % (1 << 20) < n as u64)).then(|| json!({"type":"transfer","id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size&&!receipt{"done"}else{"active"}}));
                     if let Some(news) = news {
                         s.emit(crate::state::Event::Desktop(news))
                     }
@@ -426,7 +445,7 @@ pub async fn file(
     }
     t.sent = pos;
     let peer = t.peer.clone();
-    let msg = json!({"type":"transfer","id":k,"name":t.name,"size":size,"sent":pos,"direction":if t.incoming{"incoming"}else{"outgoing"},"state":if pos==size{"done"}else{"active"}});
+    let msg = json!({"type":"transfer","id":k,"name":t.name,"size":size,"sent":pos,"direction":if t.incoming{"incoming"}else{"outgoing"},"state":if pos==size&&t.incoming{"done"}else{"active"}});
     for (&dest, user) in &s.link.routes {
         if user == "local" || user == &peer {
             s.direct(dest, msg.clone())
@@ -496,6 +515,30 @@ fn a_slow_transfer_goes_on_and_a_quiet_one_ends() {
     s.clean();
     assert!(s.allowed("slow-transfer", "p"));
     assert!(!s.allowed("quiet-transfer", "p"))
+}
+#[test]
+fn only_the_phone_that_got_a_file_can_say_it_is_saved() {
+    let mut s = Store::default();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture");
+    std::fs::write(&path, b"1").unwrap();
+    let v = json!({"transfer_id":"outgoing-file","name":"abc","size":1});
+    s.offer("p", &v, false, Some(path)).unwrap();
+    let said = |s: &mut Store, v: Value| s.receipt("outgoing-file", &v);
+    let done = said(&mut s, json!({"state":"done","name":"<other>","size":9})).unwrap();
+    assert_eq!((&done["name"], &done["size"]), (&json!("abc"), &json!(1)));
+    assert_eq!(done["saved"], true);
+    let full = said(&mut s, json!({"state":"failed","code":"storage"})).unwrap();
+    assert_eq!(
+        (&full["saved"], &full["code"]),
+        (&json!(false), &json!("storage"))
+    );
+    assert_eq!(
+        said(&mut s, json!({"state":"failed","code":"else"})).unwrap()["code"],
+        "lost"
+    );
+    assert!(said(&mut s, json!({"state":"active"})).is_none());
+    assert!(!s.allowed("outgoing-file", "another"))
 }
 #[test]
 fn offers() {

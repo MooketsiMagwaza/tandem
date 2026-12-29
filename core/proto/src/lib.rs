@@ -115,6 +115,10 @@ pub enum Client {
         size: u64,
         state: String,
         direction: String,
+        #[serde(default)]
+        saved: bool,
+        #[serde(default)]
+        code: Option<String>,
     },
     TransferCancel {
         id: String,
@@ -425,6 +429,10 @@ pub enum Server {
         size: u64,
         state: String,
         direction: String,
+        #[serde(default)]
+        saved: bool,
+        #[serde(default)]
+        code: Option<String>,
     },
     TransferCancel {
         id: String,

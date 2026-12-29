@@ -119,6 +119,10 @@ Events, relayed to the other side: `{"type":"call","call":{"state":"ringing|acti
 `{"type":"message","thread_id","message":{...}}`, `{"type":"controls","source","volume_media","volume_ring","dnd"}`,
 `{"type":"transfer","id","name","sent","size","state":"offered|active|done|failed|cancelled","direction"}`, `{"type":"transfer_cancel","id"}`.
 
+**Saved, or not.** A file for the phone is `done` when the phone has saved it, not when the last byte has left. The phone answers `offer_file` with `{"receipt":true}`, sends the header `Tandem-Receipt: 1` when it fetches,
+and at the end sends `transfer` with `done`, or `failed` and a `code`: `storage` when it could not write the file, `lost` when it did not all arrive. The service passes that on with `saved` true or false. The name and size stay those
+of the offer. An early phone app does none of this. For that one the service says `done` once everything was read, without `saved`.
+
 ### Blobs and files
 Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSocket.
 - `PUT /v1/blob/<hash>` and `GET /v1/blob/<hash>`, bearer token. Checked against the hash, 20 MiB each, held in memory only (128 MiB, least recently used out,

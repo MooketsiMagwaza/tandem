@@ -72,7 +72,7 @@ Only fixes, all found by reading the code again.
 
 A bell tells the other side something.
 
-- [ ] A receipt when the other side has really saved a file, and a reason when it has not
+- [x] A receipt when the other side has really saved a file, and a reason when it has not
 - [x] The version of both sides on screen, with a note when they differ
 - [x] The window-size check runs on GitHub too
 
