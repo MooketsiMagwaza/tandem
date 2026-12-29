@@ -149,6 +149,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`android/`](android) | The phone app | Kotlin, Jetpack Compose |
 | [`protocol/`](protocol) | What they say to each other | JSON over a WebSocket |
 | [`video/`](video) | The film at the top | Remotion, three.js |
+| [`site/`](site) | The website | Astro |
 
 ## Known limitations
 

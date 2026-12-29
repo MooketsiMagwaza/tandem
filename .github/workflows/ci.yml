@@ -81,3 +81,14 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci
       - run: npm run check
+  site:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: site } }
+    env: { ASTRO_TELEMETRY_DISABLED: 1, CHROMIUM: google-chrome }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
