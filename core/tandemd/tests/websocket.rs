@@ -43,6 +43,19 @@ async fn read(s: &mut Socket, kind: &str) -> Value {
     .await
     .unwrap()
 }
+/// The code the service hangs up with.
+async fn closed(s: &mut Socket) -> u16 {
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while let Some(Ok(frame)) = s.next().await {
+            if let Message::Close(Some(frame)) = frame {
+                return u16::from(frame.code);
+            }
+        }
+        0
+    })
+    .await
+    .unwrap()
+}
 fn hook(dir: &std::path::Path, port: u16) -> Child {
     let mut c = Command::new(BIN)
         .env("XDG_STATE_HOME", dir)
@@ -218,6 +231,9 @@ async fn protocol() {
     assert!(http("PUT", &url, "Content-Type: image/png\r\n", &bytes).starts_with(b"HTTP/1.1 200"));
     assert!(http("HEAD", &url, "", &[]).starts_with(b"HTTP/1.1 200"));
     assert!(http("GET", &url, "", &[]).ends_with(&bytes));
+    // Says nothing for too long. That is not a refusal, and the same pairing works right after.
+    let mut late = connect_async(&endpoint).await.unwrap().0;
+    assert_eq!(closed(&mut late).await, 4408);
     let mut phone = connect_async(&endpoint).await.unwrap().0;
     send(&mut phone,json!({"type":"hello","client":"phone","token":pair["token"],"protocol":1,"can_approve":true})).await;
     read(&mut phone, "welcome").await;
@@ -508,17 +524,11 @@ async fn protocol() {
     )
     .await;
     while read(&mut desk, "devices").await["devices"] != json!([]) {}
-    let closed = tokio::time::timeout(Duration::from_secs(3), async {
-        while let Some(Ok(frame)) = phone.next().await {
-            if let Message::Close(Some(frame)) = frame {
-                return u16::from(frame.code);
-            }
-        }
-        0
-    })
-    .await
-    .unwrap();
-    assert_eq!(closed, 4403);
+    assert_eq!(closed(&mut phone).await, 4403);
+    // It stays out when it comes back with the pairing it had.
+    let mut again = connect_async(&endpoint).await.unwrap().0;
+    send(&mut again,json!({"type":"hello","client":"phone","token":pair["token"],"protocol":1,"can_approve":true})).await;
+    assert_eq!(closed(&mut again).await, 4401);
     // What a forgotten phone last said goes with it. A window opened later is told nothing of it.
     let mut later = connect_async(&endpoint).await.unwrap().0;
     send(

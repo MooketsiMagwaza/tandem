@@ -175,6 +175,8 @@ fun Obj.approvable(now: Long): Boolean {
         ("truncated" !in this || flag("truncated")==false)
 }
 
+/** Whether the laptop took the pairing away. A service from before 4408 also says 4401 when a hello came too late, so once is not enough. */
+fun removed(status: Int, refusals: Int) = status==4403 || status==4401 && refusals>1
 fun retry(attempt: Int) = min(30000L,1000L shl attempt.coerceIn(0,5))
 fun quiet(hour: Int, start: Int, end: Int) =
     if (start <= end) hour in start until end else hour >= start || hour < end

@@ -97,30 +97,30 @@ async fn close(ws: &mut WebSocket, code: u16) {
     .await;
 }
 async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
-    let hello = timeout(Duration::from_secs(5), ws.recv())
-        .await
-        .ok()
-        .flatten()
-        .and_then(Result::ok)
-        .and_then(|frame| {
-            let Message::Text(data) = frame else {
-                return None;
-            };
-            let Client::Hello {
-                token,
-                client,
-                protocol: 1,
-                can_approve,
-            } = serde_json::from_str(&data).ok()?
-            else {
-                return None;
-            };
-            let s = shared.lock().unwrap();
-            Some((
-                auth::identify(&s.local, &s.devices, &token, local, &client)?,
-                can_approve,
-            ))
-        });
+    // Too late is not the same as refused: a phone on a slow network still has a good pairing.
+    let Ok(first) = timeout(Duration::from_secs(5), ws.recv()).await else {
+        close(&mut ws, 4408).await;
+        return None;
+    };
+    let hello = first.and_then(Result::ok).and_then(|frame| {
+        let Message::Text(data) = frame else {
+            return None;
+        };
+        let Client::Hello {
+            token,
+            client,
+            protocol: 1,
+            can_approve,
+        } = serde_json::from_str(&data).ok()?
+        else {
+            return None;
+        };
+        let s = shared.lock().unwrap();
+        Some((
+            auth::identify(&s.local, &s.devices, &token, local, &client)?,
+            can_approve,
+        ))
+    });
     let Some((id, can)) = hello else {
         close(&mut ws, 4401).await;
         return None;
