@@ -679,8 +679,9 @@ export function phoneLink(state, demo, send, go) {
       board({ id, state: 'cancelled' })
     },
     text: async (text) => {
-      const ok = await run('clipboard', { text })
-      if (ok) say('It’s on your phone’s clipboard')
+      const peer = phone
+      const ok = await run('chat_text', { text })
+      if (ok && peer === phone && (demo || state.phone?.online)) page2.message(text, true)
       return ok
     },
     clipboard: () => sync(),
@@ -795,6 +796,12 @@ export function phoneLink(state, demo, send, go) {
     board({ id: m.id, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction })
   }
   function update(m) {
+    if (m.type === 'chat_text') {
+      const ok = m.device_id === phone && !reason('files') && typeof m.text === 'string'
+      if (ok) page2.message(m.text, false)
+      send('result', { req: m.req, ok, ...(!ok && { code: 'offline' }) })
+      return
+    }
     if (m.type === 'clipboard') {
       // The switch used to be kept here. Whoever had turned it on keeps it.
       if (localStorage.autoClip === 'true' && !m.auto) send('set_clipboard', { auto: true })
@@ -812,6 +819,7 @@ export function phoneLink(state, demo, send, go) {
     // Another phone took over: what is on screen was said by the one before.
     const other = m.type === 'phone' && m.device_id && phone && m.device_id !== phone
     if (m.type === 'phone' && m.device_id) phone = m.device_id
+    if (other || m.type === 'offline' || (m.type === 'phone' && !m.online)) page2.clear()
     if (other) caps = {}
     if (m.type === 'phone' && (!m.online || other)) {
       thread = media = call = null

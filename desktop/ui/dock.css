@@ -880,3 +880,38 @@ nav button.busy svg {
   text-align: center;
   justify-content: center;
 }
+
+#files .thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100px;
+  max-height: 38vh;
+  overflow-y: auto;
+}
+#files .bubble {
+  background: var(--card);
+  color: var(--ink);
+  padding: 12px 16px;
+  border-radius: 20px 20px 20px 5px;
+  align-self: flex-start;
+  max-width: 86%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#files .bubble.mine {
+  align-self: flex-end;
+  border-radius: 20px 20px 5px;
+  background: var(--field);
+  color: var(--fink);
+}
+#files .bubble strong, #files .bubble label { display: block; }
+#files .bubble strong { font-size: 12px; margin-bottom: 4px; }
+#files .picks[hidden] { display: none; }
+#files .words {
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+}
+#files .attach { font-size: 24px; width: 46px; height: 46px; padding: 0; }
+#files .sendside { min-width: 0; }

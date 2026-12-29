@@ -24,13 +24,14 @@ export function filesPage(does) {
   root.innerHTML = `
     <div class="sendside">
       <div class="target"><canvas data-orb="breathing" data-key="target"></canvas><div><strong></strong><p></p></div></div>
-      <div class="picks"></div>
+      <div class="thread" role="log" aria-label="Messages between devices"></div>
       <div class="drop"><p>Drop files here</p></div>
       <div class="queue"></div>
-      <form class="words" hidden><textarea rows="3" placeholder="Write or paste something" maxlength="16000"></textarea><button class="chip go">Send text</button></form>
+      <div class="picks" hidden></div>
+      <form class="words"><button type="button" class="chip attach" aria-label="Attachments" aria-expanded="false">+</button><textarea rows="2" placeholder="Message" maxlength="16000"></textarea><button class="chip go">Send</button></form>
       <button class="chip go sendall" hidden></button>
     </div>
-    <div class="moves"><h3>Transfers</h3><div class="rows"></div><p class="none">Nothing yet. What you send and what your phone sends shows up here.</p><button class="chip folder">Open the folder</button></div>`
+    <div class="moves"><h3>Transfers</h3><div class="rows"></div><p class="none">Drop a file here or attach one with +.</p><button class="chip folder">Open the folder</button></div>`
   const q = (s) => root.querySelector(s)
   function choose(folder) {
     const input = make('input')
@@ -43,23 +44,63 @@ export function filesPage(does) {
   for (const [k, name, act] of [
     ['page', 'Files', () => choose(false)],
     ['folder', 'Folder', () => choose(true)],
-    ['text', 'Text', () => ((q('.words').hidden = !q('.words').hidden), q('textarea').focus())],
+    ['text', 'Checklist', () => {
+      const box = q('textarea')
+      box.value = box.value.split('\n').map(line => /^[☐☑] /.test(line) ? line : '☐ ' + line).join('\n')
+      box.focus()
+    }],
     ['clip', 'Clipboard', () => does.clipboard()],
   ]) {
     const b = make('button', 'pick')
     b.innerHTML = path(k)
     b.append(make('span', '', name))
-    b.onclick = act
+    b.onclick = () => {
+      q('.attach').click()
+      act()
+    }
     q('.picks').append(b)
   }
   q('.drop').onclick = () => choose(false)
   q('.folder').onclick = () => does.open()
+  const thread = q('.thread')
+  function message(text, mine) {
+    const bubble = make('div', mine ? 'bubble mine' : 'bubble')
+    bubble.append(make('strong', '', mine ? 'You' : 'Phone'))
+    for (const line of text.split('\n')) {
+      if (/^[☐☑] /.test(line)) {
+        const item = make('label'), mark = make('input')
+        mark.type = 'checkbox'
+        mark.checked = line.startsWith('☑')
+        item.append(mark, document.createTextNode(line.slice(2)))
+        bubble.append(item)
+      } else bubble.append(make('div', '', line || ' '))
+    }
+    thread.append(bubble)
+    if (thread.childElementCount > 60) thread.firstElementChild.remove()
+    thread.scrollTop = thread.scrollHeight
+  }
+  function clear() {
+    thread.replaceChildren()
+    q('textarea').value = ''
+    q('.picks').hidden = true
+    q('.attach').setAttribute('aria-expanded', 'false')
+    queue.length = 0
+    draw()
+  }
+  q('.attach').onclick = () => {
+    q('.picks').hidden = !q('.picks').hidden
+    q('.attach').setAttribute('aria-expanded',String(!q('.picks').hidden))
+  }
   q('.words').onsubmit = async (e) => {
     e.preventDefault()
-    const text = q('textarea').value
-    if (text.trim() && (await does.text(text))) {
-      q('textarea').value = ''
-      q('.words').hidden = true
+    const box = q('textarea'), text = box.value
+    if (!text.trim() || box.disabled) return
+    box.disabled = true
+    try {
+      if (await does.text(text)) box.value = ''
+    } finally {
+      box.disabled = false
+      box.focus()
     }
   }
   q('.sendall').onclick = () => {
@@ -138,5 +179,5 @@ export function filesPage(does) {
     $('nav [data-tab=files]')?.classList.toggle('busy', busy)
   }
   draw()
-  return { draw, show, add }
+  return { draw, show, add, message, clear }
 }
