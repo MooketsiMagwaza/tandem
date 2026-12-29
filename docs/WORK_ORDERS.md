@@ -37,3 +37,10 @@ The earlier pairing update was installed on a Galaxy with the development signin
 | 12 | GitHub issues | Copy each open order into an issue once the repository exists. Include the build identifier and test outcome. |
 | 13 | Terminal input | Try btop, Codex and Claude on the paired laptop. Cancel dictation before sending. Ensure no audio or transcript lands in logs. |
 | 14 | Project page | Check the demo and setup link on desktop and mobile. Replace the build button with verified downloads after publication. |
+
+
+## Local artifacts
+
+Both Linux binaries compiled in release mode. The 0.1.0 amd64 package built offline in a Debian container. Its two executables resolved all linked libraries, the service opened its help screen and the user unit points to the packaged service. A fresh system install and uninstall are outstanding.
+
+The ARM64 APK passed signature verification with the development certificate. The checksums in `dist/SHA256SUMS` cover the local APK and Debian package. The public signing key and GitHub jobs still need verification. Update the laptop service, desktop and phone together to try device messages.
