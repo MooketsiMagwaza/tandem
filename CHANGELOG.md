@@ -28,6 +28,7 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 - Install on Arch with the `PKGBUILD` in `packaging/arch`.
 - `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
 - Day also shows network and power, for up to 7 days. Readings saved earlier are kept.
+- With two phones paired, a ring or a copied text only goes to the phone it was meant for, and Files says which phone a file came from or went to.
 - See the version on both sides under Look. If they differ, it says which one to update. `tandemd --version` prints the laptop's.
 
 ### Privacy and controls
