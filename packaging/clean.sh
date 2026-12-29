@@ -27,7 +27,10 @@ for _ in $(seq 30); do as 'test -S $XDG_RUNTIME_DIR/bus' && break; sleep 1; done
 as 'git config --version >/dev/null 2>&1 || true
 printf "[url \"file:///source\"]\n\tinsteadOf = https://github.com/MooketsiMagwaza/tandem.git\n[safe]\n\tdirectory = *\n" > ~/.gitconfig'
 if [ "$kind" = arch ]; then
-    as 'mkdir get && cp /source/packaging/arch/* get && cd get && makepkg -si --noconfirm && systemctl --user enable --now tandemd'
+    as 'mkdir get && cp /source/packaging/arch/* get && cd get
+# makepkg does not read the settings above by itself.
+export MAKEPKG_GIT_CONFIG=$HOME/.gitconfig
+makepkg -si --noconfirm && systemctl --user enable --now tandemd'
 else
     # What a person answers with yes.
     podman exec "$box" sh -c "echo 'APT::Get::Assume-Yes \"true\";' > /etc/apt/apt.conf.d/yes"
