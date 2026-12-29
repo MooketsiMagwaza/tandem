@@ -130,6 +130,15 @@ const rank = (v) => {
   const [major = 0, minor = 0, patch = 0, candidate = 1e6] = String(v).match(/\d+/g)?.map(Number) ?? []
   return [major, minor, patch, candidate]
 }
+/** When a phone last told the laptop something. A phone can be connected and still be quiet. */
+export function fresh(device, now = Date.now()) {
+  const on = device.online ? 'Online' : 'Offline'
+  if (device.seen_at == null) return device.online ? on : 'Not connected yet'
+  const m = Math.floor((now - device.seen_at) / 60000)
+  if (m < 2) return device.online ? 'Online, up to date' : 'Offline, up to date until just now'
+  const age = m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' days'
+  return `${on}, last up to date ${age} ago`
+}
 /** What to say about the two versions. A phone that is away says nothing about its own. */
 export function versions(laptop, phone) {
   if (!laptop.online) return { text: '', note: '' }

@@ -217,13 +217,24 @@ impl State {
     pub fn clipboard(&self) -> Value {
         json!({"type":"clipboard","auto":self.dir.join("clipboard.auto").exists()})
     }
+    /// Written down now and then, so that a crash or an empty battery does not lose it.
+    fn note_seen(&mut self, id: &str) {
+        let at = now();
+        if let Some(d) = self.devices.iter_mut().find(|d| d.id == id)
+            && d.seen_at.is_none_or(|old| at - old >= 600_000)
+        {
+            d.seen_at = Some(at);
+            let _ = self.save();
+        }
+    }
     pub fn device_list(&self) -> Value {
         let devices: Vec<_> = self
             .devices
             .iter()
             .map(|d| {
                 let t = self.terminal(&d.id);
-                json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":d.seen_at,"terminal":t["state"],"check":t["check"]})
+                let seen = self.phones.get(&d.id).and_then(|p| p.seen).max(d.seen_at);
+                json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":seen,"terminal":t["state"],"check":t["check"]})
             })
             .collect();
         json!({"type":"devices","devices":devices})
@@ -327,6 +338,7 @@ impl State {
                 p.received = Some(Instant::now());
                 p.phone = Some(phone);
                 p.seen = Some(now());
+                self.note_seen(id);
                 self.emit(Event::Phone)
             }
             PhoneNotifications { notifications } if !local => {

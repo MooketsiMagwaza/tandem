@@ -511,6 +511,12 @@ async fn protocol() {
             break;
         }
     }
+    // When it last reported is known while it is connected, and is on disk already in case this ends badly.
+    send(&mut desk, json!({"type":"devices"})).await;
+    let list = read(&mut desk, "devices").await;
+    assert!(list["devices"][0]["seen_at"].is_i64());
+    let kept: Value = serde_json::from_slice(&fs::read(dir.join("devices.json")).unwrap()).unwrap();
+    assert!(kept[0]["seen_at"].is_i64(), "{kept}");
     send(&mut desk, json!({"type":"set_away","mode":"off"})).await;
     read(&mut desk, "away").await;
     assert!(
