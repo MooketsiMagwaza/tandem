@@ -97,12 +97,19 @@ impl State {
                 {
                     return Some(fail(&req, "gone"));
                 }
+                if v["action"] == "chat_text"
+                    && !v["text"]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && s.len() <= 16000)
+                {
+                    return Some(fail(&req, "bad_request"));
+                }
                 let feature = match v["action"].as_str().unwrap_or("") {
                     "notification_action" | "notification_dismiss" => "notifications",
                     "threads" | "messages" | "send_message" => "messages",
                     "call_log" | "call" | "dial" => "calls",
                     "photo" | "photos" => "photos",
-                    "offer_file" => "files",
+                    "offer_file" | "chat_text" => "files",
                     "ring" => "ring",
                     a @ ("media" | "volume" | "clipboard" | "dnd") => a,
                     _ => return Some(fail(&req, "bad_request")),
@@ -123,7 +130,7 @@ impl State {
                 {
                     return Some(fail(&req, "not_allowed"));
                 }
-                if feature == "files"
+                if v["action"] == "offer_file"
                     && let Err(e) = self.link.files.offer(&peer, &v, false, path)
                 {
                     return Some(fail(&req, e));
@@ -143,7 +150,7 @@ impl State {
                     }
                 }
             }
-            "result" if !local => {
+            "result" => {
                 let wire = req.as_str()?;
                 self.expire_routes();
                 if self.link.pending.get(wire)?.0 != id {
@@ -175,6 +182,36 @@ impl State {
             "laptop_do" if !local || v["action"] == "media" => {
                 if self.demo {
                     return Some(fail(&req, "not_allowed"));
+                }
+                if v["action"] == "chat_text" {
+                    if self.dir.join("files.off").exists() || self.current().is_none_or(|c| c != id)
+                    {
+                        return denied();
+                    }
+                    let Some(text) = v["text"]
+                        .as_str()
+                        .filter(|s| !s.trim().is_empty() && s.len() <= 16000)
+                    else {
+                        return Some(fail(&req, "bad_request"));
+                    };
+                    let Some((&desktop, _)) =
+                        self.link.routes.iter().find(|(_, user)| *user == "local")
+                    else {
+                        return Some(fail(&req, "offline"));
+                    };
+                    self.expire_routes();
+                    if self.link.pending.len() >= 256 {
+                        return Some(fail(&req, "too_large"));
+                    }
+                    let wire = auth::secret();
+                    self.link
+                        .pending
+                        .insert(wire.clone(), ("local".into(), key, req, Instant::now()));
+                    self.direct(
+                        desktop,
+                        json!({"type":"chat_text","device_id":id,"req":wire,"text":text}),
+                    );
+                    return None;
                 }
                 if v["action"] == "offer_file" {
                     if self.dir.join("files.off").exists() {
@@ -214,7 +251,7 @@ impl State {
                     }
                 }
             }
-            "phone_do" | "laptop_do" | "result" | "capabilities" | "message" | "call" | "media"
+            "phone_do" | "laptop_do" | "capabilities" | "message" | "call" | "media"
             | "controls" => return denied(),
             _ => return None,
         }

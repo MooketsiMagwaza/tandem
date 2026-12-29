@@ -158,6 +158,7 @@ internal fun pasted(raw: String) = raw.replace("\r\n","\n").replace('\r','\n').f
     var asking by remember { mutableStateOf<String?>(null) }
     var commands by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
+    LaunchedEffect(link.voice) { if (link.voice) { speaking = true; link.voice = false } }
     val scope = rememberCoroutineScope()
     LaunchedEffect(emulator,p.ground) { emulator.applyColorScheme(ansi(p.ground==2),p.ink.toArgb(),p.bg.toArgb()) }
     fun paste() {

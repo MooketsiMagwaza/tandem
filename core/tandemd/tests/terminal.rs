@@ -44,6 +44,8 @@ fn service(path: &str) -> Service {
     let dir = tempfile::tempdir().unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tandemd"))
         .env("HOME", dir.path())
+        // tmux also reads the user's configuration outside HOME on XDG desktops.
+        .env("XDG_CONFIG_HOME", dir.path())
         .env("XDG_STATE_HOME", dir.path())
         .env("TMUX_TMPDIR", dir.path())
         .env("PATH", path)

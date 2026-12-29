@@ -198,7 +198,18 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
                 })
         } catch (_: RuntimeException) { stop("failed") }
     }
+    var voice by mutableStateOf(false)
+    private val shortcut = VoiceShortcut()
     private fun type(bytes: ByteArray) {
+        if (shortcut.consume(bytes)) {
+            // The agent already echoed the shortcut. Erase only those six ASCII characters.
+            forward(ByteArray(6) { 127 })
+            main.post { if (phase==Phase.Open) voice = true }
+            return
+        }
+        forward(bytes)
+    }
+    private fun forward(bytes: ByteArray) {
         fake?.type(bytes)
         // The laptop takes up to 64 KiB at a time.
         if (phase==Phase.Open) for (at in bytes.indices step 32768) socket?.send(bytes.toByteString(at,minOf(32768,bytes.size-at)))
@@ -211,6 +222,8 @@ class TerminalLink(private val app: Tandem,private val client: OkHttpClient) {
     }
     /** [why] is null when the person closed it themselves. */
     fun stop(why: String?) {
+        voice = false
+        shortcut.reset()
         signing?.also { signing = null; it.cancel() }
         socket?.close(1000,null)
         socket = null
@@ -272,5 +285,26 @@ class FakeShell(private val show: (String)->Unit) {
         "ls" -> "\u001b[1;34msrc\u001b[0m  \u001b[1;34mtests\u001b[0m  package.json  README.md\r\n"
         "test" -> " \u001b[32m✓\u001b[0m signs in\r\n \u001b[32m✓\u001b[0m wrong password\r\n \u001b[31m✗\u001b[0m expired link\r\n\r\n32 passed, 2 failed\r\n"
         else -> "This is a demo, so nothing ran.\r\n"
+    }
+}
+
+// Track only a prefix of the shortcut, never the rest of a command or a pasted script.
+internal class VoiceShortcut {
+    private val command = "/voice"
+    private var matched = 0
+    fun reset() { matched = 0 }
+    fun consume(bytes: ByteArray): Boolean {
+        for (b in bytes) {
+            when (val c = b.toInt().toChar()) {
+                '\r','\n' -> {
+                    val open = matched == command.length && bytes.size == 1
+                    reset()
+                    if (open) return true
+                }
+                '\u007f','\b' -> if (matched > 0) matched--
+                else -> matched = if (command.getOrNull(matched) == c.lowercaseChar()) matched+1 else -1
+            }
+        }
+        return false
     }
 }

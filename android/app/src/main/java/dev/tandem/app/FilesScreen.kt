@@ -1,6 +1,8 @@
 package dev.tandem.app
 
 import android.content.Intent
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.selection.SelectionContainer
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -52,15 +54,23 @@ fun Transfer.note(): String {
     val p = palette.current
     val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
     val files = app.link.files
-    var writing by remember { mutableStateOf(false) }
-    var words by remember { mutableStateOf("") }
+    var attach by remember { mutableStateOf(false) }
+    var checklist by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val scroll = rememberLazyListState()
+    LaunchedEffect(files.messages.size,files.messages.lastOrNull()) {
+        if (files.messages.isNotEmpty()) scroll.scrollToItem(scroll.layoutInfo.totalItemsCount.coerceAtLeast(1)-1)
+    }
+    var words by remember(app.host) { mutableStateOf("") }
     app.revision
     val ready = app.feed.online && (app.demo || app.link.on("files"))
-    LazyColumn(Modifier.fillMaxSize().background(p.bg),contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=28.dp),
+    Column(Modifier.fillMaxSize().background(p.bg).imePadding()) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=28.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
             Row(fill.padding(top=18.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                T("Files",34,p.ink,600,Modifier.weight(1f),ls=-0.035f)
+                T("Messages",34,p.ink,600,Modifier.weight(1f),ls=-0.035f)
                 Chip("Done") { close() }
             }
         }
@@ -74,18 +84,6 @@ fun Transfer.note(): String {
                 }
             }
         }
-        item {
-            Row(fill,Arrangement.spacedBy(8.dp)) {
-                for ((name,act) in listOf<Pair<String,()->Unit>>("Files" to { activity?.pickFiles() },"Photos" to { activity?.pickPhotos() },
-                    "Text" to { writing = !writing },"Clipboard" to { files.shareClipboard() }))
-                    Box(Modifier.weight(1f).height(60.dp).panel(p.card,24).clickable { app.buzz(8); act() },Alignment.Center) { T(name,14,p.ink,600,lines=1) }
-            }
-        }
-        if (writing) item {
-            Field(words,{ words = it },"Write or paste something",lines=5)
-            Space(8)
-            Chip("Send text",true) { val problem = files.takesText(words); if (problem!=null) app.say(problem) else { files.shareText(words); words = ""; writing = false } }
-        }
         items(files.queue.toList(),{ "q"+it.uri }) { q ->
             Row(fill.animateItem().panel(p.card,22).padding(start=18.dp,end=6.dp).height(60.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { T(q.name,15,p.ink,500,lines=1); T(sized(q.size),13,p.dim,lines=1) }
@@ -98,9 +96,56 @@ fun Transfer.note(): String {
                 T("Send ${files.queue.size} ${if (files.queue.size==1) "file" else "files"}, ${sized(known)}",16,if (ready) p.fink else p.dim,600)
             }
         }
-        item { Section("Transfers") }
-        if (files.rows.isEmpty()) item { T("Nothing yet. What you send and what your laptop sends shows up here. You can also share to Tandem from any app.",15,p.dim) }
         items(files.rows.toList(),{ it.id }) { t -> Moving(t,files,Modifier.animateItem()) }
+        if (files.rows.isEmpty() && files.messages.isEmpty()) item {
+            T("Send a message to your laptop. Tap + for photos, files or a checklist.",15,p.dim,400,Modifier.padding(12.dp))
+        }
+        items(files.messages.toList()) { msg ->
+            Row(fill,horizontalArrangement=if (msg.mine) Arrangement.End else Arrangement.Start) {
+                Column(Modifier.fillMaxWidth(0.87f).panel(if (msg.mine) p.field else p.card,22).padding(16.dp)) {
+                    val ink = if (msg.mine) p.fink else p.ink
+                    T(if (msg.mine) "You" else "Laptop",13,ink,600)
+                    if (msg.text.startsWith("☐ ") || msg.text.startsWith("☑ ")) {
+                        for (line in msg.text.lines()) {
+                            if (line.startsWith("☐ ") || line.startsWith("☑ ")) {
+                                var checked by remember(msg,line) { mutableStateOf(line.startsWith("☑ ")) }
+                                T((if (checked) "☑ " else "☐ ")+line.drop(2),16,ink,400,
+                                    fill.clickable { checked = !checked }.padding(vertical=6.dp))
+                            } else T(line,16,ink)
+                        }
+                    } else SelectionContainer { T(msg.text,16,ink,lines=Int.MAX_VALUE) }
+                }
+            }
+        }
+    }
+    Column(fill.padding(horizontal=14.dp,vertical=8.dp),Arrangement.spacedBy(8.dp)) {
+        if (attach) Row(fill.horizontalScroll(rememberScrollState()),Arrangement.spacedBy(6.dp)) {
+            Chip("Photos") { attach=false; activity?.pickPhotos() }
+            Chip("Files") { attach=false; activity?.pickFiles() }
+            Chip("Clipboard") { attach=false; files.shareClipboard() }
+            Chip("Checklist") { attach=false; checklist = !checklist }
+        }
+        if (checklist) T("One task per line. Tap to return to text.",14,p.dim,400,Modifier.clickable { checklist=false })
+        Row(fill,Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).panel(p.chip,24).clickable(onClickLabel="Attachments") { attach = !attach },Alignment.Center) {
+                T(if (attach) "×" else "+",25,p.ink,500)
+            }
+            Field(words,{ if (!sending && it.length<=16000) words=it },if (checklist) "One task per line" else "Message",Modifier.weight(1f),lines=5)
+            val canSend = ready && words.isNotBlank() && !sending
+            Chip(if (sending) "Sending" else "Send",canSend) {
+                if (canSend) {
+                    val text = if (checklist) words.lines().filter { it.isNotBlank() }.joinToString("\n") { "☐ "+it.trim() } else words
+                    sending = true
+                    scope.launch {
+                        try {
+                            if (files.sendMessage(text)) { words=""; checklist=false; attach=false }
+                        } finally { sending=false }
+                    }
+                }
+            }
+        }
+        T("Messages clear when you disconnect.",12,p.dim)
+    }
     }
 }
 @Composable private fun Moving(t: Transfer,files: Files,m: Modifier) {

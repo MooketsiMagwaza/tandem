@@ -1,9 +1,11 @@
 # Contributing
 
-Thank you for looking. Small, finished changes are the easiest to say yes to.
+Public issues are open to bug reports and feature requests. For vulnerabilities, follow the [security policy](SECURITY.md).
+
+By submitting a contribution, you agree to license it under the [MIT License](LICENSE). Include the source and license for any third-party assets.
 
 1. Open an issue first if the change is more than a fix.
-2. Branch from `develop`: `feat/…`, `fix/…`, `docs/…`.
+2. Fork the repository and branch from `develop`. Use a short name such as `fix/resume-upload` or `docs/pairing`.
 3. Run the checks in [docs/TESTING.md](docs/TESTING.md) for the parts you touched.
 4. Open a pull request into `develop`, with a picture if anything looks different.
 
