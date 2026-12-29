@@ -146,7 +146,9 @@ const lights: Light[] = [
 	{at: 334, take: 24, box: [6, 242, 348, 384]}, // what is pulled up, and the way it goes
 	{at: 440, take: 24, box: null},
 	{at: 480, take: 0, box: [6, 120, 348, 296]}, // both plans
-	{at: 566, take: 22, box: [8, 120, 344, 140]}, // the agent that needs you
+	{at: 566, take: 12, box: null}, // the list scrolls
+	{at: 606, take: 20, box: [8, 120, 344, 140]}, // the agent that needs you
+	{at: 660, take: 0, box: null}, // its page opens
 	{at: 684, take: 20, box: [8, 378, 344, 116]}, // what it wants to run
 	{at: 738, take: 16, box: [8, 486, 344, 76]}, // the button
 	{at: 810, take: 18, box: [0, 34, 360, 330]}, // back at work
