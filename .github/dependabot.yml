@@ -4,4 +4,5 @@ updates:
   - { package-ecosystem: cargo, directory: /desktop/src-tauri, target-branch: develop, schedule: { interval: monthly } }
   - { package-ecosystem: gradle, directory: /android, target-branch: develop, schedule: { interval: monthly } }
   - { package-ecosystem: npm, directory: /video, target-branch: develop, schedule: { interval: monthly } }
+  - { package-ecosystem: npm, directory: /site, target-branch: develop, schedule: { interval: monthly } }
   - { package-ecosystem: github-actions, directory: /, target-branch: develop, schedule: { interval: monthly } }
