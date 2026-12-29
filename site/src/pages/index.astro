@@ -6,6 +6,7 @@ import dayPicture from '../../../docs/images/phone-day.png'
 import home from '../../../docs/images/phone-home.png'
 import desktop from '../../../docs/images/desktop-home.png'
 import phone from '../../../docs/images/desktop-phone.png'
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const source = 'https://github.com/MooketsiMagwaza/tandem'
 const shows = [
   { picture: agents, alt: 'Plan usage and coding sessions on the phone', name: 'Who is working', text: 'Your Claude Code and Codex sessions, what each is doing, and how much of both plans is left.' },
@@ -32,6 +33,7 @@ const shows = [
       </div>
     </div>
     <div class="row">
+      <a class="btn" href={base + 'demo/'}>Use the laptop window</a>
       <a class="btn quiet" href="#install">Build and install</a>
     </div>
   </section>
