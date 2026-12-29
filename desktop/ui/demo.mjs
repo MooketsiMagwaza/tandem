@@ -195,6 +195,8 @@ export function simulation({ clamp, rnd, hash }) {
       mem: line(1, (busy, n) => 48 + (busy ? 24 : 0) + n * 7),
       temp: line(2, (busy, n) => 44 + (busy ? 26 : 0) + n * 8),
       battery: line(3, (_, n, i) => 100 - Math.abs(((i * 4.3) % 130) - 65) - n * 2),
+      net: line(4, (busy, n) => (busy ? 2.4e6 : 2e5) + n * n * 4e6),
+      power: line(5, (busy, n) => (busy ? 24 : 7) + n * 9),
       runs: runs.map(([a, b, i]) => ({
         tool: A[i].tool ?? 'claude', title: A[i].t, start: start + a * step_ms, end: b == null ? null : start + b * step_ms,
       })),

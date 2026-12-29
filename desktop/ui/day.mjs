@@ -1,5 +1,5 @@
 import { $, I, clamp, dot, fit, ic } from './common.mjs'
-import { dayView, names, shortly, stage, toolName } from './figures.mjs'
+import { ceiling, dayView, figure, names, shortly, stage, toolName } from './figures.mjs'
 import { mark } from './plans.mjs'
 
 const el = (tag, cls, text) => {
@@ -8,11 +8,11 @@ const el = (tag, cls, text) => {
   if (text != null) e.textContent = text
   return e
 }
-const series = ['CPU', 'Memory', 'Temp', 'Battery'],
-  signs = ['%', '%', '°', '%'],
+const series = ['CPU', 'Memory', 'Temp', 'Battery', 'Network', 'Power'],
+  signs = ['%', '%', '°', '%', ' MB/s', ' W'],
   spans = { 6: '6 hours', 24: '24 hours', 168: '7 days' }
 
-/** The laptop over the last hours: four readings under one cursor, and what the agents did meanwhile. */
+/** The laptop over the last hours: six readings under one cursor, and what the agents did meanwhile. */
 export function day(state, send, sample) {
   let k = 0,
     hours = 24,
@@ -41,7 +41,8 @@ export function day(state, send, sample) {
   }
   series.forEach((name, i) => {
     const b = el('button')
-    b.append(el('span', '', name), el('b'))
+    // Two short units fit beside the figure. These two do not, so they stand with the name.
+    b.append(el('span', '', i < 4 ? name : `${name},${signs[i]}`), el('b'))
     b.onclick = () => {
       k = i
       draw()
@@ -98,7 +99,7 @@ export function day(state, send, sample) {
       ink = css.getPropertyValue('--ink'),
       acc = css.getPropertyValue('--acc'),
       values = view.series[k],
-      top = k === 2 ? Math.max(100, ...values.filter((v) => v != null)) : 100
+      top = ceiling(k, values)
     for (let c = 0; c < 48; c++) {
       if (values[c] == null) continue
       const v = values[c] / top,
@@ -159,19 +160,21 @@ export function day(state, send, sample) {
       )
       return
     }
+    if (!view.kept(k)) k = 0
     const s = sel(),
       span = time(view.at(s)) + ' to ' + time(view.at(s + 1))
     ;[...reads.children].forEach((b, i) => {
       const v = view.series[i][s],
         n = b.lastChild
       b.setAttribute('aria-pressed', i === k)
-      n.textContent = v != null ? Math.round(v) + signs[i] : view.covered(i) ? 'No reading' : 'No sensor'
+      b.hidden = !view.kept(i)
+      n.textContent = v != null ? figure(i, v) + (i < 4 ? signs[i] : '') : view.covered(i) ? 'No reading' : 'No sensor'
       n.className = v == null ? 'words' : ''
     })
     plot.querySelector('.head strong').textContent = series[k]
     plot.querySelector('.head span').textContent = span
     canvas.setAttribute('aria-valuenow', s)
-    canvas.setAttribute('aria-valuetext', `${span}, ${series[k]} ${reads.children[k].lastChild.textContent}`)
+    canvas.setAttribute('aria-valuetext', `${span}, ${series[k]} ${reads.children[k].lastChild.textContent}${k > 3 && view.series[k][s] != null ? signs[k] : ''}`)
     plot.querySelector('.hrs').replaceChildren(...[0, 16, 32, 47].map((i) => el('span', '', i === 47 ? 'Now' : time(view.at(i)))))
     back.disabled = s === 0
     on.disabled = s === 47
@@ -184,7 +187,7 @@ export function day(state, send, sample) {
         ['Highest', view.high(k)],
       ].map(([name, i]) => {
         const b = el('button')
-        b.append(el('span', '', name), el('b', '', i == null ? 'None' : Math.round(view.series[k][i]) + signs[k]), el('small', '', time(i == null ? null : view.at(i))))
+        b.append(el('span', '', name), el('b', '', i == null ? 'None' : figure(k, view.series[k][i]) + signs[k]), el('small', '', time(i == null ? null : view.at(i))))
         b.disabled = i == null
         b.onclick = () => pick(i)
         return b

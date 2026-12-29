@@ -110,7 +110,7 @@ The part that carries what you put in. One list of everything you sent between y
 ## 0.7 Gear: hold still
 
 - [ ] No new features. Updates, screen readers, keyboard and translations
-- [ ] Network and power over time
+- [x] Network and power over time
 - [ ] An Arch package
 
 ## 1.0

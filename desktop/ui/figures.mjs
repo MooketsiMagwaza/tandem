@@ -58,9 +58,15 @@ export function reported(limits, tool, now = Date.now()) {
   return age > 1800000 ? age : null
 }
 
+/** The top of a chart. Network and power have no natural end, so their own highest value is it. */
+export const ceiling = (k, values) => (k < 2 || k === 3 ? 100 : Math.max(k === 2 ? 100 : 1, ...values.filter((v) => v != null)))
+/** One figure on the Day page. Small amounts of network traffic are not rounded away. */
+export const figure = (k, v) => (k === 4 && v < 10 ? v.toFixed(1) : String(Math.round(v)))
+
 /** What the Day page shows, worked out from one history message. */
 export function dayView(h) {
-  const series = ['cpu', 'mem', 'temp', 'battery'].map((k) => Array.from({ length: 48 }, (_, i) => h?.[k]?.[i] ?? null))
+  const series = ['cpu', 'mem', 'temp', 'battery', 'net', 'power'].map((k) => Array.from({ length: 48 }, (_, i) => h?.[k]?.[i] ?? null))
+  series[4] = series[4].map((v) => (v == null ? null : v / 1e6))
   const runs = (h?.runs ?? []).filter((r) => r.start != null)
   const at = (i) => (h ? h.start + i * h.step_ms : null)
   const edge = (k, better) =>
@@ -74,6 +80,8 @@ export function dayView(h) {
       : []
   return {
     series,
+    /** An early service keeps no network or power. That is not the same as having no sensor. */
+    kept: (k) => k < 4 || Array.isArray(h?.[k === 4 ? 'net' : 'power']),
     runs,
     at,
     hours: h?.hours ?? (h ? h.step_ms / 75000 : null),
