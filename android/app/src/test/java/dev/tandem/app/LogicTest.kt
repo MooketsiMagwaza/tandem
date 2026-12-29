@@ -282,6 +282,13 @@ class LogicTest {
         assertEquals(4000L,v.worked("claude",10000))
         assertEquals(7500L,v.worked("codex",10000))
         assertNull(DayView(null).last)
+        // An early service keeps no network or power.
+        assertEquals(4,v.kept)
+        val more = DayView(parse("""{"start":0,"step_ms":1,"net":[2500000,null],"power":[]}"""))
+        assertEquals(6,more.kept)
+        assertEquals(listOf(2.5,null),more.series[4])
+        assertEquals(listOf(100.0,104.0,1.0,40.0),listOf(ceiling(0,listOf(3.0)),ceiling(2,listOf(104.0)),ceiling(4,listOf(0.2,null)),ceiling(5,listOf(40.0))))
+        assertEquals(listOf("0.2","24","8"),listOf(figure(4,0.24),figure(4,24.4),figure(5,7.6)))
         assertEquals("1 h 20 min",shortly(4_800_000))
     }
     @Test fun tilesAreKept() {

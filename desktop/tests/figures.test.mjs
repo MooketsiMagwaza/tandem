@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PATIENCE, dayView, mend, reported, shares, shortly, stage, swap, versions } from '../ui/figures.mjs'
+import { PATIENCE, ceiling, dayView, figure, mend, reported, shares, shortly, stage, swap, versions } from '../ui/figures.mjs'
 
 test('A lost link is given time before it is called offline', () => {
   assert.equal(stage({ online: true, lost: 0 }, 9e9), 'live')
@@ -45,6 +45,12 @@ test('Day keeps gaps, counts every run and never counts a minute twice', () => {
   assert.equal(v.worked('claude', 10000), 4000)
   assert.equal(v.worked('codex', 10000), 7500)
   assert.equal(dayView(null).last, null)
+  // An early service keeps no network or power.
+  assert.deepEqual([0, 4, 5].map(v.kept), [true, false, false])
+  const more = dayView({ start: 0, step_ms: 1, net: [2_500_000, null], power: [] })
+  assert.deepEqual([more.kept(4), more.kept(5), more.series[4][0], more.series[4][1]], [true, true, 2.5, null])
+  assert.deepEqual([ceiling(0, [3]), ceiling(2, [104]), ceiling(4, [0.2, null]), ceiling(5, [40])], [100, 104, 1, 40])
+  assert.deepEqual([figure(4, 0.24), figure(4, 24.4), figure(5, 7.6)], ['0.2', '24', '8'])
 })
 test('Nothing on Home is there twice, and nothing vanishes', () => {
   const metrics = ['batt', 'cpu', 'mem'],

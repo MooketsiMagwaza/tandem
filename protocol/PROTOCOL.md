@@ -43,7 +43,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool. `gone` means there is no conversation to read.
 - `{"type":"said","id","ok","code"}` answers `agent_say`: `no_way_in`, `answer_first`, `gone`, `not_allowed`, `bad_request`, `failed`
 - `{"type":"phone","device_id","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
-- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
+- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"net":[..],"power":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `net` in bytes a second both ways together, `power` in watts into or out of the battery (an early service sends neither), `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
 - `{"type":"decided","approval_id","decision":"allow|deny|expired","by"}`
 - `{"type":"away","mode","active"}`
 - `{"type":"ring"}` to phones

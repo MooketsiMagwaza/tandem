@@ -26,6 +26,7 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 - Check laptop readings and agent activity in the desktop window. The service keeps running when you close it. A slow sensor no longer holds up terminals and messages.
 - Install the service and desktop window together with the Debian package. Removing it stops the service.
 - `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
+- Day also shows network and power, for up to 7 days. Readings saved earlier are kept.
 - See the version on both sides under Look. If they differ, it says which one to update. `tandemd --version` prints the laptop's.
 
 ### Privacy and controls

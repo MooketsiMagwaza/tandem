@@ -438,12 +438,22 @@ fun shortly(ms: Long): String {
 fun Feed.reported(tool: String,now: Long) = limits.filter { it.str("tool")==tool && it.num("used")!=null }
     .mapNotNull { it.long("at") }.maxOrNull()?.let { now-it }?.takeIf { it>1800000 }
 
+/** The top of a chart. Network and power have no natural end, so their own highest value is it. */
+fun ceiling(k: Int,values: List<Double?>) = when (k) {
+    2 -> maxOf(100.0,values.filterNotNull().maxOrNull() ?: 0.0)
+    4,5 -> maxOf(1.0,values.filterNotNull().maxOrNull() ?: 0.0)
+    else -> 100.0
+}
+/** One figure on the Day page. Small amounts of network traffic are not rounded away. */
+fun figure(k: Int,v: Double) = if (k==4 && v<10) v.one() else v.whole()
 /** What the Day page shows, worked out from one history message. */
 class DayView(day: Obj?) {
     val start = day.long("start")
     val step = day.long("step_ms")
     val hours = day.long("hours")?.toInt() ?: step?.let { (it/75000).toInt() }
-    val series = listOf("cpu","mem","temp","battery").map(day::samples)
+    val series = listOf("cpu","mem","temp","battery","net","power").map { key -> day.samples(key).let { if (key=="net") it.map { v -> v?.div(1e6) } else it } }
+    /** An early service keeps no network or power. That is not the same as having no sensor. */
+    val kept = if (day?.get("net") is JsonArray && day["power"] is JsonArray) 6 else 4
     val runs = day.list("runs").orEmpty().filter { it.long("start")!=null }
     fun at(i: Int) = if (start==null || step==null) null else start+i*step
     val last = (47 downTo 0).firstOrNull { i -> series.any { it.getOrNull(i)!=null } }
