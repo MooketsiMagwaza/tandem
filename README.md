@@ -30,7 +30,9 @@ That needed a link between the two machines, and a link goes both ways. So the p
 
 No account, no server of mine, no cloud push. Both devices meet on your own [Tailscale](https://tailscale.com) network.
 
-**See it in a minute**, without a phone or an install. With Node.js 22.15 or newer, from this folder:
+**[Try it in your browser](https://mooketsimagwaza.github.io/tandem/)**: use the laptop window, or connect your own laptop and phone.
+
+**See it in a minute** from this folder, without a phone or an install. With Node.js 22.15 or newer:
 
 ```sh
 node desktop/tools/mock-server.mjs     # then open http://127.0.0.1:8788/?demo

@@ -39,6 +39,10 @@ keytool -genkeypair -keystore tandem.jks -alias tandem -keyalg RSA -keysize 4096
 
 Without `TANDEM_KEYSTORE` the build uses the debug key, which is fine for your own phone but not for a download.
 
+## The website
+
+GitHub builds, checks and publishes `site/` whenever `main` changes it. To correct the website between releases, merge a green `develop` into `main` without a tag.
+
 ## Build downloads on GitHub
 
 Run **Actions → Build downloads** on the reviewed main branch after CI passes. The workflow uses the `release` environment. Configure the base64-encoded keystore as `TANDEM_KEYSTORE_BASE64`, the password as `TANDEM_KEYSTORE_PASSWORD` and the SHA-256 signing certificate fingerprint as the environment variable `TANDEM_CERT_SHA256` (lowercase hex without colons).
