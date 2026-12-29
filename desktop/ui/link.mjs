@@ -759,7 +759,7 @@ export function phoneLink(state, demo, send, go) {
     // A folder looks like an empty file here, and empty files are fine to send.
     const entries = [...e.dataTransfer.items].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry?.()),
       files = [...e.dataTransfer.files].filter((_, i) => !entries[i]?.isDirectory)
-    if (files.length < e.dataTransfer.files.length) say('A folder can’t be sent. Zip it first')
+    if (files.length < e.dataTransfer.files.length) say('To send a folder, press + and choose Folder')
     if (!files.length) return
     page2.add(files)
     go('files')

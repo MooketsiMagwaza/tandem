@@ -21,7 +21,7 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 
 - Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
-- A long file name keeps its ending, and an empty file can be sent like any other. Dropping a folder says to zip it first.
+- A long file name keeps its ending, and an empty file can be sent like any other. Dropping a folder points to the button that sends what is in it.
 - Check laptop readings and agent activity in the desktop window. The service keeps running when you close it.
 - Install the service and desktop window together with the Debian package.
 
