@@ -49,4 +49,13 @@ Description: see your laptop, phone and coding agents from either device
  Tandem shows battery, processor, memory, running apps and coding agents
  on the laptop and on a paired Android phone.
 EOF
+# Without this the service would go on from memory after its files are gone. An update leaves it alone.
+cat > "$root/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ] && command -v deb-systemd-invoke >/dev/null; then
+    deb-systemd-invoke --user stop tandemd.service || true
+fi
+EOF
+chmod 755 "$root/DEBIAN/prerm"
 dpkg-deb --root-owner-group --build "$root" "$out/tandem_${version}_$arch.deb"

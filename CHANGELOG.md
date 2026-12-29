@@ -23,7 +23,8 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
 - A long file name keeps its ending, and an empty file can be sent like any other. Dropping a folder points to the button that sends what is in it.
 - Check laptop readings and agent activity in the desktop window. The service keeps running when you close it.
-- Install the service and desktop window together with the Debian package.
+- Install the service and desktop window together with the Debian package. Removing it stops the service.
+- `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
 
 ### Privacy and controls
 
