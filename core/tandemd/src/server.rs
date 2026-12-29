@@ -651,12 +651,26 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
                 }
             });
         }
+        // Some sensors take seconds to answer. Nobody else should have to wait for them.
+        let fresh = if demo {
+            None
+        } else {
+            let Ok((next, stats)) = tokio::task::spawn_blocking(move || {
+                let stats = monitor.sample("/proc".as_ref(), "/sys".as_ref());
+                (monitor, stats)
+            })
+            .await
+            else {
+                return;
+            };
+            monitor = next;
+            Some(stats)
+        };
         {
             let mut s = shared.lock().unwrap();
-            if demo {
-                crate::demo::update(&mut s, turn - 1)
-            } else {
-                s.stats = monitor.sample("/proc".as_ref(), "/sys".as_ref())
+            match fresh {
+                Some(stats) => s.stats = stats,
+                None => crate::demo::update(&mut s, turn - 1),
             }
             s.emit(Event::Stats);
             if store {
