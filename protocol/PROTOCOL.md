@@ -132,6 +132,29 @@ Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSock
   offer and one pair of devices, and expires after an hour in which nothing moved. An empty file is a file like any other, in every direction: it is saved when it is offered, and no piece follows. The size must match before the partial file is renamed into place.
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
+### The Line (proposed)
+Not built. Why: [decision 9](../docs/decisions/09-the-line.md).
+
+Item: `{"id","at","from","kind":"text|link|file","text","file":{"name","size","mime"}|null,"to":{"<device_id>":{"state","code"}}}`. The sender makes the `id`, 128 random bits. `from` and the keys of `to` are device ids, or `laptop`;
+the service sets `from` from the connection. Text is at most 16000 bytes.
+
+| State, for each device | Means |
+|---|---|
+| `waiting` | The service has it. The device is away, or has not been sent it yet |
+| `sent` | On its way |
+| `delivered` | The device has stored it. The end for text and links |
+| `saved` | A file is saved there. The end for files |
+| `failed` | With a `code`, as for [files](#blobs-and-files). It can be tried again |
+
+- `{"type":"line_put","item"}` → `{"type":"line_ok","id","seq"}`. A sender repeats it until it is answered. An `id` the service knows changes nothing and gets the same answer, so an item arrives once.
+- `{"type":"line_since","seq"}` → `{"type":"line","items":[..],"deleted":[ids],"seq","more"}`. Every change gets the next `seq`, and a device keeps the last it has stored. It asks on connect, and gets the same message for each change after that.
+  With `"reset":true` it drops its copy first: it was away for longer than deletions are remembered.
+- `{"type":"line_got","ids"}`, once stored, moves text and links to `delivered`. A file goes by `offer_file` with the item's `id` as `transfer_id`, and its receipt moves it to `saved` or `failed`.
+- `{"type":"line_delete","ids"}` from any device removes the content from the service at once. The id alone is remembered for 30 days, so a device that was away removes its copy too. Items that are too old go the same way, by the laptop's clock.
+
+At most 1000 items and 5 MB of text; the oldest go first. A forgotten phone leaves every `to`, and its app deletes its copy. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
+`chat_text` works as before and nothing is kept.
+
 ### Limits
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
 Notification, message, call and clipboard contents are never logged or saved by the service.

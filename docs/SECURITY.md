@@ -59,6 +59,17 @@ The website can connect two browsers to show the idea. It has nothing to do with
 Session titles, commands, conversations, notifications, messages and clipboard contents are kept in memory only and are never logged. Email addresses in
 usage records are dropped where they are read.
 
+## Proposed for 0.4
+
+Nothing here is built, and the table above is what is true today. [The Line](decisions/09-the-line.md) would add two rows to it:
+
+| Kept | Where | How long |
+|---|---|---|
+| Texts, links and names of files you send between your devices | Laptop, `line.jsonl`, readable by your user only. Phone, encrypted with a Keystore key | 7 days, or what you choose, or until you delete them |
+| Ids of what was deleted, without content | Laptop | 30 days |
+
+Copied text, notifications and SMS would not join by themselves, and none of it would be logged.
+
 ## Known limits
 
 - Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint or screen lock. Sending a message to an agent does
