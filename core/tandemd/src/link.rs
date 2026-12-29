@@ -56,6 +56,17 @@ impl State {
         self.link.files.clean();
         self.link.blobs.clean();
     }
+    /// An empty file is complete with the offer.
+    fn arrived(&self, id: &str) {
+        if let Some(name) = self.link.files.name(id) {
+            let msg = json!({"type":"transfer","id":id,"name":name,"size":0,"sent":0,"direction":"incoming","state":"done"});
+            for (&dest, user) in &self.link.routes {
+                if user == "local" {
+                    self.direct(dest, msg.clone())
+                }
+            }
+        }
+    }
     pub fn route(&mut self, key: u64, id: &str, mut v: Value, shared: Shared) -> Option<Value> {
         let local = id == "local";
         let req = v["req"].clone();
@@ -218,7 +229,13 @@ impl State {
                         return Some(fail(&req, "not_allowed"));
                     }
                     return Some(match self.link.files.offer(id, &v, true, None) {
-                        Ok(data) => json!({"type":"result","req":req,"ok":true,"data":data}),
+                        Ok(data) => {
+                            // No piece will follow that could tell the window about it.
+                            if v["size"] == 0 {
+                                self.arrived(v["transfer_id"].as_str()?)
+                            }
+                            json!({"type":"result","req":req,"ok":true,"data":data})
+                        }
                         Err(code) => fail(&req, code),
                     });
                 }

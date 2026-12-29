@@ -696,7 +696,7 @@ export function phoneLink(state, demo, send, go) {
     if (now.name) page2.show(now)
   }
   async function upload(file) {
-    if (!file?.size || file.size > 4294967296) return say(file?.name + ': choose a file up to 4 GB that isn’t empty')
+    if (file.size > 4294967296) return say(file.name + ' is larger than 4 GB')
     if (reason('files')) return say(reason('files'))
     const id = crypto.randomUUID()
     let at = 0,
@@ -736,8 +736,8 @@ export function phoneLink(state, demo, send, go) {
           at = Number.isSafeInteger(told) ? checkpoint(at, told, file.size) : end
           if (!stopped) board({ id, sent: at, state: 'active' })
         }
-        // The service has all of it. From here its own messages say how far the phone is.
-        if (!stopped) board({ id, state: demo ? 'done' : 'waiting', local: false })
+        // The service has all of it. From here its own messages say how far the phone is. Of an empty file there is nothing to fetch, so none come.
+        if (!stopped) board({ id, state: demo || !file.size ? 'done' : 'waiting', local: false })
       } catch (e) {
         if (stopped) return
         if (!offered) return board({ id, state: 'failed', local: false })
@@ -756,8 +756,12 @@ export function phoneLink(state, demo, send, go) {
   window.ondragover = (e) => e.preventDefault()
   window.ondrop = (e) => {
     e.preventDefault()
-    if (!e.dataTransfer.files.length) return
-    page2.add(e.dataTransfer.files)
+    // A folder looks like an empty file here, and empty files are fine to send.
+    const entries = [...e.dataTransfer.items].filter((i) => i.kind === 'file').map((i) => i.webkitGetAsEntry?.()),
+      files = [...e.dataTransfer.files].filter((_, i) => !entries[i]?.isDirectory)
+    if (files.length < e.dataTransfer.files.length) say('A folder can’t be sent. Zip it first')
+    if (!files.length) return
+    page2.add(files)
     go('files')
   }
   document.addEventListener('page', (e) => {

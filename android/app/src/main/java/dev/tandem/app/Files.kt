@@ -148,7 +148,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
 
     /** Fetches a file the laptop offered. It may still be on its way to the service, so this waits for it. */
     fun receive(id: String,raw: String,size: Long,mime: String?) {
-        if (!Regex("[A-Za-z0-9_-]{12,128}").matches(id) || size !in 1..(4L shl 30)) throw Refused("bad_request")
+        if (!Regex("[A-Za-z0-9_-]{12,128}").matches(id) || size !in 0..(4L shl 30)) throw Refused("bad_request")
         if (moves.containsKey(id)) return
         if (StatFs(Environment.getExternalStorageDirectory().path).availableBytes<size+(50L shl 20)) throw Refused("too_large")
         val name = fileName(raw)
@@ -230,7 +230,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
     }
     private fun upload(source: ParcelFileDescriptor,name: String,mime: String) {
         val id = UUID.randomUUID().toString()
-        began(Transfer(id,name,source.statSize.takeIf { it>0 },0,false))
+        began(Transfer(id,name,source.statSize.takeIf { it>=0 },0,false))
         val job = link.scope.launch(Dispatchers.IO,CoroutineStart.LAZY) {
             var copy: File? = null
             var problem: String? = null
@@ -259,7 +259,7 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
     }
     private suspend fun push(id: String,fd: ParcelFileDescriptor,name: String,mime: String) {
         val size = fd.statSize
-        if (size<=0) throw Refused("empty")
+        if (size<0) throw IOException("No size")
         if (size>4L shl 30) throw Refused("too_large")
         row(id) { it.copy(size=size) }
         link.ask("offer_file") { put("transfer_id",id); put("name",name); put("size",size); put("mime",mime) }

@@ -79,6 +79,9 @@ impl Store {
     pub fn clean(&mut self) {
         self.items.retain(|_, v| !v.over())
     }
+    pub fn name(&self, id: &str) -> Option<&str> {
+        self.items.get(id).map(|t| t.name.as_str())
+    }
     pub fn allowed(&self, id: &str, user: &str) -> bool {
         self.items
             .get(id)

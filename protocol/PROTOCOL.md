@@ -123,7 +123,7 @@ Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSock
 - `PUT /v1/blob/<hash>` and `GET /v1/blob/<hash>`, bearer token. Checked against the hash, 20 MiB each, held in memory only (128 MiB, least recently used out,
   gone after 1 h). `HEAD` lets a sender skip what is already there. Only image types are accepted. An evicted blob is 404 and the client asks again.
 - `PUT /v1/file/<transfer_id>` with `Content-Range` (a piece that does not follow on gets 409 and `{"offset"}` to go on from), and `GET` with `Range`, bearer token, streamed, 4 GiB limit. A transfer id is random, belongs to one
-  offer and one pair of devices, and expires after an hour in which nothing moved. The size must match before the partial file is renamed into place.
+  offer and one pair of devices, and expires after an hour in which nothing moved. An empty file is a file like any other, in every direction: it is saved when it is offered, and no piece follows. The size must match before the partial file is renamed into place.
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
 ### Limits
