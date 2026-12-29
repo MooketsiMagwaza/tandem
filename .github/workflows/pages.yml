@@ -14,7 +14,7 @@ jobs:
     env: { ASTRO_TELEMETRY_DISABLED: 1, CHROMIUM: google-chrome }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci
       - run: npm run build
