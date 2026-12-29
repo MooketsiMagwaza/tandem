@@ -96,8 +96,11 @@ impl Store {
             json!({"type":"transfer","id":id,"name":t.name,"size":t.size,"sent":if saved { t.size } else { 0 },"direction":"outgoing","state":v["state"],"saved":saved,"code":code}),
         )
     }
-    pub fn name(&self, id: &str) -> Option<&str> {
-        self.items.get(id).map(|t| t.name.as_str())
+    /// A file's name, and the phone it belongs to.
+    pub fn name(&self, id: &str) -> Option<(&str, &str)> {
+        self.items
+            .get(id)
+            .map(|t| (t.name.as_str(), t.peer.as_str()))
     }
     pub fn allowed(&self, id: &str, user: &str) -> bool {
         self.items
@@ -376,7 +379,7 @@ pub async fn file(
                         return Err(std::io::ErrorKind::TimedOut.into());
                     }
                     t.moved = Instant::now();
-                    let news = (!t.incoming && (pos == size || pos % (1 << 20) < n as u64)).then(|| json!({"type":"transfer","id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size&&!receipt{"done"}else{"active"}}));
+                    let news = (!t.incoming && (pos == size || pos % (1 << 20) < n as u64)).then(|| json!({"type":"transfer","device_id":t.peer,"id":tid,"name":t.name,"size":size,"sent":pos,"direction":"outgoing","state":if pos==size&&!receipt{"done"}else{"active"}}));
                     if let Some(news) = news {
                         s.emit(crate::state::Event::Desktop(news))
                     }
@@ -445,7 +448,7 @@ pub async fn file(
     }
     t.sent = pos;
     let peer = t.peer.clone();
-    let msg = json!({"type":"transfer","id":k,"name":t.name,"size":size,"sent":pos,"direction":if t.incoming{"incoming"}else{"outgoing"},"state":if pos==size&&t.incoming{"done"}else{"active"}});
+    let msg = json!({"type":"transfer","device_id":peer,"id":k,"name":t.name,"size":size,"sent":pos,"direction":if t.incoming{"incoming"}else{"outgoing"},"state":if pos==size&&t.incoming{"done"}else{"active"}});
     for (&dest, user) in &s.link.routes {
         if user == "local" || user == &peer {
             s.direct(dest, msg.clone())

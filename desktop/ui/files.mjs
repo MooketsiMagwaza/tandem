@@ -153,11 +153,11 @@ export function filesPage(does) {
     Object.assign(r, { over: ['done', 'failed', 'cancelled'].includes(m.state) })
     const part = m.size ? Math.min(1, (m.sent ?? 0) / m.size) : 0,
       rate = r.speed(m.sent ?? 0),
-      from = m.direction === 'incoming' ? 'From phone' : 'To phone'
+      from = (m.direction === 'incoming' ? 'From ' : 'To ') + (m.phone ?? 'phone')
     r.bar.style.width = `round(up, ${(m.state === 'done' ? 1 : part) * 100}%, 8px)`
     const seconds = rate > 0 ? (m.size - m.sent) / rate : null
     r.note.textContent = {
-      done: `${m.saved ? 'Saved on your phone' : from}, ${bytes(m.size)}`,
+      done: `${m.saved ? 'Saved on ' + (m.phone ?? 'your phone') : from}, ${bytes(m.size)}`,
       failed: m.code === 'storage' ? 'Your phone couldn’t save it. It may be full' : 'It didn’t arrive',
       cancelled: 'Cancelled',
       paused: 'Interrupted. It goes on by itself once your phone is back.',

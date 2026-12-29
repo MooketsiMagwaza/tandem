@@ -286,9 +286,14 @@ impl ksni::Tray for Tray {
     }
 }
 async fn clipboard(shared: Shared) {
-    if shared.lock().unwrap().dir.join("clipboard.off").exists() {
-        return;
-    }
+    // Reading takes a moment. If another phone takes over meanwhile, this was not meant for it.
+    let phone = {
+        let s = shared.lock().unwrap();
+        if s.dir.join("clipboard.off").exists() {
+            return;
+        }
+        s.current().cloned()
+    };
     use sha2::{Digest, Sha256};
     if crate::agents::locked().await {
         return;
@@ -322,7 +327,7 @@ async fn clipboard(shared: Shared) {
     if s.link.last_clip == Some(crate::auth::hash(&String::from_utf8_lossy(&data))) {
         return;
     }
-    let mut v = json!({"type":"phone_do","action":"clipboard","req":crate::auth::secret()});
+    let mut v = json!({"type":"phone_do","action":"clipboard","device_id":phone,"req":crate::auth::secret()});
     if mime.starts_with("image/") {
         let hash = Sha256::digest(&data)
             .iter()

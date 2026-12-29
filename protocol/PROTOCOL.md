@@ -25,7 +25,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
 - `{"type":"get_history","hours":24}`
-- *local* `{"type":"ring_phone"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
+- *local* `{"type":"ring_phone","device_id"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
 - *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
 - `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once
 - `{"type":"set_clipboard","auto":bool}` (laptop only) sends what is copied to the phone by itself; answered with `{"type":"clipboard","auto"}`. Off at first
@@ -102,7 +102,8 @@ The service sends the phone the laptop's own in the same form (`clipboard`, `fil
 Requests carry a client-made `req` id, and the answer is `{"type":"result","req","ok":true,"data"}` or `{"type":"result","req","ok":false,"code","message"}`;
 codes add `needs_permission`, `not_found`, `timeout` (15 s), `too_large`. The service forwards *phone* requests to the phone and routes the
 result back; only the local token may send them. With several phones connected, one is current until it leaves: only its events reach desktops, and only it gets
-requests. A *phone* request may carry the `device_id` it was meant for, and is answered `gone` when another phone is current. *laptop* requests come from phones and are carried out by the service.
+requests. A *phone* request and `ring_phone` may carry the `device_id` they were meant for, and are answered `gone` when another phone is current. Tandem's own window always sends it.
+What desktops get from a phone carries its `device_id` too: `result`, `capabilities`, `message`, `call`, `media`, `controls`, `transfer` and `transfer_cancel`. The service puts it there from the connection, so a phone cannot claim to be another. *laptop* requests come from phones and are carried out by the service.
 
 *phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
 - `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
