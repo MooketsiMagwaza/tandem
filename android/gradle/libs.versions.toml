@@ -11,7 +11,7 @@ ui = { module = "androidx.compose.ui:ui" }
 foundation = { module = "androidx.compose.foundation:foundation" }
 material = { module = "androidx.compose.material3:material3" }
 activity = "androidx.activity:activity-compose:1.13.1"
-fragment = "androidx.fragment:fragment-ktx:1.8.9"
+fragment = "androidx.fragment:fragment-ktx:1.9.2"
 glance = "androidx.glance:glance-appwidget:1.2.0"
 zxing = "com.journeyapps:zxing-android-embedded:4.3.0"
 http = "com.squareup.okhttp3:okhttp:4.12.0"
