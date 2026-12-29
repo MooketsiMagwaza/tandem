@@ -55,6 +55,9 @@ The first run on GitHub was red with every test green: the account had no room l
 The Debian package had only ever been built, not lived with. On an empty machine it installed, paired and forgot a phone without trouble. Removing it was the surprise: the files were
 gone and the service was still running from memory. GitHub now installs and removes the package on every push.
 
+Later the terminal test missed its one-second limit twice on GitHub and never here. It looked like a busy machine, but both runs took the same time to a hundredth of a second. The service read every sensor while holding
+the lock that terminals, pairing and messages wait for, so one slow sensor stopped all of them. Making a sensor slow on purpose here failed the same line. The sensors are now read first and the lock is taken after.
+
 ## Device checks still open
 
 On the Galaxy S23, reopen a running Claude conversation after closing the app, check dictation online and offline, and interrupt a large file transfer in each direction. Frame rates still need measuring. See the [roadmap](../ROADMAP.md) for release criteria.
