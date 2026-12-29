@@ -391,6 +391,11 @@ pub struct Run {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Server {
+    ChatText {
+        device_id: String,
+        req: String,
+        text: String,
+    },
     Capabilities {
         features: Value,
     },
