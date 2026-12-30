@@ -2,7 +2,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'desktop/ui/**', 'docs/images/**', .github/workflows/pages.yml]
+    paths: ['site/**', 'desktop/ui/**', 'docs/**', 'protocol/**', '*.md', core/tandemd/Cargo.toml, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: pages, cancel-in-progress: false }
