@@ -1,6 +1,6 @@
 import { $, $$, L, T, an, say } from './common.mjs'
 import { ago } from './store.mjs'
-import { stage } from './figures.mjs'
+import { fresh, stage, versions } from './figures.mjs'
 
 /** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
 async function showQR(uri) {
@@ -130,7 +130,7 @@ export function settings(state, demo, send, look, home) {
     if (blocked) $('#qr').hidden = true
   }
   $('#ring').onclick = () => {
-    if (send('ring_phone')) say('Ring requested')
+    if (send('ring_phone', state.phone?.device_id && { device_id: state.phone.device_id })) say('Ring requested')
   }
   $('#away').onclick = (e) => {
     const mode = e.target.dataset.away
@@ -178,6 +178,12 @@ export function settings(state, demo, send, look, home) {
       : state.online
         ? (state.laptop?.name ?? 'This laptop') + ' · Connected'
         : 'Service offline · tandemd run'
+    const seen = state.phone?.online && state.phone.phone
+    const v = versions({ online: state.online, version: state.laptop?.version }, { online: !!seen, version: seen?.version })
+    $('#versions').textContent = v.text
+    $('#versions').hidden = !v.text
+    $('#mismatch').textContent = v.note
+    $('#mismatch').hidden = !v.note
     $('#live').textContent = demo
       ? 'Laptop, live'
       : state.online
@@ -206,9 +212,11 @@ export function settings(state, demo, send, look, home) {
       b.setAttribute('aria-pressed', b.dataset.away === state.away?.mode)
     }
     const devices = state.devices ?? []
-    if (type === 'devices' && JSON.stringify(devices) === lastDevices) type = 'refresh'
+    // The time changes all the time. Drawing the list again for it would undo a removal that waits to be confirmed.
+    const shape = JSON.stringify(devices.map((d) => ({ ...d, seen_at: null })))
+    if (type === 'devices' && shape === lastDevices) type = 'refresh'
     if (['devices', 'offline', 'welcome', 'init'].includes(type)) {
-      lastDevices = type === 'devices' ? JSON.stringify(devices) : null
+      lastDevices = type === 'devices' ? shape : null
       $('#devices').replaceChildren()
       for (const d of devices) {
         const row = document.createElement('div')
@@ -224,15 +232,14 @@ export function settings(state, demo, send, look, home) {
           }
           if (send('forget', { device_id: d.id })) send('devices')
         }
-        row.append(
-          document.createTextNode(
-            (d.name ?? 'Phone') + ' · ' + (d.online ? 'Online' : ago(d.seen_at)),
-          ),
-          remove,
-        )
+        row.append(document.createElement('span'), remove)
         $('#devices').append(row)
       }
     }
+    devices.forEach((d, i) => {
+      const line = $('#devices').children[i]?.firstChild
+      if (line) line.textContent = `${d.name ?? 'Phone'} · ${state.online ? fresh(d) : 'Not known while the service is offline'}`
+    })
     if (type === 'devices' && !devices.some((d) => d.kind === 'phone')) state.phone = null
     const phone = state.phone
     const paired = demo || devices.some((d) => d.kind === 'phone') || state.devices == null

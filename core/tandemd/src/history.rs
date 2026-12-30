@@ -9,6 +9,9 @@ const WEEK: i64 = 604800000;
 const PAUSE: i64 = 300_000;
 /// Readings in a day, one every 30 seconds.
 const DAY: usize = 2880;
+/// Later ones go at the end. A file from before they were kept has shorter lines.
+const SERIES: usize = 6;
+const FIRST: usize = 4;
 const SAMPLES: &str = "samples.csv";
 const RUNS: &str = "runs.json";
 #[derive(Default)]
@@ -21,7 +24,8 @@ pub struct History {
 }
 struct Point {
     at: i64,
-    values: [Option<f64>; 4],
+    /// Processor, memory, temperature, battery, network and power.
+    values: [Option<f64>; SERIES],
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Run {
@@ -48,9 +52,13 @@ impl Point {
     fn read(line: &str) -> Option<Self> {
         let mut parts = line.split(',');
         let at = parts.next()?.parse().ok()?;
-        let mut values = [None; 4];
-        for v in &mut values {
-            let t = parts.next()?;
+        let mut values = [None; SERIES];
+        for (i, v) in values.iter_mut().enumerate() {
+            let t = match parts.next() {
+                Some(t) => t,
+                None if i == FIRST => break,
+                None => return None,
+            };
             if !t.is_empty() {
                 *v = Some(t.parse().ok().filter(|n: &f64| n.is_finite())?)
             }
@@ -148,6 +156,8 @@ impl History {
                     .and_then(|(a, b)| crate::metrics::share(a, b)),
                 s.temp,
                 s.battery.as_ref().and_then(|v| v.level),
+                s.net_down.zip(s.net_up).map(|(a, b)| a as f64 + b as f64),
+                s.battery.as_ref().and_then(|v| v.watts),
             ],
         });
     }
@@ -188,7 +198,7 @@ impl History {
     pub fn view(&self, hours: u32, at: i64, titles: bool) -> Value {
         let step = i64::from(hours.clamp(1, 168)) * 75000;
         let start = at / step * step - 47 * step;
-        let mut sums = [[(0., 0u32); 48]; 4];
+        let mut sums = [[(0., 0u32); 48]; SERIES];
         let mut seen = 0;
         for p in self.samples.iter().filter(|p| p.at >= start && p.at <= at) {
             seen += 1;
@@ -200,7 +210,7 @@ impl History {
                 }
             }
         }
-        let [cpu, mem, temp, battery] =
+        let [cpu, mem, temp, battery, net, power] =
             sums.map(|series| series.map(|(total, n)| (n > 0).then(|| total / f64::from(n))));
         let runs: Vec<_> = self
             .runs
@@ -208,7 +218,7 @@ impl History {
             .filter(|r| r.start <= at && r.end.is_none_or(|e| e >= start))
             .map(|r| json!({"tool":r.tool,"title":r.title.as_ref().filter(|_| titles),"start":r.start,"end":r.end}))
             .collect();
-        json!({"type":"history","hours":hours,"step_ms":step,"start":start,"samples":seen,"cpu":cpu.as_slice(),"mem":mem.as_slice(),"temp":temp.as_slice(),"battery":battery.as_slice(),"runs":runs})
+        json!({"type":"history","hours":hours,"step_ms":step,"start":start,"samples":seen,"cpu":cpu.as_slice(),"mem":mem.as_slice(),"temp":temp.as_slice(),"battery":battery.as_slice(),"net":net.as_slice(),"power":power.as_slice(),"runs":runs})
     }
 }
 #[test]
@@ -230,6 +240,38 @@ fn gaps() {
         ..Default::default()
     });
     assert_eq!(h.samples.len(), 2);
+}
+#[test]
+fn a_file_from_before_network_and_power_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = 2 * WEEK;
+    let lines = format!("{},5.0,,40.0,80.0\n{},6.0,1.0\n", now - 2, now - 1);
+    std::fs::write(dir.path().join(SAMPLES), lines).unwrap();
+    let mut h = History::load(dir.path(), now);
+    // The second line was cut short.
+    assert_eq!(h.samples.len(), 1);
+    let old = [Some(5.), None, Some(40.), Some(80.), None, None];
+    assert_eq!(h.samples[0].values, old);
+    h.sample(&Stats {
+        at: now,
+        net_down: Some(3_000_000),
+        net_up: Some(500_000),
+        battery: Some(proto::Battery {
+            level: None,
+            state: None,
+            watts: Some(18.),
+            minutes: None,
+        }),
+        ..Default::default()
+    });
+    h.store(dir.path()).unwrap();
+    let h = History::load(dir.path(), now);
+    assert_eq!(h.samples[0].values, old);
+    let j = h.view(24, now, true);
+    assert_eq!(
+        (&j["net"][47], &j["power"][47]),
+        (&json!(3_500_000.), &json!(18.))
+    );
 }
 #[test]
 fn stretches_of_work() {

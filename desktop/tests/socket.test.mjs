@@ -63,3 +63,16 @@ test(
     assert.equal((await once(phone.socket, 'close'))[0].code, 4403)
   },
 )
+test('the first things a window asks for are all answered', { timeout: 6000 }, async (t) => {
+  const server = await serve(0)
+  t.after(() => server.close())
+  const { next, send } = await client(t, 'http://127.0.0.1:' + server.address().port, server.devToken)
+  await next('welcome')
+  send('subscribe', { topics: ['stats', 'agents', 'phone'] })
+  send('devices')
+  send('get_history', { hours: 24 })
+  const past = await next('history')
+  assert.deepEqual([past.hours, past.cpu.length], [24, 48])
+  send('ping')
+  await next('pong')
+})

@@ -174,7 +174,9 @@ async fn protocol() {
         json!({"type":"hello","protocol":1,"client":"desktop","token":token}),
     )
     .await;
-    assert_eq!(read(&mut desk, "welcome").await["demo"], false);
+    let hi = read(&mut desk, "welcome").await;
+    assert_eq!(hi["demo"], false);
+    assert_eq!(hi["laptop"]["version"], env!("CARGO_PKG_VERSION"));
     read(&mut desk, "agents").await;
     send(
         &mut desk,
@@ -382,6 +384,77 @@ async fn protocol() {
         fs::read(temp.path().join("Downloads/Tandem/test.dat")).unwrap(),
         b"abcdef"
     );
+    // A file for the phone counts as saved when the phone says so, not when the last byte has gone out.
+    let fetch = |id: &str, receipt: &str| {
+        let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        write!(c,"GET /v1/file/{id} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {}\r\nRange: bytes=0-\r\n{receipt}Connection: close\r\n\r\n",pair["token"].as_str().unwrap()).unwrap();
+        let mut response = String::new();
+        std::io::Read::read_to_string(&mut c, &mut response).unwrap();
+        assert!(response.ends_with("abc"), "{response}");
+    };
+    for (id, receipt) in [
+        ("to-a-new-phone", "Tandem-Receipt: 1\r\n"),
+        ("to-an-old-phone", ""),
+    ] {
+        send(&mut desk,json!({"type":"phone_do","req":"f","action":"offer_file","transfer_id":id,"size":3,"name":"notes.txt"})).await;
+        let asked = read(&mut phone, "phone_do").await;
+        send(&mut phone,json!({"type":"result","req":asked["req"],"ok":true,"data":{"receipt":!receipt.is_empty()}})).await;
+        read(&mut desk, "result").await;
+        let put = http(
+            "PUT",
+            &format!("file/{id}"),
+            "Content-Range: bytes 0-2/3\r\n",
+            b"abc",
+        );
+        assert!(put.starts_with(b"HTTP/1.1 200"));
+        let news = read(&mut desk, "transfer").await;
+        assert_eq!(
+            (&news["id"], &news["state"]),
+            (&json!(id), &json!("active"))
+        );
+        fetch(id, receipt);
+        let news = read(&mut desk, "transfer").await;
+        let state = if receipt.is_empty() { "done" } else { "active" };
+        assert_eq!((&news["id"], &news["state"]), (&json!(id), &json!(state)));
+    }
+    send(&mut phone,json!({"type":"transfer","id":"to-a-new-phone","name":"else","sent":3,"size":3,"state":"done","direction":"outgoing"})).await;
+    let news = read(&mut desk, "transfer").await;
+    assert_eq!(
+        (&news["state"], &news["saved"], &news["name"]),
+        (&json!("done"), &json!(true), &json!("notes.txt"))
+    );
+    // The command line waits for the same word, and fails when the phone could not keep the file.
+    let file = temp.path().join("report.txt");
+    fs::write(&file, "abc").unwrap();
+    for (state, says) in [
+        ("done", "Saved on the phone"),
+        ("failed", "could not save it"),
+    ] {
+        let sender = Command::new(BIN)
+            .env("XDG_STATE_HOME", temp.path())
+            .env("TANDEM_PORT", port.to_string())
+            .arg("send")
+            .arg(&file)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let asked = read(&mut phone, "phone_do").await;
+        send(
+            &mut phone,
+            json!({"type":"result","req":asked["req"],"ok":true,"data":{"receipt":true}}),
+        )
+        .await;
+        send(&mut phone,json!({"type":"transfer","id":asked["transfer_id"],"name":"report.txt","sent":3,"size":3,"state":state,"code":"storage","direction":"outgoing"})).await;
+        let out = tokio::task::spawn_blocking(move || sender.wait_with_output().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(out.status.success(), state == "done");
+        let text = [out.stdout, out.stderr].concat();
+        assert!(String::from_utf8_lossy(&text).contains(says));
+        assert_eq!(read(&mut desk, "transfer").await["state"], state);
+    }
     // An empty file is there as soon as it is offered, and the window hears of it.
     send(&mut phone,json!({"type":"laptop_do","req":"e","action":"offer_file","size":0,"transfer_id":"nothing-in-it","name":"empty.txt"})).await;
     assert_eq!(read(&mut phone, "result").await["ok"], true);
@@ -428,10 +501,22 @@ async fn protocol() {
     read(&mut phone, "ring").await;
     send(
         &mut phone,
-        json!({"type":"phone_stats","phone":{"at":100,"model":"unit","network":"wifi","cpu":null}}),
+        json!({"type":"phone_stats","phone":{"at":100,"model":"unit","version":"0.9.1","network":"wifi","cpu":null}}),
     )
     .await;
-    while read(&mut desk, "phone").await["phone"].is_null() {}
+    loop {
+        let phone = read(&mut desk, "phone").await;
+        if !phone["phone"].is_null() {
+            assert_eq!(phone["phone"]["version"], "0.9.1");
+            break;
+        }
+    }
+    // When it last reported is known while it is connected, and is on disk already in case this ends badly.
+    send(&mut desk, json!({"type":"devices"})).await;
+    let list = read(&mut desk, "devices").await;
+    assert!(list["devices"][0]["seen_at"].is_i64());
+    let kept: Value = serde_json::from_slice(&fs::read(dir.join("devices.json")).unwrap()).unwrap();
+    assert!(kept[0]["seen_at"].is_i64(), "{kept}");
     send(&mut desk, json!({"type":"set_away","mode":"off"})).await;
     read(&mut desk, "away").await;
     assert!(
@@ -528,6 +613,67 @@ async fn protocol() {
     .await
     .unwrap();
     assert_eq!(refused["code"], "gone");
+    // Both leave and come back, in either order. Whoever is back first is the one on screen, and nothing meant for one reaches the other.
+    let (a, b) = (&pair, &other);
+    for (early, late) in [(b, a), (a, b)] {
+        let before = [phone, second];
+        for mut gone in before {
+            gone.close(None).await.unwrap();
+        }
+        while read(&mut desk, "phone").await["online"] != false {}
+        let mut back = Vec::new();
+        for who in [early, late] {
+            let mut s = connect_async(&endpoint).await.unwrap().0;
+            send(&mut s,json!({"type":"hello","client":"phone","token":who["token"],"protocol":1,"can_approve":true})).await;
+            read(&mut s, "welcome").await;
+            let name = if who == b { "Second" } else { "Sample" };
+            // It cannot pass for the other one by saying so.
+            send(&mut s, json!({"type":"call","device_id":"else","call":{"state":"ringing","name":name,"number":null,"photo":null,"since":2}})).await;
+            send(&mut s, json!({"type":"ping"})).await;
+            read(&mut s, "pong").await;
+            back.push(s)
+        }
+        let call = read(&mut desk, "call").await;
+        assert_eq!(call["device_id"], early["device_id"]);
+        for kind in ["ring_phone", "phone_do"] {
+            let ask = |who: &Value| json!({"type":kind,"req":"r","action":"clipboard","text":"x","device_id":who["device_id"]});
+            let answer = if kind == "phone_do" {
+                "result"
+            } else {
+                "error"
+            };
+            send(&mut desk, ask(late)).await;
+            assert_eq!(read(&mut desk, answer).await["code"], "gone");
+            send(&mut desk, ask(early)).await;
+            let got = read(&mut back[0], if kind == "phone_do" { kind } else { "ring" }).await;
+            if kind == "phone_do" {
+                send(
+                    &mut back[0],
+                    json!({"type":"result","req":got["req"],"ok":true}),
+                )
+                .await;
+                assert_eq!(
+                    read(&mut desk, "result").await["device_id"],
+                    early["device_id"]
+                );
+            }
+        }
+        // The other one was sent nothing at all.
+        send(&mut back[1], json!({"type":"ping"})).await;
+        while let Some(Ok(frame)) = back[1].next().await {
+            let Message::Text(text) = frame else { continue };
+            assert!(
+                !text.contains("phone_do") && !text.contains("\"ring\""),
+                "{text}"
+            );
+            if text.contains("pong") {
+                break;
+            }
+        }
+        let y = back.pop().unwrap();
+        let x = back.pop().unwrap();
+        (phone, second) = if early == a { (x, y) } else { (y, x) };
+    }
     send(
         &mut desk,
         json!({"type":"forget","device_id":pair["device_id"]}),

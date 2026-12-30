@@ -1,0 +1,8 @@
+# Without this the service would go on from memory after its files are gone. An update leaves it alone.
+pre_remove() {
+    [ -d /run/systemd/system ] || return 0
+    for unit in $(systemctl list-units --plain --no-legend --state=active 'user@*.service' | cut -d' ' -f1); do
+        id=${unit#user@}
+        systemctl --user --machine="${id%.service}@.host" stop tandemd.service 2>/dev/null || true
+    done
+}

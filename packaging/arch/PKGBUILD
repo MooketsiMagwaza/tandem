@@ -1,0 +1,37 @@
+# Maintainer: Mooketsi Magwaza <MooketsiMagwaza@users.noreply.github.com>
+# Builds the newest state of main: makepkg -si, in a folder with this file and tandem.install.
+pkgname=tandem-git
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='See your laptop, phone and coding agents from either device'
+arch=(x86_64)
+url='https://github.com/MooketsiMagwaza/tandem'
+license=(MIT)
+depends=(gcc-libs glibc gtk3 webkit2gtk-4.1 libsoup3 systemd)
+makedepends=(cargo git)
+optdepends=('tmux: terminals that outlive the phone app'
+            'wl-clipboard: share the clipboard on Wayland'
+            'tailscale: reach the laptop from outside its network')
+provides=(tandem)
+conflicts=(tandem)
+# Rust and the C code of its packages don't agree on makepkg's own link-time optimisation.
+options=(!lto !debug)
+install=tandem.install
+source=('git+https://github.com/MooketsiMagwaza/tandem.git')
+sha256sums=(SKIP)
+
+pkgver() {
+    cd tandem
+    printf '%s.r%s.g%s' "$(sed -n 's/^version *= *"\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1 | tr - _)" \
+        "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+build() {
+    unset CARGO_TARGET_DIR
+    (cd tandem/core && cargo build --release --locked)
+    (cd tandem/desktop/src-tauri && cargo build --release --locked)
+}
+package() {
+    cd tandem
+    packaging/files.sh "$pkgdir" core/target/release/tandemd desktop/src-tauri/target/release/tandem-desktop
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

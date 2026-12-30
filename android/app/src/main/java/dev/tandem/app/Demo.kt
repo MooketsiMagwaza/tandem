@@ -44,7 +44,7 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
                 put("start",start+(a*step).toLong())
                 if (b<48) put("end",start+(b*step).toLong()) else put("end",JsonNull)
             }) })
-            for ((k,key) in listOf("cpu","mem","temp","battery").withIndex()) put(key,buildJsonArray { repeat(48) { i ->
+            for ((k,key) in listOf("cpu","mem","temp","battery","net","power").withIndex()) put(key,buildJsonArray { repeat(48) { i ->
                 val busy = runs.any { i>=it.first && i<it.second }
                 val v = sin((i+2)*127.1+k*31)*43758.5
                 val noise = v-floor(v)
@@ -53,7 +53,9 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
                     0 -> ((if (busy) 0.5 else 0.12)+noise*(if (busy) 0.38 else 0.14)).coerceIn(0.03,0.96)*100
                     1 -> 48+(if (busy) 24 else 0)+noise*7
                     2 -> 44+(if (busy) 26 else 0)+noise*8
-                    else -> 100-abs((i*4.3)%130-65)-noise*2
+                    3 -> 100-abs((i*4.3)%130-65)-noise*2
+                    4 -> (if (busy) 2.4e6 else 2e5)+noise*noise*4e6
+                    else -> (if (busy) 24 else 7)+noise*9
                 }) }
             })
         }
@@ -122,7 +124,7 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
             put("mem",(listOf(2.1,3.4,1.9,1.2,1.4,0.3,0.6,0.2,if (heavy) 1.6 else 0.1)[i]*1e9).toLong())
         }
     }
-    var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("threads",16) },
+    var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("version","0.1.0"); put("threads",16) },
         stats=stats(),agents=agents(),procs=processes(),day=past(24),online=true,demo=true,sharing="reply",
         limits=listOf(Triple("claude","5 hours",48),Triple("claude","Week",27),Triple("codex","5 hours",36),Triple("codex","Week",12)).map { (tool,name,used) -> buildJsonObject {
             put("tool",tool); put("name",name); put("used",used); put("at",now); put("plan",if (tool=="claude") "Pro" else "Plus"); put("resets_at",now+(if (name=="Week") 300000000L else 7500000L))

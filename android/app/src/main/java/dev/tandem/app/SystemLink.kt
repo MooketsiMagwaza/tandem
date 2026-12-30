@@ -14,11 +14,13 @@ import kotlinx.serialization.json.*
 
 val Context.app get() = applicationContext as Tandem
 inline fun <reified T: Any> Context.sys() = requireNotNull(getSystemService(T::class.java))
+fun Context.version(): String = packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
 fun Context.phone() = buildJsonObject {
     put("at",System.currentTimeMillis())
     put("name",Build.MODEL)
     put("model",Build.MODEL)
     put("android",Build.VERSION.RELEASE)
+    put("version",version())
     val battery = registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     put("battery",buildJsonObject {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL,-1)

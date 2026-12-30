@@ -58,9 +58,15 @@ export function reported(limits, tool, now = Date.now()) {
   return age > 1800000 ? age : null
 }
 
+/** The top of a chart. Network and power have no natural end, so their own highest value is it. */
+export const ceiling = (k, values) => (k < 2 || k === 3 ? 100 : Math.max(k === 2 ? 100 : 1, ...values.filter((v) => v != null)))
+/** One figure on the Day page. Small amounts of network traffic are not rounded away. */
+export const figure = (k, v) => (k === 4 && v < 10 ? v.toFixed(1) : String(Math.round(v)))
+
 /** What the Day page shows, worked out from one history message. */
 export function dayView(h) {
-  const series = ['cpu', 'mem', 'temp', 'battery'].map((k) => Array.from({ length: 48 }, (_, i) => h?.[k]?.[i] ?? null))
+  const series = ['cpu', 'mem', 'temp', 'battery', 'net', 'power'].map((k) => Array.from({ length: 48 }, (_, i) => h?.[k]?.[i] ?? null))
+  series[4] = series[4].map((v) => (v == null ? null : v / 1e6))
   const runs = (h?.runs ?? []).filter((r) => r.start != null)
   const at = (i) => (h ? h.start + i * h.step_ms : null)
   const edge = (k, better) =>
@@ -74,6 +80,8 @@ export function dayView(h) {
       : []
   return {
     series,
+    /** An early service keeps no network or power. That is not the same as having no sensor. */
+    kept: (k) => k < 4 || Array.isArray(h?.[k === 4 ? 'net' : 'power']),
     runs,
     at,
     hours: h?.hours ?? (h ? h.step_ms / 75000 : null),
@@ -116,4 +124,28 @@ export function swap(layout, k) {
   if (k === layout.hero) return layout
   const items = layout.items.map((t) => (t[0] === k ? [layout.hero, t[1]] : t))
   return { ...layout, hero: k, items: layout.items.some((t) => t[0] === k) ? items : [[layout.hero, 0], ...items] }
+}
+/** A candidate comes before its release, so 0.2.0-rc.1 is older than 0.2.0. */
+const rank = (v) => {
+  const [major = 0, minor = 0, patch = 0, candidate = 1e6] = String(v).match(/\d+/g)?.map(Number) ?? []
+  return [major, minor, patch, candidate]
+}
+/** When a phone last told the laptop something. A phone can be connected and still be quiet. */
+export function fresh(device, now = Date.now()) {
+  const on = device.online ? 'Online' : 'Offline'
+  if (device.seen_at == null) return device.online ? on : 'Not connected yet'
+  const m = Math.floor((now - device.seen_at) / 60000)
+  if (m < 2) return device.online ? 'Online, up to date' : 'Offline, up to date until just now'
+  const age = m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' days'
+  return `${on}, last up to date ${age} ago`
+}
+/** What to say about the two versions. A phone that is away says nothing about its own. */
+export function versions(laptop, phone) {
+  if (!laptop.online) return { text: '', note: '' }
+  const text = `Laptop ${laptop.version ?? 'unknown'}` + (phone.online ? `, phone ${phone.version ?? 'unknown'}` : '')
+  if (!phone.online || laptop.version === phone.version) return { text, note: '' }
+  const a = rank(laptop.version ?? 0),
+    b = rank(phone.version ?? 0),
+    at = a.findIndex((n, i) => n !== b[i])
+  return { text, note: `Update the ${a[at] < b[at] ? 'laptop' : 'phone'}. It has the older version, and some things may not work.` }
 }

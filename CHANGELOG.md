@@ -22,9 +22,15 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 - Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
 - A long file name keeps its ending, and an empty file can be sent like any other. Dropping a folder points to the button that sends what is in it.
+- A file sent to the phone says “Saved on your phone” only when it is. If the phone is full, both sides say so at once. `tandemd send` waits for the answer.
 - Check laptop readings and agent activity in the desktop window. The service keeps running when you close it. A slow sensor no longer holds up terminals and messages.
 - Install the service and desktop window together with the Debian package. Removing it stops the service.
+- Install on Arch with the `PKGBUILD` in `packaging/arch`.
 - `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
+- Day also shows network and power, for up to 7 days. Readings saved earlier are kept.
+- With two phones paired, a ring or a copied text only goes to the phone it was meant for, and Files says which phone a file came from or went to.
+- Look says when each phone was last up to date, also after the laptop crashed or lost power.
+- See the version on both sides under Look. If they differ, it says which one to update. `tandemd --version` prints the laptop's.
 
 ### Privacy and controls
 

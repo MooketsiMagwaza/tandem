@@ -36,7 +36,10 @@ pub enum Client {
     GetHistory {
         hours: u32,
     },
-    RingPhone,
+    RingPhone {
+        #[serde(default)]
+        device_id: Option<String>,
+    },
     /// From a phone: it would like to open terminals, and this is its key.
     TerminalAsk {
         public_key: String,
@@ -115,6 +118,10 @@ pub enum Client {
         size: u64,
         state: String,
         direction: String,
+        #[serde(default)]
+        saved: bool,
+        #[serde(default)]
+        code: Option<String>,
     },
     TransferCancel {
         id: String,
@@ -204,6 +211,9 @@ pub struct Phone {
     pub name: Option<String>,
     pub model: Option<String>,
     pub android: Option<String>,
+    /// Of the Tandem app. Early builds do not send it.
+    #[serde(default)]
+    pub version: Option<String>,
     pub battery: Option<PhoneBattery>,
     pub mem_used: Option<u64>,
     pub mem_total: Option<u64>,
@@ -362,6 +372,9 @@ pub struct Laptop {
     pub name: Option<String>,
     pub os: Option<String>,
     pub kernel: Option<String>,
+    /// Of Tandem on the laptop. Early builds do not send it.
+    #[serde(default)]
+    pub version: Option<String>,
     pub cpu: Option<String>,
     pub threads: Option<usize>,
     pub mem_total: Option<u64>,
@@ -397,9 +410,13 @@ pub enum Server {
         text: String,
     },
     Capabilities {
+        #[serde(default)]
+        device_id: Option<String>,
         features: Value,
     },
     Result {
+        #[serde(default)]
+        device_id: Option<String>,
         req: Value,
         ok: bool,
         data: Option<Value>,
@@ -413,28 +430,44 @@ pub enum Server {
         fields: serde_json::Map<String, Value>,
     },
     Transfer {
+        #[serde(default)]
+        device_id: Option<String>,
         id: String,
         name: String,
         sent: u64,
         size: u64,
         state: String,
         direction: String,
+        #[serde(default)]
+        saved: bool,
+        #[serde(default)]
+        code: Option<String>,
     },
     TransferCancel {
+        #[serde(default)]
+        device_id: Option<String>,
         id: String,
     },
     Call {
+        #[serde(default)]
+        device_id: Option<String>,
         call: Option<Value>,
     },
     Media {
+        #[serde(default)]
+        device_id: Option<String>,
         source: String,
         media: Option<Value>,
     },
     Message {
+        #[serde(default)]
+        device_id: Option<String>,
         thread_id: String,
         message: Value,
     },
     Controls {
+        #[serde(default)]
+        device_id: Option<String>,
         source: String,
         volume_media: Option<f64>,
         volume_ring: Option<f64>,

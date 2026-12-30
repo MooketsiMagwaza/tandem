@@ -72,17 +72,17 @@ Only fixes, all found by reading the code again.
 
 A bell tells the other side something.
 
-- [ ] A receipt when the other side has really saved a file, and a reason when it has not
-- [ ] The version of both sides on screen, with a note when they differ
+- [x] A receipt when the other side has really saved a file, and a reason when it has not
+- [x] The version of both sides on screen, with a note when they differ
 - [x] The window-size check runs on GitHub too
 
 ## 0.3 Cadence
 
 Cadence is how steadily you pedal. One laptop and two phones, before anything is kept for them.
 
-- [ ] Everything sent names the phone it is for, and everything received says where it came from
-- [ ] When each phone was last up to date
-- [ ] Old and new versions tried against each other
+- [x] Everything sent names the phone it is for, and everything received says where it came from
+- [x] When each phone was last up to date
+- [x] Old and new versions tried against each other
 
 ## 0.4 Drivetrain: the Line
 
@@ -110,8 +110,8 @@ The part that carries what you put in. One list of everything you sent between y
 ## 0.7 Gear: hold still
 
 - [ ] No new features. Updates, screen readers, keyboard and translations
-- [ ] Network and power over time
-- [ ] An Arch package
+- [x] Network and power over time
+- [x] An Arch package
 
 ## 1.0
 

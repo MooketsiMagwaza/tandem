@@ -282,6 +282,13 @@ class LogicTest {
         assertEquals(4000L,v.worked("claude",10000))
         assertEquals(7500L,v.worked("codex",10000))
         assertNull(DayView(null).last)
+        // An early service keeps no network or power.
+        assertEquals(4,v.kept)
+        val more = DayView(parse("""{"start":0,"step_ms":1,"net":[2500000,null],"power":[]}"""))
+        assertEquals(6,more.kept)
+        assertEquals(listOf(2.5,null),more.series[4])
+        assertEquals(listOf(100.0,104.0,1.0,40.0),listOf(ceiling(0,listOf(3.0)),ceiling(2,listOf(104.0)),ceiling(4,listOf(0.2,null)),ceiling(5,listOf(40.0))))
+        assertEquals(listOf("0.2","24","8"),listOf(figure(4,0.24),figure(4,24.4),figure(5,7.6)))
         assertEquals("1 h 20 min",shortly(4_800_000))
     }
     @Test fun tilesAreKept() {
@@ -358,5 +365,19 @@ class LogicTest {
                     for (one in n.chunked(7)) assertTrue(name,one[3] in listOf("0","1") && one[4] in listOf("0","1"))
                 }
         }
+    }
+    @Test fun theOlderSideIsNamed() {
+        assertNull(mismatch("0.1.0","0.1.0"))
+        assertTrue(mismatch("0.2.0","0.1.0")!!.startsWith("Update the laptop"))
+        assertTrue(mismatch("0.9.9","0.10.0")!!.startsWith("Update the phone"))
+        assertTrue(mismatch("0.2.0-rc.1","0.2.0")!!.startsWith("Update the phone"))
+        assertTrue(mismatch("0.1.0",null)!!.startsWith("Update the laptop"))
+    }
+    @Test fun savedOrWhyNot() {
+        val good = receipt("id","a.txt",0,ok=true,full=false)
+        assertEquals("done",good.str("state")); assertNull(good.str("code")); assertEquals(0L,good.long("sent"))
+        assertEquals("storage",receipt("id","a.txt",9,ok=false,full=true).str("code"))
+        val lost = receipt("id","a.txt",9,ok=false,full=false)
+        assertEquals("failed",lost.str("state")); assertEquals("lost",lost.str("code")); assertEquals(0L,lost.long("sent"))
     }
 }

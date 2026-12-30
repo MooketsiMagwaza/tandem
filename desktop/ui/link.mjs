@@ -702,7 +702,8 @@ export function phoneLink(state, demo, send, go) {
     let at = 0,
       active = false,
       stopped = false,
-      offered = false
+      offered = false,
+      receipt = false
     stops.set(id, () => (stopped = true))
     board({ id, name: file.name, size: file.size, sent: 0, state: 'active', direction: 'outgoing', local: true })
     async function resume() {
@@ -711,7 +712,8 @@ export function phoneLink(state, demo, send, go) {
       waiting.forget(id)
       try {
         if (!offered) {
-          await request('offer_file', { transfer_id: id, name: file.name, size: file.size, mime: file.type })
+          const answer = await request('offer_file', { transfer_id: id, name: file.name, size: file.size, mime: file.type })
+          receipt = answer?.receipt === true
           offered = true
         }
         while (at < file.size && !stopped) {
@@ -734,10 +736,10 @@ export function phoneLink(state, demo, send, go) {
             })
           // When an answer got lost on the way, the service knows better how much it has.
           at = Number.isSafeInteger(told) ? checkpoint(at, told, file.size) : end
-          if (!stopped) board({ id, sent: at, state: 'active' })
+          if (!stopped && !['done', 'failed'].includes(known.get(id)?.state)) board({ id, sent: at, state: 'active' })
         }
-        // The service has all of it. From here its own messages say how far the phone is. Of an empty file there is nothing to fetch, so none come.
-        if (!stopped) board({ id, state: demo || !file.size ? 'done' : 'waiting', local: false })
+        // The service has all of it. From here its own messages say how far the phone is. An early phone app says nothing about an empty file.
+        if (!stopped && !['done', 'failed'].includes(known.get(id)?.state)) board({ id, state: demo || (!file.size && !receipt) ? 'done' : 'waiting', local: false })
       } catch (e) {
         if (stopped) return
         if (!offered) return board({ id, state: 'failed', local: false })
@@ -788,16 +790,26 @@ export function phoneLink(state, demo, send, go) {
   }
   async function sync() {
     if (reason('clipboard')) return
+    // Reading the clipboard takes a moment. If another phone takes over meanwhile, this was not meant for it.
+    const whose = phone
     try {
-      await request('clipboard', demo ? { text: 'A walk at six' } : await invoke('clipboard'))
+      const copied = demo ? { text: 'A walk at six' } : await invoke('clipboard')
+      await request('clipboard', { ...copied, ...(whose && { device_id: whose }) })
       say('Clipboard sent')
     } catch (e) {
       say(typeof e === 'string' ? e : 'Clipboard unavailable')
     }
   }
+  /** A phone's name, but only when there is more than one it could be. */
+  function named(id) {
+    const phones = (state.devices ?? []).filter((d) => d.kind === 'phone')
+    return phones.length > 1 ? phones.find((d) => d.id === id)?.name : undefined
+  }
   function progress(m) {
-    if (reason('files') || !m.id || known.get(m.id)?.local) return
-    board({ id: m.id, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction })
+    // While this window is still sending, only the end of it is news. A small file can be saved before the last answer is in.
+    const over = ['done', 'failed'].includes(m.state)
+    if (reason('files') || !m.id || (known.get(m.id)?.local && !over)) return
+    board({ id: m.id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code, phone: named(m.device_id) })
   }
   function update(m) {
     if (m.type === 'chat_text') {
@@ -820,6 +832,8 @@ export function phoneLink(state, demo, send, go) {
     if (m.type === 'transfer') return progress(m)
     if (m.type === 'phone' && m.online && !disabled.has('files')) waiting.reconnect()
     if (m.type === 'result') return pending.get(m.req)?.(m)
+    // Said by a phone that is no longer the one on screen.
+    if (phone && m.device_id && m.device_id !== phone && ['capabilities', 'media', 'call', 'controls', 'message'].includes(m.type)) return
     // Another phone took over: what is on screen was said by the one before.
     const other = m.type === 'phone' && m.device_id && phone && m.device_id !== phone
     if (m.type === 'phone' && m.device_id) phone = m.device_id

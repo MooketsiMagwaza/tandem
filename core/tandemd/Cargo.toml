@@ -24,7 +24,7 @@ rustix={version="1",features=["fs"]}
 tempfile="3"
 clap={version="4",features=["derive","env"]}
 chrono="0.4"
-if-addrs="0.15"
+if-addrs="0.16"
 hyper={version="1",features=["client","http1"]}
 hyper-util={version="0.1",features=["tokio"]}
 http-body-util="0.1"

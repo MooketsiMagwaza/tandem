@@ -17,18 +17,19 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.*
 
-private val series = listOf("CPU","Memory","Temp","Battery")
-private val signs = listOf("%","%","°","%")
+private val series = listOf("CPU","Memory","Temp","Battery","Network","Power")
+private val signs = listOf("%","%","°","%"," MB/s"," W")
 private val spans = listOf(6 to "6 hours",24 to "24 hours",168 to "7 days")
 
-/** The laptop over the last hours: four readings under one cursor, and what the agents did meanwhile. */
+/** The laptop over the last hours: six readings under one cursor, and what the agents did meanwhile. */
 @Composable fun Day(feed: Feed) {
     val p = palette.current
     val app = appState.current
     val context = LocalContext.current
     val now = clock.current
     val view = remember(feed.day) { DayView(feed.day) }
-    var k by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    val k = if (chosen<view.kept) chosen else 0
     // Follows the newest reading until a moment is picked.
     var picked by remember(app.span) { mutableStateOf<Long?>(null) }
     val clockFormat = remember { SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a",Locale.getDefault()) }
@@ -57,7 +58,7 @@ private val spans = listOf(6 to "6 hours",24 to "24 hours",168 to "7 days")
             Waiting("Nothing recorded yet","Your laptop saves a reading every 30 seconds while Tandem runs. The first ones appear within a minute.",false)
             return@Column
         }
-        for (row in 0..1) {
+        for (row in 0 until view.kept/2) {
             if (row>0) Space(8)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 for (i in row*2..row*2+1) {
@@ -65,11 +66,11 @@ private val spans = listOf(6 to "6 hours",24 to "24 hours",168 to "7 days")
                     val bg by animateColorAsState(if (on) p.field else p.card,tween(p.ms(220)))
                     val ink = if (on) p.fink else p.ink
                     val v = view.series[i].getOrNull(sel)
-                    Column(Modifier.weight(1f).panel(bg,28).selectable(on) { app.buzz(8); k = i }.padding(horizontal=18.dp,vertical=13.dp)) {
+                    Column(Modifier.weight(1f).panel(bg,28).selectable(on) { app.buzz(8); chosen = i }.padding(horizontal=18.dp,vertical=13.dp)) {
                         T(series[i],14,if (on) p.fink else p.dim,500,lines=1)
                         Row(verticalAlignment=Alignment.Bottom) {
                             if (v==null) T(if (view.covered(i)==0) "No sensor" else "No reading",16,ink,500,Modifier.height(44.dp).wrapContentHeight(),1)
-                            else { Figures(v.whole(),44,ink); T(signs[i],15,ink,500,Modifier.padding(start=3.dp,bottom=5.dp),1) }
+                            else { Figures(figure(i,v),44,ink); T(signs[i].trim(),15,ink,500,Modifier.padding(start=3.dp,bottom=5.dp),1) }
                         }
                     }
                 }
@@ -102,7 +103,7 @@ private val spans = listOf(6 to "6 hours",24 to "24 hours",168 to "7 days")
             Row {
                 for ((name,i) in listOf("Lowest" to low,"Highest" to high)) Column(Modifier.weight(1f).clickable(enabled=i!=null) { i?.let(::pick) }) {
                     T(name,14,p.dim,500)
-                    T(i?.let { view.series[k][it].whole()+signs[k] } ?: "—",22,p.ink,600,h=1.25f,ls=-0.02f)
+                    T(i?.let { view.series[k][it]?.let { v -> figure(k,v)+signs[k] } } ?: "—",22,p.ink,600,h=1.25f,ls=-0.02f)
                     T(time(i?.let(view::at)),13,p.dim)
                 }
             }
@@ -139,7 +140,7 @@ private fun Modifier.selectable(on: Boolean,pick: ()->Unit) = semantics { select
     val live by rememberUpdatedState(pick)
     val dots = remember { Dots() }
     val values = view.series[k]
-    val top = if (k==2) maxOf(100.0,values.filterNotNull().maxOrNull() ?: 0.0) else 100.0
+    val top = ceiling(k,values)
     // Runs that overlap get a line each, up to three.
     val lanes = remember(view,now/60000) {
         val ends = LongArray(3) { Long.MIN_VALUE }
@@ -152,7 +153,7 @@ private fun Modifier.selectable(on: Boolean,pick: ()->Unit) = semantics { select
     }
     Canvas(fill.height(224.dp).semantics {
         contentDescription = "Chart"
-        stateDescription = values.getOrNull(sel)?.let { it.whole()+signs[k] } ?: "No reading"
+        stateDescription = values.getOrNull(sel)?.let { figure(k,it)+signs[k] } ?: "No reading"
         progressBarRangeInfo = ProgressBarRangeInfo(sel.toFloat(),0f..47f,46)
         setProgress { live(it.roundToInt().coerceIn(0,47)); true }
     }.pointerInput(Unit) { detectTapGestures { live((it.x/size.width*48).toInt().coerceIn(0,47)) } }

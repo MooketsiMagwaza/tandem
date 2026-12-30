@@ -25,7 +25,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
 - `{"type":"get_history","hours":24}`
-- *local* `{"type":"ring_phone"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
+- *local* `{"type":"ring_phone","device_id"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
 - *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
 - `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once
 - `{"type":"set_clipboard","auto":bool}` (laptop only) sends what is copied to the phone by itself; answered with `{"type":"clipboard","auto"}`. Off at first
@@ -34,7 +34,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
 
 ## Service → client
-- `{"type":"welcome","protocol":1,"laptop":{"name","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
+- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
 - `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
 - `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
 - `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
@@ -43,7 +43,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"thread","id","reset","more","items":[{"at","who":"you|agent|tool","text","note"}]}`: first with `reset` and up to 120 recent items (`more` if there were earlier ones), then what is added. Claude and Codex write a reply down when it is finished, so it arrives whole, not word by word. `note` is the command of a tool. `gone` means there is no conversation to read.
 - `{"type":"said","id","ok","code"}` answers `agent_say`: `no_way_in`, `answer_first`, `gone`, `not_allowed`, `bad_request`, `failed`
 - `{"type":"phone","device_id","online","seen_at","phone":Phone|null,"notifications":[...]}` to desktops
-- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
+- `{"type":"history","step_ms","start","cpu":[..],"mem":[..],"temp":[..],"battery":[..],"net":[..],"power":[..],"hours","samples","runs":[{"tool","title","start","end"}]}`, 48 points for the hours asked for (1 to 168), nulls for gaps, `net` in bytes a second both ways together, `power` in watts into or out of the battery (an early service sends neither), `end` null if still going. A run is time spent working, not time left open. `title` is known only until the service restarts: it is never written to disk
 - `{"type":"decided","approval_id","decision":"allow|deny|expired","by"}`
 - `{"type":"away","mode","active"}`
 - `{"type":"ring"}` to phones
@@ -91,7 +91,8 @@ Agent: `{"id","tool":"claude|codex","title","project","state":"needs|work|idle|d
 From the CLI: `blocked` or status `waiting` → needs; `working`/`busy` → work; `idle` → idle; `done`/`stopped` → done; `failed` → failed.
 A `needs` agent without `approval` must be answered at the laptop; clients say so and show no buttons.
 Approval: `{"id","tool","summary","command","expires_at"}`. `command` is what will run, up to 4000 characters, plus `"truncated":true` if cut; clients refuse remote approval of a truncated command.
-Phone: `{"at","name","model","android","battery":{"level","charging","temp","minutes"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+Phone: `{"at","name","model","android","version","battery":{"level","charging","temp","minutes"},"mem_used","mem_total","disk_used","disk_total","network":"wifi|mobile|none|other","cpu":null}`
+`version` is Tandem's own, on both sides. Without one it is a build from before versions were sent. A difference is worth a note, never a refusal: `protocol` decides that.
 Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
 
 ## Tandem features
@@ -101,7 +102,8 @@ The service sends the phone the laptop's own in the same form (`clipboard`, `fil
 Requests carry a client-made `req` id, and the answer is `{"type":"result","req","ok":true,"data"}` or `{"type":"result","req","ok":false,"code","message"}`;
 codes add `needs_permission`, `not_found`, `timeout` (15 s), `too_large`. The service forwards *phone* requests to the phone and routes the
 result back; only the local token may send them. With several phones connected, one is current until it leaves: only its events reach desktops, and only it gets
-requests. A *phone* request may carry the `device_id` it was meant for, and is answered `gone` when another phone is current. *laptop* requests come from phones and are carried out by the service.
+requests. A *phone* request and `ring_phone` may carry the `device_id` they were meant for, and are answered `gone` when another phone is current. Tandem's own window always sends it.
+What desktops get from a phone carries its `device_id` too: `result`, `capabilities`, `message`, `call`, `media`, `controls`, `transfer` and `transfer_cancel`. The service puts it there from the connection, so a phone cannot claim to be another. *laptop* requests come from phones and are carried out by the service.
 
 *phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
 - `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
@@ -117,6 +119,10 @@ Events, relayed to the other side: `{"type":"call","call":{"state":"ringing|acti
 `{"type":"media","source":"phone|laptop","media":{"app","title","artist","art":Blob|null,"playing","position_ms","duration_ms","at"}|null}`,
 `{"type":"message","thread_id","message":{...}}`, `{"type":"controls","source","volume_media","volume_ring","dnd"}`,
 `{"type":"transfer","id","name","sent","size","state":"offered|active|done|failed|cancelled","direction"}`, `{"type":"transfer_cancel","id"}`.
+
+**Saved, or not.** A file for the phone is `done` when the phone has saved it, not when the last byte has left. The phone answers `offer_file` with `{"receipt":true}`, sends the header `Tandem-Receipt: 1` when it fetches,
+and at the end sends `transfer` with `done`, or `failed` and a `code`: `storage` when it could not write the file, `lost` when it did not all arrive. The service passes that on with `saved` true or false. The name and size stay those
+of the offer. An early phone app does none of this. For that one the service says `done` once everything was read, without `saved`.
 
 ### Blobs and files
 Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSocket.
