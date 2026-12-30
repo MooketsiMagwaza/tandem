@@ -1,32 +1,32 @@
 ---
 import '../styles/site.css'
 import icon from '../../../desktop/src-tauri/icons/tandem.svg?raw'
-import { css } from '../themes'
+import { css, themes } from '../themes'
 import Search from '../components/Search.astro'
 import { name, release, version } from '../release'
 import social from '../../../docs/images/social.jpg'
 interface Props {
   title: string
   description: string
-  /** The page brings its own colours and goes from edge to edge. */
-  themed?: boolean
+  /** The page brings its own colours, starts with this one, and goes from edge to edge. */
+  themed?: string
 }
 /** The app's own mark, with its two colours left to the page. */
 const mark = icon.replace('<svg ', '<svg class="mark" aria-hidden="true" ').replace('fill="#ff4b2b"', 'class="tile"').replace('<g fill="#1b0703"', '<g class="grains"')
-const { title, description, themed = false } = Astro.props
+const { title, description, themed } = Astro.props
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const here = Astro.url.pathname
 const links: [string, string][] = [['docs/install/', 'Docs'], ['docs/changelog/', 'Releases'], ['demo/', 'Try it'], ['connect/', 'Connect']]
 const source = 'https://github.com/MooketsiMagwaza/tandem'
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme={themed}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#12110f" />
+    <meta name="theme-color" content={themed ? themes[themed].field : '#12110f'} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={new URL(social.src, Astro.site).href} />
@@ -34,7 +34,7 @@ const source = 'https://github.com/MooketsiMagwaza/tandem'
     <link rel="icon" href={base + 'mark.svg'} />
     <link rel="canonical" href={new URL(here, Astro.site).href} />
   </head>
-  <body class:list={{ themed }}>
+  <body class:list={{ themed: !!themed }}>
     <a class="skip" href="#main">Skip to the page</a>
     <header class="top">
       <a class="name" href={base}><Fragment set:html={mark} />Tandem</a>
