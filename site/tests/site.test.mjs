@@ -108,6 +108,9 @@ test('each part of the page brings its own theme, and all six are used', async (
     })()`)
     assert.ok(ratio >= 4.5, `${theme} has a contrast of ${ratio}`)
   }
+  // Two parts that share a theme: straight from one to the other, the marked dot still moves.
+  await p.run(`document.getElementById('more').scrollIntoView({ behavior: 'instant' })`)
+  await p.until(`document.querySelector('.rail [aria-current]').hash === '#more'`)
   assert.deepEqual(p.faults, [])
 })
 test('the search finds a heading and goes there', async () => {
