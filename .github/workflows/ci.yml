@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: core } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - run: sudo apt-get update && sudo apt-get install -y dbus-daemon tmux
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: desktop } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: node --test
       - name: Every page at every window size
@@ -35,7 +35,7 @@ jobs:
         run: node tools/resize-check.mjs build/sizes
       - if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: window-sizes, path: desktop/build/sizes, if-no-files-found: ignore, retention-days: 7 }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -44,16 +44,16 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: android } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' > /dev/null
       - run: ./gradlew :app:testDebugUnitTest :app:lintDebug
       # Shrinking can break what the debug build does not.
       - run: ./gradlew :app:assembleRelease
       # The pictures are a help, not a check. A full artifact store must not fail the tests.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with: { name: screens, path: android/app/build/screens, retention-days: 5 }
@@ -61,7 +61,7 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev dpkg-dev
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --release --locked --manifest-path core/Cargo.toml
@@ -90,8 +90,8 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: video } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci
       - run: npm run check
@@ -100,8 +100,8 @@ jobs:
     defaults: { run: { working-directory: site } }
     env: { ASTRO_TELEMETRY_DISABLED: 1, CHROMIUM: google-chrome }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci
       - run: npm run build
