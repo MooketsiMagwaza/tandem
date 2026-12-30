@@ -25,9 +25,9 @@ export function mixer(seconds) {
     right = new Float32Array(n)
   let seed = 7
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  /** Plays a recording. [speed] also moves its pitch, and [soft] takes the edge off, from 0 to 1. */
-  const play = (name, frame, loud, { pan = 0, speed = 1, soft = 0 } = {}) => {
-    const wave = kit[name],
+  /** Plays a recording. [speed] also moves its pitch, and [soft] takes the edge off, from 0 to 1. [part] is from when to when in the recording, in seconds. */
+  const play = (name, frame, loud, { pan = 0, speed = 1, soft = 0, part } = {}) => {
+    const wave = part ? kit[name].subarray(...part.map((s) => Math.round(s * RATE))) : kit[name],
       // The switch's lever moves a moment before it hits.
       start = Math.round((frame / FPS - (name.startsWith('switch') ? 0.026 : 0)) * RATE)
     let held = 0
