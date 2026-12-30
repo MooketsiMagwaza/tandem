@@ -415,8 +415,10 @@ fn safety() {
 
 async fn watch(s: Shared) {
     use tokio::io::{AsyncBufReadExt, BufReader};
-    let Ok(mut child) = Command::new("wl-paste")
-        .args(["--watch", "printenv", "CLIPBOARD_STATE"])
+    // Stopping the service only ends its main process, so that terminals go on. This one must not.
+    let Ok(mut child) = Command::new("setpriv")
+        .args(["--pdeathsig", "TERM", "wl-paste", "--watch", "printenv"])
+        .arg("CLIPBOARD_STATE")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true)
