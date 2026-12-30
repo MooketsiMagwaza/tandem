@@ -103,25 +103,25 @@ and speak [one small protocol](protocol/PROTOCOL.md). [Architecture](docs/ARCHIT
 
 ## Install
 
-The first public build is in testing. To try it now, build both apps from source. If you have Git installed, start with a fresh checkout of the [repository](https://github.com/MooketsiMagwaza/tandem).
+The first public build is in testing. To try it now, build both apps from source. You need Linux with systemd, stable Rust, the development packages of GTK 3 and
+WebKitGTK 4.1, and Tailscale on both devices.
+
+**Arch and what is based on it.** Get [`PKGBUILD`](packaging/arch/PKGBUILD) and [`tandem.install`](packaging/arch/tandem.install) into an empty folder and run `makepkg -si` there. Then start the service with
+`systemctl --user enable --now tandemd`.
+
+**Ubuntu 24.04.** First what the build needs, with Rust from [rustup.rs](https://rustup.rs):
+
+```sh
+sudo apt install git curl build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tmux
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. ~/.cargo/env
+```
+
+Then the laptop's two programs:
 
 ```sh
 git clone https://github.com/MooketsiMagwaza/tandem.git
 cd tandem
-```
-
-On Ubuntu 24.04, install the native dependencies before building.
-
-```sh
-sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tmux
-```
-
-
-You need Linux with systemd, stable Rust, the development packages of GTK 3 and WebKitGTK 4.1, and Tailscale on both devices. The phone needs Android 12 or
-newer, and building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0. It is built for 64-bit ARM phones. Add `-Puniversal` to the last
-line for the emulator.
-
-```sh
 (cd core && cargo build --release --locked)
 (cd desktop/src-tauri && cargo build --release --locked)
 desktop/install.sh                       # both programs, into ~/.local/bin
@@ -129,15 +129,20 @@ desktop/install.sh                       # both programs, into ~/.local/bin
 mkdir -p ~/.config/systemd/user
 ~/.local/bin/tandemd service print > ~/.config/systemd/user/tandemd.service
 systemctl --user enable --now tandemd
+```
 
+**The phone** needs Android 12 or newer. Building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0, with `ANDROID_HOME` set to where the SDK is. It is built for 64-bit ARM phones. Add
+`-Puniversal` for the emulator.
+
+```sh
 (cd android && ./gradlew :app:assembleRelease)
 ```
 
 Install `android/app/build/outputs/apk/release/app-release.apk` on the phone and scan the code from **Look → Phone → Pair a phone**. An app you build yourself is signed
 with your own debug key, so moving to a published one later means installing it afresh. On Debian and Ubuntu, `packaging/deb.sh` packs what you built.
 
-To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing the Debian package, run `tandemd hooks remove` and
-`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem` until you delete it.
+To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing a package, run `tandemd hooks remove` and
+`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem`, and the window's own settings in `~/.local/share/dev.tandem.desktop`, until you delete them.
 
 Approving Claude's commands from the phone needs its hooks: `tandemd hooks print` shows them, `tandemd hooks install` adds them and keeps a copy of your settings, and
 `tandemd hooks remove` takes them out again. Read [Security](docs/SECURITY.md) first: a paired phone sees a lot.
