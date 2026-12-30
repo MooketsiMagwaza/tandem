@@ -21,7 +21,7 @@ const I = {
   go: '<path d="M9 5l7 7-7 7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  wide: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16"/>',
+  corner: '<path d="M19 9v10H9M19 19L6 6M6 11V6h5"/>',
 }
 
 /* look */

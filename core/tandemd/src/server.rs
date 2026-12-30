@@ -534,6 +534,7 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
         mode,
         demo,
         history,
+        phone_history: Default::default(),
         stats,
         laptop,
         idle: false,

@@ -65,7 +65,7 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
     val stage = feed.stage(now)
     val name = laptopName()
     Box(Modifier.fillMaxSize()) {
-    Column(fill.verticalScroll(scroll).padding(bottom=if (editing) 230.dp else 116.dp)) {
+    Column(fill.verticalScroll(scroll).padding(bottom=if (editing) 300.dp else 116.dp)) {
         val field by animateColorAsState(p.field,tween(p.ms(500),easing=css))
         Box(fill.height(324.dp).clip(RoundedCornerShape(bottomStart=40.dp,bottomEnd=40.dp)).background(field)) {
             val threshold = with(LocalDensity.current) { 326.dp.roundToPx() }

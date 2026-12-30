@@ -59,9 +59,11 @@ button:focus-visible {
   border-radius: 16px;
   font-size: 12px;
 }
-#mobile {
+/* Your phone has the bright display here, as the laptop has it on the phone. */
+#laptop > .hero {
   --field: var(--original-ink);
   --fink: var(--original);
+  --acc: var(--field);
 }
 #mobile .bar {
   top: 22px;
@@ -173,11 +175,9 @@ dialog::backdrop {
   transition: none !important;
 }
 @media (max-width: 759px) {
-  #mobile {
-    display: none;
-  }
-  .pairing #mobile {
-    display: block;
+  #panels {
+    display: grid;
+    gap: 20px;
   }
   .pairing #laptop {
     display: none;
@@ -302,9 +302,6 @@ dialog::backdrop {
   font-size: 14px;
   line-height: 1.45;
 }
-#mobile .hero {
-  --acc: var(--field);
-}
 #isle span {
   max-width: 94%;
   overflow: hidden;
@@ -343,29 +340,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 759px) {
-  #home.show-phone #laptop {
-    display: none;
-  }
-  #home.show-phone #mobile {
-    display: block;
-  }
-  #home.show-phone #mobile .bar {
-    top: 22px;
-  }
-}
-#show-phone,
-#laptop-back {
-  display: none;
-}
-@media (max-width: 759px) {
-  #show-phone,
-  #laptop-back {
-    display: block;
-    margin: 12px 0;
-  }
-  #laptop-back {
-    margin-left: 16px;
-  }
   .screen {
     scroll-padding-block: 18px 102px;
   }
@@ -476,8 +450,7 @@ dialog button {
 }
 #dock .tiles,
 #dock #alerts,
-#dock .bar button,
-#dock #laptop-back {
+#dock .bar button {
   display: none;
 }
 #dock .hero {
@@ -623,7 +596,6 @@ progress {
     display: block;
   }
 }
-#dock #laptop-back,
 #dock #p-editb {
   display: none;
 }
@@ -1782,9 +1754,6 @@ body.still #link.on .playing i {
     border-radius: 32px;
     position: sticky;
     top: 12px;
-  }
-  #home #laptop-back {
-    grid-column: 1 / -1;
   }
 }
 @media (max-height: 460px) and (min-width: 540px) and (max-width: 759px) {

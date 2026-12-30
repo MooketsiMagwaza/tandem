@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -35,6 +37,8 @@ class Board(private val app: Tandem) {
         layout = past.removeLastOrNull() ?: return
         write(layout)
     }
+    /** The widget that was just added. Home brings it into view and selects it. */
+    var added by mutableIntStateOf(-1)
     /** Undo is for the edits just made, not for those of last week. */
     fun done() = past.clear()
 }
@@ -51,7 +55,7 @@ class Board(private val app: Tandem) {
             T("Widgets",34,p.ink,600,Modifier.weight(1f),ls=-0.035f)
             Chip("Done") { close() }
         }
-        T("One of each. Hold a widget on Home to move or resize it.",15,p.dim)
+        T("One of each. Add one and it is ready to move.",15,p.dim)
         for ((title,ids) in listOf("Readings" to (0..5).toList(),"Activity" to listOf(6,7),"Shortcuts" to listOf(8,9,10))) {
             Section(title)
             val wide = title=="Activity"
@@ -70,12 +74,19 @@ class Board(private val app: Tandem) {
                     else Chip(if (added) "Remove" else "Add",!added) {
                         app.buzz(10)
                         board.set(if (added) layout.remove(id) else layout.add(id))
+                        if (!added) { board.added = id; close() }
                     }
                 }
                 if (!wide && row.size==1) Spacer(Modifier.weight(1f))
             }
         }
     }
+}
+/** A size as it stands on the grid of Home. */
+@Composable private fun SizeMark(w: Int,h: Int,ink: Color) = Canvas(Modifier.size(22.dp)) {
+    val cell = size.width/COLUMNS
+    for (y in 0 until TALLEST) for (x in 0 until COLUMNS)
+        drawCircle(ink,cell*(if (x<w && y<h) 0.42f else 0.16f),Offset((x+0.5f)*cell,(y+0.5f)*cell),if (x<w && y<h) 1f else 0.45f)
 }
 /** While editing: what can be done with the widget that is selected, and with Home as a whole. */
 @Composable internal fun EditBar(chosen: Int,gallery: ()->Unit,m: Modifier) {
@@ -89,13 +100,26 @@ class Board(private val app: Tandem) {
                 .semantics { selected = on }.padding(horizontal=13.dp),Alignment.Center) {
                 T(name,14,if (on) p.fink else p.bg.copy(alpha=if (enabled) 1f else 0.4f),600,lines=1)
             }
+        if (picked==null) T("Hold a widget to move it. Tap to resize.",14,p.bg,500,Modifier.padding(horizontal=13.dp,vertical=10.dp))
+        else Row(fill,verticalAlignment=Alignment.CenterVertically) { Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            for ((w,h) in sizes(picked.id).sortedBy { (w,h) -> w*h*10+w }) {
+                val on = picked.w==w && picked.h==h
+                Box(Modifier.size(48.dp,44.dp).panel(if (on) p.field else p.ink,22).clickable(onClickLabel="Resize") {
+                    app.buzz(8)
+                    board.set(board.layout.copy(tiles=tidy(arrange(board.layout.tiles,resized(picked,corner(picked),w,h)))))
+                }.semantics { selected = on; contentDescription = "$w wide, $h high" },Alignment.Center) { SizeMark(w,h,if (on) p.fink else p.bg) }
+            }
+        }
+            option("Undo",enabled=board.canUndo) { board.undo() }
+        }
         if (picked!=null && picked.id<6) Row(Modifier.horizontalScroll(rememberScrollState())) {
             tileStyles.forEachIndexed { i,name -> option(name,picked.style==i) {
                 board.set(board.layout.copy(tiles=board.layout.tiles.map { if (it.id==picked.id) it.copy(style=i) else it }))
             } }
             option("Big display") { board.set(board.layout.show(picked.id)) }
         }
-        Row(fill,verticalAlignment=Alignment.CenterVertically) {
+        // With a widget selected the bar is about that one, and stays low enough to see it.
+        if (picked==null) Row(fill,verticalAlignment=Alignment.CenterVertically) {
             option("Add widgets",true) { gallery() }
             Spacer(Modifier.weight(1f))
             option("Undo",enabled=board.canUndo) { board.undo() }

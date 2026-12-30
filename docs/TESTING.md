@@ -23,7 +23,7 @@ needed, and the app closed as it opened. So:
 - [ ] Install the **release** build on a real phone and open it. GitHub has already opened it on an emulator
 - [ ] Swipe through all five pages, both ways, and quickly
 - [ ] Turn the laptop's service off and on, and watch what each page says
-- [ ] Hold a widget, move it, resize it, undo
+- [ ] Hold a widget, move it, pull its corner, add one, undo. On the phone and in the window
 - [ ] Hold to approve, and let go early. Let a request expire while the fingerprint prompt is open
 - [ ] Forget the phone on the laptop, and see it lose the link
 - [ ] Send a file each way and cut the connection halfway

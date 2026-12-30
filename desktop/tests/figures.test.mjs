@@ -85,3 +85,13 @@ test('a quiet phone is not called up to date', () => {
   assert.equal(say(false, 4 * 1440), 'Offline, last up to date 4 days ago')
   assert.equal(fresh({ online: false, seen_at: null }), 'Not connected yet')
 })
+test('A phone has its own readings, and no others', () => {
+  const v = dayView({ device_id: 'a', start: 0, step_ms: 1, mem: [50], temp: [31], battery: [80, null], disk: [54], runs: [] })
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(v.kept), [false, true, true, true, false, false, true])
+  assert.deepEqual([v.series[6][0], v.series[3][1], ceiling(6, [54])], [54, null, 100])
+})
+test('A tall widget stays tall', () => {
+  const first = { v: 2, hero: 'batt', items: [] },
+    kept = { v: 2, hero: 'batt', items: [['cpu', 2], ['mem', 1]] }
+  assert.deepEqual(mend(kept, ['batt', 'cpu', 'mem'], ['batt', 'cpu', 'mem'], first), kept)
+})

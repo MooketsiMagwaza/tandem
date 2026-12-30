@@ -25,11 +25,13 @@ import kotlinx.coroutines.*
 private val gap = 10.dp
 private val rowHeight = 69.dp
 /** Moves like the launcher: quick, and without going past the target. */
+/** While editing, a short hold is enough to pick a tile up. A quicker swipe still scrolls the page. */
+private const val GRAB = 130L
 private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold=0.5f)
 
 /**
  * The tiles on the home screen. Hold one to pick it up and it follows the finger exactly; the others make room once.
- * Let go and it stays selected, with a handle on each side to resize it.
+ * Let go and it stays selected, with a corner to pull and its sizes in the bar below.
  */
 @Composable internal fun Grid(feed: Feed,editing: Boolean,scroll: ScrollState,
                               edit: (Boolean)->Unit,chosenState: MutableIntState,choose: (Int)->Unit) {
@@ -50,6 +52,8 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
     /** Top left corner of the held tile, in pixels, straight from the finger. */
     var at by remember { mutableStateOf(Offset.Zero) }
     var edge by remember { mutableFloatStateOf(0f) }
+    /** Where the grid begins on the screen. */
+    var start by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(editing) { if (!editing) chosen = -1 }
     val shown = preview ?: tiles
     BoxWithConstraints(fill) {
@@ -68,13 +72,31 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
             preview = null
         }
         fun hover() {
-            val start = base ?: return
-            val t = start.first { it.id==held }
-            val next = arrange(start,t.copy(x=(at.x/cellX).roundToInt().coerceIn(0,COLUMNS-t.w),y=(at.y/cellY).roundToInt().coerceAtLeast(0)))
+            val from = base ?: return
+            val t = from.first { it.id==held }
+            val next = arrange(from,t.copy(x=(at.x/cellX).roundToInt().coerceIn(0,COLUMNS-t.w),y=(at.y/cellY).roundToInt().coerceAtLeast(0)))
             if (next!=preview) {
                 if (preview!=null) feel.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                 preview = next
             }
+        }
+        // A new widget is of no use below the fold.
+        LaunchedEffect(board.added) {
+            val t = board.layout.tiles.firstOrNull { it.id==board.added } ?: return@LaunchedEffect
+            edit(true)
+            withFrameNanos { }
+            chosen = t.id
+            board.added = -1
+        }
+        // The selected widget and its corner stay clear of the bar at the bottom.
+        val focus = tiles.firstOrNull { it.id==chosen }?.takeIf { editing && base==null }
+        LaunchedEffect(focus?.id,focus?.y,focus?.h) {
+            if (focus==null) return@LaunchedEffect
+            withFrameNanos { }
+            val above = start+focus.y*cellY-with(density) { 60.dp.toPx() }
+            val below = start+(focus.y+focus.h)*cellY-screen+with(density) { 230.dp.toPx() }
+            val by = if (below>0) minOf(below,above) else if (above<0) above else 0f
+            if (by!=0f) scroll.animateScrollBy(by)
         }
         // Near the top or bottom of the screen the page moves along, and the tile stays under the finger.
         LaunchedEffect(held) {
@@ -86,7 +108,7 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                 }
             }
         }
-        Box(fill.height(tall)) {
+        Box(fill.onGloballyPositioned { start = it.positionInRoot().y }.height(tall)) {
             for (t in shown.sortedBy { it.id }) key(t.id) {
                 val moving = held==t.id && base!=null
                 val place = remember { Animatable(Offset(t.x*cellX,t.y*cellY),Offset.VectorConverter) }
@@ -157,13 +179,14 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                     }.pointerInput(t.id) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            // Held still for a moment, or straight away while editing the tile that is selected.
+                            // Straight away for the tile that is selected, after a short hold for the others.
                             val now = picked && chosen==t.id
-                            val lifted = if (now) awaitTouchSlopOrCancellation(down.id) { c,_ -> c.consume() } else awaitLongPressOrCancellation(down.id)
+                            val lifted = if (now) awaitTouchSlopOrCancellation(down.id) { c,_ -> c.consume() }
+                                else if (picked) awaitHold(down) else awaitLongPressOrCancellation(down.id)
                             if (lifted==null) {
                                 val up = currentEvent.changes.firstOrNull { it.id==down.id }
                                 // A quick swipe can end before the pages take it over. Only a finger that stayed put is a tap.
-                                if (up!=null && !up.pressed && !up.isConsumed && (up.position-down.position).getDistance()<viewConfiguration.touchSlop) { if (picked) chosen = t.id else { app.buzz(10); choose(t.id) } }
+                                if (up!=null && !up.pressed && !up.isConsumed && (up.position-down.position).getDistance()<viewConfiguration.touchSlop) { if (picked) chosen = if (chosen==t.id) -1 else t.id else { app.buzz(10); choose(t.id) } }
                                 return@awaitEachGesture
                             }
                             feel.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -178,13 +201,13 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
                         if (editing) Box(Modifier.matchParentSize())
                     }
                     if (editing) {
-                        if (chosen==t.id && !moving) Handles(t,cellX,cellY,{ base = live; base }) { next,done ->
+                        if (chosen==t.id && !moving) Corner(t,cellX,cellY,{ base = live; base }) { next,done ->
                             if (done) drop(next!=null) else if (next!=preview) {
                                 feel.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                 preview = next
                             }
                         }
-                        if (!moving) Box(Modifier.align(Alignment.TopStart).offset((-20).dp,(-20).dp).size(44.dp)
+                        if (!moving) Box(Modifier.align(Alignment.TopStart).offset((-12).dp,(-12).dp).size(44.dp)
                             .clickable(onClickLabel="Remove "+names[t.id]) { app.buzz(10); board.set(board.layout.remove(t.id)) },Alignment.Center) {
                             Box(Modifier.size(28.dp).panel(palette.current.ink,14),Alignment.Center) { IconAt(7,palette.current.bg,16) }
                         }
@@ -194,24 +217,50 @@ private val glide = spring(dampingRatio=0.86f,stiffness=520f,visibilityThreshold
         }
     }
 }
-/** A dot on each side. Pulling one changes the size a cell at a time. */
-@Composable private fun BoxScope.Handles(t: Tile,cellX: Float,cellY: Float,start: ()->List<Tile>?,change: (List<Tile>?,Boolean)->Unit) {
+/** Stays put for a moment: then the tile is held. Moves or lets go before that: then it was a scroll or a tap. */
+private suspend fun AwaitPointerEventScope.awaitHold(down: PointerInputChange): PointerInputChange? {
+    var last = down
+    var held = true
+    withTimeoutOrNull(GRAB) {
+        while (held) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id==down.id }
+            if (c==null || !c.pressed || c.isConsumed || (c.position-down.position).getDistance()>viewConfiguration.touchSlop) held = false else last = c
+        }
+    }
+    return last.takeIf { held }
+}
+/** One corner to pull, large enough for a thumb. It sits where there is room to pull it to. */
+@Composable private fun BoxScope.Corner(t: Tile,cellX: Float,cellY: Float,start: ()->List<Tile>?,change: (List<Tile>?,Boolean)->Unit) {
     val p = palette.current
+    val side = remember(t.id) { corner(t) }
     Box(Modifier.matchParentSize().border(2.5.dp,p.acc,RoundedCornerShape(30.dp)))
-    val sides = listOf(Alignment.CenterStart to Offset(-1f,0f),Alignment.CenterEnd to Offset(1f,0f),
-        Alignment.TopCenter to Offset(0f,-1f),Alignment.BottomCenter to Offset(0f,1f))
-    for ((align,way) in sides) Box(Modifier.align(align).offset((way.x*15).dp,(way.y*15).dp).size(40.dp).pointerInput(t.id,way) {
+    Box(Modifier.align(if (side>0) Alignment.BottomEnd else Alignment.BottomStart).offset((side*10).dp,10.dp).size(56.dp)
+        .semantics { contentDescription = "Pull to resize" }.pointerInput(t.id) {
         var from: List<Tile>? = null
         var pulled = Offset.Zero
-        // The handle moves with the tile it resizes, so the way it has travelled is added back.
+        // The corner moves with the tile it resizes, so the way it has travelled is added back.
         detectDragGestures(onDragStart={ from = start(); pulled = Offset.Zero },
             onDragEnd={ change(from,true) },onDragCancel={ change(null,true) }) { c,by ->
             c.consume()
             pulled += by
-            from?.let { all -> change(arrange(all,stretch(all.first { it.id==t.id },way.x.toInt(),way.y.toInt(),
-                (pulled.x/cellX).roundToInt(),(pulled.y/cellY).roundToInt())),false) }
+            from?.let { all -> change(arrange(all,grow(all.first { it.id==t.id },side,pulled.x/cellX,pulled.y/cellY)),false) }
         }
-    },Alignment.Center) { Box(Modifier.size(16.dp).panel(p.bg,8).padding(2.5.dp).panel(p.acc,8)) }
+    },Alignment.Center) {
+        Box(Modifier.size(34.dp).panel(p.bg,17).padding(3.dp).panel(p.acc,14),Alignment.Center) {
+            Canvas(Modifier.size(14.dp)) {
+                val w = 2.dp.toPx()
+                val a = Offset(if (side>0) 0f else size.width,0f)
+                val b = Offset(size.width-a.x,size.height)
+                drawLine(p.bg,a,b,w,StrokeCap.Round)
+                for (e in listOf(a,b)) {
+                    val x = if (e.x==0f) 1 else -1
+                    val y = if (e.y==0f) 1 else -1
+                    drawLine(p.bg,e,e+Offset(x*size.width*0.45f,0f),w,StrokeCap.Round)
+                    drawLine(p.bg,e,e+Offset(0f,y*size.height*0.45f),w,StrokeCap.Round)
+                }
+            }
+        }
+    }
 }
 
 @Composable internal fun TileFace(t: Tile,feed: Feed) {

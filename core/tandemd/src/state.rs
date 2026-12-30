@@ -63,6 +63,8 @@ pub struct State {
     pub paced: Arc<Notify>,
     pub sharing: Sharing,
     pub history: History,
+    /// What each phone said about itself over the week, read from disk when it is first needed.
+    pub phone_history: HashMap<String, History>,
     pub stats: Stats,
     pub laptop: Value,
     pub procs: Value,
@@ -92,6 +94,17 @@ pub fn error(code: &str) -> Value {
     json!({"type":"error","code":code,"message":message})
 }
 impl State {
+    /// A demo keeps nothing, and reads nothing either.
+    pub fn phone_history(&mut self, id: &str) -> &mut History {
+        let (dir, demo) = (&self.dir, self.demo);
+        self.phone_history.entry(id.into()).or_insert_with(|| {
+            if demo {
+                History::default()
+            } else {
+                History::load_phone(dir, id, now())
+            }
+        })
+    }
     pub fn emit(&self, event: Event) {
         let _ = self.events.send(event);
     }
@@ -285,7 +298,19 @@ impl State {
         let denied = || Some(error("not_allowed"));
         match msg {
             Ping => return Some(json!({"type":"pong"})),
-            GetHistory { hours } if (1..=168).contains(&hours) => {
+            GetHistory {
+                hours,
+                device_id: Some(phone),
+            } if (1..=168).contains(&hours) => {
+                if !local {
+                    return denied();
+                }
+                if !self.demo && !self.devices.iter().any(|d| d.id == phone) {
+                    return Some(error("gone"));
+                }
+                return Some(self.phone_history(&phone).view_phone(hours, now()));
+            }
+            GetHistory { hours, .. } if (1..=168).contains(&hours) => {
                 return Some(self.history.view(
                     hours,
                     now(),
@@ -336,8 +361,13 @@ impl State {
                     return bad();
                 }
                 p.received = Some(Instant::now());
-                p.phone = Some(phone);
+                p.phone = Some(phone.clone());
                 p.seen = Some(now());
+                let (dir, demo) = (self.dir.clone(), self.demo);
+                let history = self.phone_history(id);
+                if history.sample_phone(&phone, now()) && !demo && history.store(&dir).is_err() {
+                    eprintln!("Could not save the phone's history")
+                }
                 self.note_seen(id);
                 self.emit(Event::Phone)
             }
@@ -405,6 +435,8 @@ impl State {
                     return bad();
                 }
                 self.phones.remove(&device_id);
+                self.phone_history.remove(&device_id);
+                History::forget_phone(&self.dir, &device_id);
                 // Its connection is no longer counted once it ends, so nothing else would clear what it said.
                 self.connections.remove(&device_id);
                 self.left(&device_id);

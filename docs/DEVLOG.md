@@ -75,3 +75,9 @@ Three versions of the roadmap were built, and every build still called itself 0.
 ## Offline, with everything on
 
 Now and then the phone said the laptop was offline while Tailscale was up and a ping went through. The connection had not expired. The phone had stopped trying. A phone that wakes on a slow network can be late with its first message, and the service answered “wrong token” when it meant “too late”. The app took that for a removal, dropped the link for good and switched off Stay connected. The service now tells the two apart, and the app only gives up when somebody removes it on the laptop.
+
+## Widgets that fought back
+
+Moving a widget took a long hold, then a handle of 16 dp that sat under a thumb, and on the laptop two tiles kept trading places under a hand that was not quite still. On both devices a tile now lifts almost at once while editing, trades places once, and has one large corner that settles on the nearest size it can have. Drawing the phone's screen after a real drag showed what no unit test could: the bar with the sizes covered the corner it was about. The page now moves the selected widget clear of it.
+
+The laptop window also showed mostly the laptop. The phone is for looking at the laptop, so the laptop is for looking at the phone, and the service now remembers a week of what the phone says about itself.
