@@ -7,7 +7,6 @@
     [12.6, 16.5, ["every reading,"]],
     [16.7, null, ["all of it", "on your phone."]]
   ],
-  "quick": [8, 15],
   "drop": {
     "words": [
       [-15, -8, ["When an agent", "needs you, it asks."]],
