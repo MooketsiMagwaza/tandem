@@ -385,16 +385,17 @@ fun field(mode: Int,x: Double,y: Double,t: Double,rows: Int,f: Double,charging: 
         }
     }
 }
-/** A tile with one of its sides pulled by some cells. [sx] and [sy] say which side: -1 left or top, 1 right or bottom. */
-fun stretch(t: Tile,sx: Int,sy: Int,dx: Int,dy: Int): Tile {
-    // Only sizes the widget can show. The side that is not pulled stays put, unless the widget would leave the screen.
-    val low = t.y+t.h
-    val want = if (sx!=0) t.w+sx*dx else t.h+sy*dy
-    val (w,h) = sizes(t.id).filter { sy>=0 || it.second<=low }
-        .minByOrNull { (w,h) -> if (sx!=0) abs(w-want)*8+abs(h-t.h) else abs(h-want)*8+abs(w-t.w) } ?: return t
-    val x = if (sx<0) max(0,t.x+t.w-w) else min(t.x,COLUMNS-w)
-    return t.copy(x=x,y=if (sy<0) low-h else t.y,w=w,h=h)
+/**
+ * A tile whose bottom corner is pulled by [dx] and [dy] cells, to the size whose corner is closest to the finger.
+ * [side] is 1 for the right corner and -1 for the left one, which a tile at the right edge has, as there is no room to its right.
+ */
+fun grow(t: Tile,side: Int,dx: Float,dy: Float): Tile {
+    val (w,h) = sizes(t.id).minBy { (w,h) -> hypot(w-t.w-side*dx,h-t.h-dy) }
+    return resized(t,side,w,h)
 }
+fun resized(t: Tile,side: Int,w: Int,h: Int) = t.copy(x=(if (side<0) t.x+t.w-w else t.x).coerceIn(0,COLUMNS-w),w=w,h=h)
+/** The corner that can be pulled outward. */
+fun corner(t: Tile) = if (t.x>0 && t.x+t.w==COLUMNS) -1 else 1
 /** "Claude, 5 hours" */
 fun Obj.title() = (if (str("tool")=="codex") "Codex, " else "Claude, ")+(str("name") ?: "limit").lowercase()
 /** How much of a plan is used, or how many tokens when the tool does not say what the plan allows. */
