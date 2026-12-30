@@ -54,11 +54,72 @@ test('the three tasks in the window tick themselves off', async () => {
   await p.run(`document.querySelector('#sample').click()`)
   await p.until(`${app}.querySelector('.queue').textContent.includes('Notes for tonight')`)
   assert.ok(!(await p.run(done('send'))))
-  await p.run(`${app}.querySelector('.sendall').click()`)
+  await p.run(`${app}.querySelector('.words .go').click()`)
   await p.until(done('send'), 6000)
   await p.run(`[...${app}.querySelectorAll('nav button')].find(b=>b.textContent.includes('Day')).click()`)
   await p.run(`[...${app}.querySelectorAll('#day .top button')].find(b=>b.textContent==='7 days').click()`)
   await p.until(done('day'), 4000)
+  assert.deepEqual(p.faults, [])
+})
+test('Messages in the window is one conversation with one Send', async () => {
+  const p = await browser.page(site.url + 'app/index.html?demo', { width: 405, height: 680 })
+  await p.until(`!!document.querySelector('nav [data-tab=files]')`)
+  await p.run(`(()=>{
+    document.querySelector('nav [data-tab=files]').click()
+    window.box=document.querySelector('#files textarea'),window.go=document.querySelector('#files .go')
+    window.type=t=>{box.value=t;box.dispatchEvent(new Event('input'))}
+    window.enter=o=>box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...o}))
+    window.drop=n=>{const d=new DataTransfer();d.items.add(new File([new Uint8Array(3e6)],n));dispatchEvent(new DragEvent('drop',{dataTransfer:d,cancelable:true}))}
+  })()`)
+  assert.equal(await p.run('go.disabled'), true, 'nothing to send yet')
+  await p.run(`type('First');enter({shiftKey:true})`)
+  assert.equal(await p.run(`document.querySelectorAll('#files .bubble').length`), 0, 'Shift+Enter does not send')
+  await p.run(`enter()`)
+  await p.until(`document.querySelectorAll('#files .bubble').length===1&&box.value===''`)
+  // A file and a text go together.
+  await p.run(`drop('Coast.png');type('Second');go.click()`)
+  await p.until(`document.querySelectorAll('#files .bubble').length===2`)
+  assert.deepEqual(await p.run(`[...document.querySelector('#files .thread').children].map(e=>e.className.split(' ')[0])`), ['bubble', 'file', 'bubble'])
+  // Enter goes on with a checklist, and on an empty item sends it without that item.
+  await p.run(`type('☐ Prints');box.setSelectionRange(8,8);enter()`)
+  assert.equal(await p.run('box.value'), '☐ Prints\n☐ ')
+  await p.run('enter()')
+  await p.until(`document.querySelectorAll('#files .bubble').length===3`)
+  assert.equal(await p.run(`document.querySelectorAll('#files .bubble:last-child label').length`), 1)
+  // What is attached does not cover the newest message.
+  await p.run(`for(let i=0;i<4;i++)drop(i+'.png');document.querySelector('#files .attach').click()`)
+  await p.until(`(()=>{const t=document.querySelector('#files .thread');return t.scrollHeight-t.scrollTop-t.clientHeight<2})()`)
+  assert.deepEqual(p.faults, [])
+})
+test('what the phone sends lands in the conversation, and a draft survives a lost connection', async () => {
+  const p = await browser.page(site.url + 'app/index.html?demo')
+  await p.until(`!!document.querySelector('nav [data-tab=files]')`)
+  const got = await p.run(`(async()=>{
+    const { filesPage } = await import('./files.mjs'), $ = (q) => document.querySelector(q)
+    let off = ''
+    const page = filesPage({ reason: () => off, phone: () => ({ model: 'Pixel' }), text: async () => false, upload() {}, cancel() {}, clipboard() {}, open() {} }),
+      dot = () => $('nav [data-tab=files]').classList.contains('fresh'), out = {}
+    page.message('Hello', false)
+    page.show({ id: 'a', name: 'Coast.png', size: 10, sent: 10, state: 'done', direction: 'incoming' })
+    out.dot = dot()
+    $('nav [data-tab=files]').click()
+    out.read = dot()
+    out.mine = document.querySelectorAll('#files .mine, #files .outgoing').length
+    out.said = $('#files .move small').textContent
+    const box = $('#files textarea')
+    box.value = 'Not sent'
+    box.dispatchEvent(new Event('input'))
+    $('#files .go').click()
+    await new Promise((r) => setTimeout(r, 50))
+    out.kept = box.value
+    off = 'Phone offline'
+    page.clear(false)
+    out.offline = [$('#files .who').textContent, $('#files .go').disabled, box.value, document.querySelectorAll('#files .bubble').length, document.querySelectorAll('#files .move').length]
+    page.clear(true)
+    out.other = box.value
+    return out
+  })()`)
+  assert.deepEqual(got, { dot: true, read: false, mine: 0, said: 'From phone, 10 B', kept: 'Not sent', offline: ['Pixel, phone offline', true, 'Not sent', 0, 1], other: '' })
   assert.deepEqual(p.faults, [])
 })
 test('links inside the documentation lead to a page and a heading that exist', async () => {

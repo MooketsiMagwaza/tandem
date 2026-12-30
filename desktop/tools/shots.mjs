@@ -229,7 +229,7 @@ try {
         })()`)
         await wait(350)
         await shot('files')
-        await click('.sendall')
+        await click('#files .go')
         await wait(350)
         await shot('uploading')
         await click('#files .move button')
