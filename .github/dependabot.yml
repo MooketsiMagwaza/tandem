@@ -28,6 +28,10 @@ updates:
     directory: /site
     target-branch: develop
     schedule: { interval: monthly }
+    ignore:
+      # Astro's checker does not know TypeScript 7 yet. The types of Node follow the Node that GitHub runs, which is 24.
+      - { dependency-name: typescript, versions: ['>=7'] }
+      - { dependency-name: '@types/node', versions: ['>=25'] }
     # Small updates come together, a big one by itself.
     groups: { small: { update-types: [minor, patch] } }
   - package-ecosystem: github-actions
