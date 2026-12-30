@@ -9,13 +9,8 @@ const [bpm, first, drop] = process.argv.slice(2, 5).map(Number)
 const at = (b) => (first + (b * 60) / bpm) * 60,
   { play, click, wav } = mixer(first + ((drop + cut.tail) * 60) / bpm)
 const { marks } = JSON.parse(readFileSync(new URL('../public/film/take.json', import.meta.url)))
-const noise = (n) => (((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1
 
-// The phones switch on, from the middle outwards. The same sum as in src/wallstage.ts.
-for (let c = 1; c < 6; c++) for (let r = 0; r < 6; r++) {
-  const b = -3.2 + Math.hypot((c - 3) * 0.8, r - 3 + (c % 2 ? 0 : 0.5)) * 1.7 + noise(c * 9 + r) * 1.4
-  if (b > -0.2) play('switch-soft', at(b + 0.2), 0.2, { pan: (c - 3) * 0.28, speed: 0.72 + 0.2 * noise(c + r * 7), soft: 0.35 })
-}
+// The phones switch on without a sound. The song starts alone.
 // On every second beat the wall moves on, like a dial that is turned by a notch.
 for (let b = drop - 17; b >= 8; b -= 2) play('ratchet', at(b) + 6, 0.17, { speed: 0.62 + 0.06 * (b % 4), pan: b % 4 < 2 ? 0.3 : -0.3, soft: 0.25 })
 // Closer, slowly, to the one that asks. It knocks, as somebody would at a door.

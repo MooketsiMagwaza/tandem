@@ -48,19 +48,20 @@ function finger(p: number, take: Take) {
 	return {x, y: y!, k: clamp((p - take.finger[from][0] + 1) / 8)}
 }
 
-type Line = [number, number | null, string[]]
+/** From, to, the lines, and the beats between them. */
+type Line = [number, number | null, string[], number?]
 const lines = (drop: number) => [
-	...(cut.words as Line[]).map(([from, to, text]) => [from, to ?? drop - 15.2, text] as const),
-	...(cut.drop.words as Line[]).map(([from, to, text]) => [drop + from, drop + to!, text] as const),
+	...(cut.words as Line[]).map(([from, to, text, gap = 0.3]) => [from, to ?? drop - 15.2, text, gap] as const),
+	...(cut.drop.words as Line[]).map(([from, to, text, gap = 0.3]) => [drop + from, drop + to!, text, gap] as const),
 ]
 /** Two lines, each rising out of nothing behind an edge, and leaving the same way. */
 const Words: React.FC<{b: number; drop: number; ink: string}> = ({b, drop, ink}) => (
 	<div style={{position: 'absolute', left: 76, top: 212, color: ink, fontSize: 106, fontWeight: 600, letterSpacing: '-0.05em', lineHeight: 1.06}}>
-		{lines(drop).map(([from, to, text]) => {
+		{lines(drop).map(([from, to, text, gap]) => {
 			if (b < from || b > to) return null
 			return text.map((line, i) => {
 				// Up like something lifted by hand: quick to leave, slow to arrive.
-				const k = 1 - (1 - clamp((b - from - i * 0.3) / 2.1)) ** 4,
+				const k = 1 - (1 - clamp((b - from - i * gap) / 2.1)) ** 4,
 					gone = ease((b - to + 1.1 - i * 0.12) / 0.95)
 				return (
 					<div key={line} style={{overflow: 'hidden', paddingBottom: 14, marginBottom: -14}}>
