@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>Tandem</title><!-- 1440 x 900, for the README on GitHub: both screens leaning together, and rings of dots going out from the phone. tools/cover.sh draws it -->
+<style>
+@font-face{font-family:Inter;src:url(public/fonts/inter.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}html{background:transparent}body{width:1440px;height:900px;overflow:hidden;position:relative;border-radius:28px;background:#ff4b2b}
+canvas{position:absolute;left:0;top:0;width:1440px;height:900px}
+.mark{position:absolute;left:84px;top:64px;width:122px}
+.stage{position:absolute;inset:0;perspective:2600px;perspective-origin:50% 20%}.device{position:absolute;transform-origin:0 0}.device img{display:block;width:100%}
+.laptop{left:196px;top:318px;width:1240px;padding:16px;border-radius:40px;background:#12100e;transform:rotateX(24deg) rotateY(-9deg) rotateZ(4deg);box-shadow:-24px 46px 70px #5a120499,inset 0 0 0 2px #4a433d}.laptop img{border-radius:26px}
+.phone{left:994px;top:170px;width:336px;padding:10px;border-radius:56px;background:#f5efe7;transform:rotateX(14deg) rotateY(10deg) rotateZ(-7deg);box-shadow:26px 44px 60px #1b070399,inset 0 0 0 1.5px #b9aea2}.phone img{border-radius:47px}
+</style>
+<canvas id="dots" width="2880" height="1800"></canvas>
+<svg class="mark" id="mark" viewBox="0 0 256 256"></svg>
+<div class="stage"><div class="device laptop"><img src="../docs/images/desktop-home.png"></div><div class="device phone"><img src="public/film/phone/0700.jpg"></div></div>
+<script type="module">
+const INK = '#1b0703'
+const x = document.getElementById('dots').getContext('2d')
+x.scale(2, 2)
+await document.fonts.load('700 32px Inter')
+// Rings go out from the phone, like a signal, and get fainter on their way.
+x.fillStyle = '#d42f13'
+for (let j = 0; j < 66; j++) for (let i = 0; i < 104; i++) {
+  const px = 6 + i * 14 + (j % 2 ? 7 : 0), py = 6 + j * 14,
+    far = Math.hypot(px - 1180, py - 470),
+    waves = Math.max(0, Math.cos(far / 17.5)) * Math.max(0.3, 1.15 - far / 1300),
+    // Quiet around the name.
+    calm = Math.min(1, Math.max(0, Math.hypot(Math.max(0, px - 812), Math.max(0, py - 200)) / 110)),
+    r = (0.6 + 4.4 * waves) * calm
+  if (r < 0.5) continue
+  x.beginPath(); x.arc(px, py, r, 0, 7); x.fill()
+}
+// The name, in dots, as it is in the app and in the films.
+const c = document.createElement('canvas'), W = 124, H = 34
+c.width = W; c.height = H
+const n = c.getContext('2d')
+n.font = '700 32px Inter'; n.letterSpacing = '-0.6px'; n.fillText('Tandem', 0, 27)
+const {data} = n.getImageData(0, 0, W, H), s = 4.7
+x.fillStyle = INK
+for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) {
+  const a = data[(j * W + i) * 4 + 3] / 255
+  if (a > 0.3) { x.beginPath(); x.arc(238 + i * s, 54 + j * s, s * 0.47 * (0.55 + 0.45 * a), 0, 7); x.fill() }
+}
+const svg = await (await fetch('../docs/images/mark.svg')).text()
+document.getElementById('mark').innerHTML = svg.replace(/^[^]*?<svg[^>]*>|<\/svg>\s*$/g, '').replace('#ff4b2b', '#f5efe7')
+await Promise.all([...document.images].map((i) => i.decode()))
+document.body.dataset.ready = 1
+</script>
