@@ -24,7 +24,7 @@ export const paired = (c: number, r: number) => (c === HERO.c || c === HERO.c + 
 /** On the drop the ground changes, and again every second beat. */
 export const floods = ({two, drop, late}: Cut): [number, string][] => [
 	[-9, '#000000'],
-	[drop, '#ff4b2b'],
+	[drop, two ? cut.two.approved : '#ff4b2b'],
 	...(two ? (cut.two.ground as [number, string][]).map(([at, colour]): [number, string] => [drop + at, colour])
 		: ['#2f4bff', '#c9f03a', '#ff9fc8', '#000000', '#ff4b2b'].map((colour, i): [number, string] => [drop + cut.drop.colours[i], colour])),
 	[late + cut.drop.ground, '#f5efe7'],

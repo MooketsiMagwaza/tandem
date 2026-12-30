@@ -53,7 +53,7 @@ There is a second cut, about six seconds longer, which shows more than the agent
 two take their place: a message to an agent and a file on its way, widgets being moved and the next song, open terminals and what is running. Those five takes come from `pairs` in `FilmTest.kt`, and the times
 are under `two` in [`wall.json`](../video/src/wall.json).
 
-It sounds like a dial: every move of the wall is a notch, up to the approval. The agent knocks, a finger taps the glass, and the dial winds up while it holds the button. From the approval on there is only the song, until the last phone turns round. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
+It sounds like a dial: every move of the wall is a notch, up to the approval. The agent knocks, a finger taps the glass, and the dial winds up while it holds the button. From the approval on there is only the song, until the last phone turns round. In the second cut the approval turns the wall green and lets the wheel spin until it stops; then the dial moves a notch for every new pair and colour, and each phone's own touch clicks on its side. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
 It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
 [`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
