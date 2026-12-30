@@ -49,7 +49,7 @@ from your laptop, and you can still see every agent, every reading, all of it on
 is approved the colour spreads from the button, the camera pulls back, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed
 twelve times with different demo data.
 
-It sounds like a dial: every move of the wall is a notch. A finger taps the glass, the agent knocks, and the approval is the dial dropping into place. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
+It sounds like a dial: every move of the wall is a notch, up to the approval. A finger taps the glass, the agent knocks, and the approval is the dial dropping into place. After that there is only the song, until the last phone turns round. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
 It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
 [`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
