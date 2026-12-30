@@ -17,6 +17,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 - Follow Claude Code and Codex conversations, reply and check usage limits for each account. Review Claude approval requests and confirm with a fingerprint or screen lock.
 - Once the laptop allows terminal access, start a shell, Claude or Codex in a folder. Close the app and tap the running session to pick up where you left off.
 - Type `/voice` and press Enter in the Android terminal, or send `/voice` in an agent conversation. Review the transcript before you insert or send it.
+- A wide Playing widget shows the cover of the song beside its name, no longer only faintly behind it.
 - Choose widgets for Home, rearrange them and undo layout changes. While editing, a short hold picks any widget up, one corner resizes it, and every size it can have is a tap away. A new widget is selected and brought into view.
 
 ### On the laptop
