@@ -147,12 +147,6 @@ try {
           await shot('home-cpu')
         }
       }
-      if (width < 760) {
-        await click('[data-tab=look]')
-        await click('#show-phone')
-        await shot('phone')
-        await click('#laptop-back')
-      }
       if (width >= 760)
         for (const key of ['mem', 'disk', 'temp', 'batt']) {
           await click('#p-tiles [data-id=' + key + '] .m')

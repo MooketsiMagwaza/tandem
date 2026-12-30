@@ -176,6 +176,7 @@ export function store() {
     away: null,
     pairing: null,
     history: null,
+    phoneHistory: null,
     procs: null,
     tools: null,
     limits: null,
@@ -206,8 +207,10 @@ export function receive(state, m) {
     case 'terminals':
       state.terminals = m.open ?? []
       break
-    case 'phone':
     case 'history':
+      state[m.device_id ? 'phoneHistory' : 'history'] = m
+      break
+    case 'phone':
     case 'pairing':
     case 'away':
       state[m.type] = m

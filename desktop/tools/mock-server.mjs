@@ -344,7 +344,7 @@ export async function serve(port = 8788) {
           topics = m.topics
           return sample()
         case 'get_history':
-          return send('history', sim.history(m.hours))
+          return send('history', sim.history(m.hours, !!m.device_id))
         case 'devices':
           return devices()
         case 'set_away':

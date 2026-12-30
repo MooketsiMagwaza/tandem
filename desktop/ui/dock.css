@@ -185,9 +185,6 @@ nav svg {
 #look .sw button {
   height: clamp(58px, 12dvh, 96px);
 }
-#show-phone {
-  display: none;
-}
 .delays {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -181,7 +181,7 @@ export function simulation({ clamp, rnd, hash }) {
   }))
   P.push({ n: 'cargo build', d: 'compiling', w: 0, m: 0.1, c: 0 })
   /** The laptop slept for a while, so there is a gap. */
-  function history(hours) {
+  function history(hours, phone) {
     const step_ms = hours * 75000,
       start = Math.floor(Date.now() / step_ms) * step_ms - 47 * step_ms,
       runs = [[3, 9, 4], [20, 27, 3], [33, 41, 1], [38.5, 43, 2], [44, null, 0]]
@@ -189,6 +189,15 @@ export function simulation({ clamp, rnd, hash }) {
       Array.from({ length: 48 }, (_, i) =>
         i > 12 && i < 16 ? null : value(runs.some(([a, b]) => i >= a && i < (b ?? 48)), hash(i + 2 + k * 31), i),
       )
+    if (phone)
+      return {
+        type: 'history', device_id: 'demo', start, step_ms, hours, runs: [],
+        mem: line(7, (_, n) => 46 + n * 14),
+        temp: line(8, (busy, n) => 28 + (busy ? 4 : 0) + n * 3),
+        // Charged overnight, and 68% now.
+        battery: line(9, (_, n, i) => (i < 13 ? 62 - i * 2.4 : i < 24 ? Math.min(100, 38 + (i - 13) * 7) : 100 - ((i - 24) * 32) / 23)),
+        disk: line(10, (_, n, i) => 53 + i / 48),
+      }
     return {
       type: 'history', start, step_ms, hours,
       cpu: line(0, (busy, n) => (busy ? 50 + n * 38 : 12 + n * 14)),

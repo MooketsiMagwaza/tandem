@@ -80,16 +80,6 @@ export function settings(state, demo, send, look, home) {
   $('#keys').onclick = () => $('dialog').showModal()
   $('dialog button').onclick = () => $('dialog').close()
   $('.inapp').hidden = !demo
-  $('#show-phone').onclick = () => {
-    $('#home').classList.add('show-phone')
-    home('home')
-    $('#home').scrollTop = 0
-    $('#laptop-back').focus({ preventScroll: true })
-  }
-  $('#laptop-back').onclick = () => {
-    $('#home').classList.remove('show-phone')
-    $('#editb').focus()
-  }
   let canvasOK = false
   let pairing = false,
     lastDevices
@@ -251,8 +241,6 @@ export function settings(state, demo, send, look, home) {
     $('.pair').hidden = paired && !state.pairing
     if ($('.pair').hidden) $('#home').classList.remove('pairing')
     $('#paired').hidden = !paired || !!state.pairing
-    $('#show-phone').hidden = $('#paired').hidden
-    if (!paired) $('#home').classList.remove('show-phone')
     $('#mobile').hidden = !demo && !state.online && !phone
     $('#mobile').classList.toggle('offline', !demo && (!phone?.online || !state.online))
     $('#p-live').textContent =

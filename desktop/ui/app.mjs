@@ -283,7 +283,7 @@ $('#look').addEventListener('click', (e) => {
 const wide = matchMedia('(min-width:760px)')
 /** The phone's own pages. */
 const parts = { notifications: 'Notifications', messages: 'Texts', calls: 'Calls', photos: 'Photos' }
-const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
+const tabs = ['home', 'day', 'link', 'files', 'agents', 'processes', 'look'],
   tn = {
     link: 'Phone',
     files: 'Messages',
@@ -354,7 +354,6 @@ function go(k) {
   if (k === 'day' && tab !== k) history.ask()
   const d = Math.sign(tabs.indexOf(k) - tabs.indexOf(tab))
   if (k != 'home') {
-    $('#home').classList.remove('show-phone')
     if (pc.editing) pc.setEdit(false)
     if (cell.editing) cell.setEdit(false)
   }
@@ -365,7 +364,7 @@ function go(k) {
   tab = state.page = k
   if ((k === 'processes') !== (a === $('#processes'))) send('subscribe', { topics: topics(state) })
   if (k === 'link') $('#dock').prepend($('#mobile'))
-  if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').append($('#mobile'))
+  if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').prepend($('#mobile'))
   // What is wrong is said on whatever page is open.
   b.prepend($('#disconnected'))
   document.dispatchEvent(new CustomEvent('page', { detail: k }))
@@ -959,17 +958,12 @@ addEventListener('keydown', (e) => {
   }
   if (k === 'e') {
     const target =
-      $('#home').classList.contains('show-phone') || (e.target.closest('#mobile') && wide.matches)
-        ? cell
-        : pc
+      cell.editing || (!pc.editing && !e.target.closest('#laptop') && $('#paired').offsetHeight) ? cell : pc
     go('home')
     target.setEdit(!target.editing)
     refresh()
   }
   if (k === 'escape') {
-    if ($('#home').classList.contains('show-phone') && !cell.editing)
-      return $('#laptop-back').click()
-
     if (pc.editing || cell.editing) {
       pc.setEdit(false)
       cell.setEdit(false)
