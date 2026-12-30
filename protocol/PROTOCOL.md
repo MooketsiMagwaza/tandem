@@ -14,7 +14,7 @@ The desktop uses `$XDG_STATE_HOME/tandem/local.token` (0600), valid over loopbac
 ## Security
 A browser page can reach loopback, so: reject a WebSocket whose `Origin` is present and not `tauri://localhost`,
 `http://tauri.localhost` or `https://tauri.localhost`. First client frame must be `hello` with a valid token within 5 s. A wrong token closes with 4401, no `hello` in time with 4408.
-After 4408 the token is still good, so try again. Early builds said 4401 for both, so a client treats a single 4401 as late. Compare hashes in constant time.
+After 4408 the token is still good, so try again. Early builds said 4401 for both, so a client treats a single 4401 as late. After more in a row it says that it was refused and asks less often, but keeps the token. Only 4403, a removal, ends a pairing. Compare hashes in constant time.
 A removed device is disconnected at once with 4403.
 Admin messages (marked *local*) work only on the local token.
 
