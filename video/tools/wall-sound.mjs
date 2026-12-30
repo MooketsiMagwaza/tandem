@@ -28,11 +28,9 @@ play('slide0', moment('scroll') + 6, 0.11, { speed: 0.75, soft: 0.78 })
 play('tap1', moment('open'), 0.4, { speed: 0.85, soft: 0.2 })
 play('release', moment('open') + 5, 0.12, { speed: 0.85, soft: 0.4 })
 play('tap3', moment('hold'), 0.44, { speed: 0.75, soft: 0.2 })
-for (let i = 0; i < 20; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) ** 1.7), 0.1 + 0.16 * (i / 20), { speed: 0.75 + 0.25 * (i / 20), pan: -0.4 + i * 0.04 })
-// Yes. No tune: the dial drops into its place, low and soft, and the song brings the rest.
-play('thump', at(drop), 0.55, { speed: 0.6, soft: 0.5 })
-play('ratchet', at(drop) + 1, 0.26, { speed: 0.5, soft: 0.4 })
-// Then only the song, until the phones turn away and one turns round to stand under the name.
+// The clicks stop just before the camera pulls back, or the last of them would sound like part of that.
+for (let i = 0; i < 16; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) ** 1.7), 0.1 + 0.16 * (i / 20), { speed: 0.75 + 0.25 * (i / 20), pan: -0.4 + i * 0.04 })
+// Yes. From here there is only the song, until the phones turn away and one turns round to stand under the name.
 for (let i = 0; i < 18; i++) click(at(drop + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
 // The name comes in a column at a time.
 for (let i = 0; i < 20; i++) click(at(drop + cut.drop.end.name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
