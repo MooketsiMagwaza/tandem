@@ -51,6 +51,9 @@ class ScreensTest {
     @Test fun siteAgents() = render(1,"site-agents",theme=2)
     @Test fun siteDay() = render(3,"site-day",theme=2)
 
+    /** For the picture on the GitHub profile, in blue. video/tools/cover.sh picks it up. */
+    @Test fun coverAgents() = render(1,"cover-agents",theme=1)
+
     /** What each tab looks like before the laptop has answered. */
     @Test fun waitingHome() = render(0,"waiting-home",feed=Feed())
     @Test fun waitingAgents() = render(1,"waiting-agents",feed=Feed())

@@ -1,23 +1,23 @@
-<!doctype html><meta charset="utf-8"><title>Tandem</title><!-- 1440 x 900, for the README on GitHub: both screens leaning together, and rings of dots going out from the phone. tools/cover.sh draws it -->
+<!doctype html><meta charset="utf-8"><title>Tandem</title><!-- 1440 x 900, for the README on GitHub: both screens leaning together, and rings of dots going out from the phone, in the app's own blue. tools/cover.sh draws it -->
 <style>
-@font-face{font-family:Inter;src:url(public/fonts/inter.woff2);font-weight:100 900}
-*{box-sizing:border-box;margin:0}html{background:transparent}body{width:1440px;height:900px;overflow:hidden;position:relative;border-radius:28px;background:#ff4b2b}
+@font-face{font-family:Inter;src:url(../public/fonts/inter.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}html{background:transparent}body{width:1440px;height:900px;overflow:hidden;position:relative;border-radius:28px;background:#2f4bff}
 canvas{position:absolute;left:0;top:0;width:1440px;height:900px}
 .mark{position:absolute;left:84px;top:64px;width:122px}
 .stage{position:absolute;inset:0;perspective:2600px;perspective-origin:50% 20%}.device{position:absolute;transform-origin:0 0}.device img{display:block;width:100%}
-.laptop{left:196px;top:318px;width:1240px;padding:16px;border-radius:40px;background:#12100e;transform:rotateX(24deg) rotateY(-9deg) rotateZ(4deg);box-shadow:-24px 46px 70px #5a120499,inset 0 0 0 2px #4a433d}.laptop img{border-radius:26px}
-.phone{left:994px;top:170px;width:336px;padding:10px;border-radius:56px;background:#f5efe7;transform:rotateX(14deg) rotateY(10deg) rotateZ(-7deg);box-shadow:26px 44px 60px #1b070399,inset 0 0 0 1.5px #b9aea2}.phone img{border-radius:47px}
+.laptop{left:196px;top:318px;width:1240px;padding:16px;border-radius:40px;background:#12100e;transform:rotateX(24deg) rotateY(-9deg) rotateZ(4deg);box-shadow:-24px 46px 70px #0a126099,inset 0 0 0 2px #4a433d}.laptop img{border-radius:26px}
+.phone{left:994px;top:170px;width:336px;padding:10px;border-radius:56px;background:#f5efe7;transform:rotateX(14deg) rotateY(10deg) rotateZ(-7deg);box-shadow:26px 44px 60px #060a3a99,inset 0 0 0 1.5px #b9aea2}.phone img{border-radius:47px}
 </style>
 <canvas id="dots" width="2880" height="1800"></canvas>
 <svg class="mark" id="mark" viewBox="0 0 256 256"></svg>
-<div class="stage"><div class="device laptop"><img src="../docs/images/desktop-home.png"></div><div class="device phone"><img src="public/film/phone/0700.jpg"></div></div>
+<div class="stage"><div class="device laptop"><img src="desktop.webp"></div><div class="device phone"><img src="phone.webp"></div></div>
 <script type="module">
-const INK = '#1b0703'
+const INK = '#f5efe7'
 const x = document.getElementById('dots').getContext('2d')
 x.scale(2, 2)
 await document.fonts.load('700 32px Inter')
 // Rings go out from the phone, like a signal, and get fainter on their way.
-x.fillStyle = '#d42f13'
+x.fillStyle = '#1f35d0'
 for (let j = 0; j < 66; j++) for (let i = 0; i < 104; i++) {
   const px = 6 + i * 14 + (j % 2 ? 7 : 0), py = 6 + j * 14,
     far = Math.hypot(px - 1180, py - 470),
@@ -39,7 +39,7 @@ for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) {
   const a = data[(j * W + i) * 4 + 3] / 255
   if (a > 0.3) { x.beginPath(); x.arc(238 + i * s, 54 + j * s, s * 0.47 * (0.55 + 0.45 * a), 0, 7); x.fill() }
 }
-const svg = await (await fetch('../docs/images/mark.svg')).text()
+const svg = await (await fetch('../../docs/images/mark.svg')).text()
 document.getElementById('mark').innerHTML = svg.replace(/^[^]*?<svg[^>]*>|<\/svg>\s*$/g, '').replace('#ff4b2b', '#f5efe7')
 await Promise.all([...document.images].map((i) => i.decode()))
 document.body.dataset.ready = 1
