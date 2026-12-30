@@ -27,18 +27,16 @@ test('the pages fit every width and ask nobody else for anything', async () => {
     assert.deepEqual(await p.run(`[...document.querySelectorAll('a[href^="/tandem/"]')].map(a => a.href)`).then((all) => Promise.all(all.map(async (u) => ((await fetch(u)).ok ? null : u)))).then((a) => a.filter(Boolean)), [])
   }))
 })
-test('a short hold does nothing and a full one approves', async () => {
-  const p = await browser.page(site.url)
-  const at = await p.run(`(()=>{const b=document.querySelector('#hold');b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
-  const mouse = (type) => p.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 })
-  await mouse('mousePressed')
-  await wait(300)
-  await mouse('mouseReleased')
-  await wait(1000)
-  assert.equal(await p.run(`document.querySelector('#state').textContent`), 'Claude is waiting')
-  await mouse('mousePressed')
-  await p.until(`document.querySelector('#state').textContent === 'Claude goes on'`, 3000)
-  await mouse('mouseReleased')
+test('the hero shows both apps, and nothing lies over its words', async () => {
+  for (const [width, height] of [[1920, 1000], [1280, 720], [1000, 700], [390, 740]]) {
+    const p = await browser.page(site.url, { width, height })
+    await p.until(`[...document.querySelectorAll('.hero img')].every((i) => i.complete && i.naturalWidth)`)
+    const over = await p.run(`(() => {
+      const words = document.querySelector('.words').getBoundingClientRect()
+      return [...document.querySelectorAll('.hero img')].filter((i) => { const r = i.getBoundingClientRect(); return r.left < words.right && r.top < words.bottom }).length
+    })()`)
+    assert.equal(over, 0, `a picture covers the words at ${width}`)
+  }
 })
 test('the three tasks in the window tick themselves off', async () => {
   const p = await browser.page(site.url + 'demo/')

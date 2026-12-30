@@ -19,7 +19,7 @@ const site = await serve(),
 try {
   // The last three are the README's.
   for (const [name, theme, tab] of [
-    ['window-phone', 'cobalt', 'link'], ['window-home', 'bone', 'home'],
+    ['window-phone', 'orange', 'link'], ['window-home', 'bone', 'home'],
     ['desktop-home', 'orange', 'home'], ['desktop-phone', 'orange', 'link'], ['desktop-day', 'orange', 'day'],
   ]) {
     const page = await browser.page(site.url + 'app/index.html', { width: 1240, height: 780, scale: 1.5 })
