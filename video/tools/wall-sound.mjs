@@ -40,10 +40,10 @@ for (let i = 0; i < 16; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) *
 if (two) {
   const { spin, pairs, ground } = cut.two
   // The wheel is let go: it spins fast, slows down, and stops.
-  for (let i = 0; i < spin.clicks; i++) click(at(drop + 0.1 + spin.beats * (1 - Math.sqrt(1 - i / spin.clicks))), 0.2 * (1 - i / (spin.clicks * 1.7)), { speed: 1.08 - 0.25 * (i / spin.clicks), pan: 0.4 * Math.sin(i * 0.5) })
-  // The dial turns by a notch for every new pair and every new colour, and each phone's touch is heard on its own side.
-  for (const [b] of ground) play('ratchet', at(drop + b) + 4, 0.17, { speed: 0.68, pan: b % 4 < 2 ? 0.2 : -0.2, soft: 0.25 })
-  pairs.touches.forEach((pair, k) => pair.forEach((frame, side) => play(side ? 'tap3' : 'tap1', at(drop + pairs.from + pairs.every * k) + frame, 0.34, { speed: side ? 1 : 0.92, pan: side ? 0.35 : -0.35, soft: 0.2 })))
+  for (let i = 0; i < spin.clicks; i++) click(at(drop + 0.1 + spin.beats * (1 - Math.sqrt(1 - i / spin.clicks))), 0.14 * (1 - i / (spin.clicks * 1.4)), { speed: 1.08 - 0.25 * (i / spin.clicks), pan: 0.4 * Math.sin(i * 0.5) })
+  // One click for each move, as it comes to rest: a pair takes longer to arrive than a colour.
+  const last = pairs.from + pairs.every * (pairs.left.length - 1)
+  for (const [b] of ground) play('ratchet', at(drop + b + (b <= last ? 1.4 : 0.6)), b <= last ? 0.17 : 0.13, { speed: 0.68, soft: 0.2, part: [NOTCHES[0], NOTCHES[1]] })
 }
 for (let i = 0; i < 18; i++) click(at(late + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
 // The name comes in a column at a time.
