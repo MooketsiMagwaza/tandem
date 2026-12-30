@@ -30,7 +30,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
 - A long file name keeps its ending, and an empty file can be sent like any other. Dropping a folder points to the button that sends what is in it.
 - A file sent to the phone says “Saved on your phone” only when it is. If the phone is full, both sides say so at once. `tandemd send` waits for the answer.
-- Check laptop readings and agent activity in the desktop window. The service keeps running when you close it. A slow sensor no longer holds up terminals and messages.
+- Check laptop readings and agent activity in the desktop window. The service keeps running when you close it. A slow sensor no longer holds up terminals and messages. Restarting the service leaves nothing behind.
 - Install the service and desktop window together with the Debian package. Removing it stops the service.
 - Install on Arch with the `PKGBUILD` in `packaging/arch`.
 - `desktop/uninstall.sh` also removes the service's unit and Tandem's own Claude hooks. Pairings stay until you delete them.
