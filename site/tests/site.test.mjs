@@ -106,6 +106,7 @@ test('each part of the page brings its own theme, and all six are used', async (
         [a, b] = [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.querySelector('#${id} :is(h1, h2)')).color].map(light).sort((x, y) => y - x)
       return (a + 0.05) / (b + 0.05)
     })()`)
+    assert.ok(await p.run(`getComputedStyle(document.querySelector('.mark .grains')).fill === getComputedStyle(document.documentElement).backgroundColor`), `the mark is not in ${theme}`)
     assert.ok(ratio >= 4.5, `${theme} has a contrast of ${ratio}`)
   }
   // Two parts that share a theme: straight from one to the other, the marked dot still moves.

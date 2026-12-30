@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css'
+import icon from '../../../desktop/src-tauri/icons/tandem.svg?raw'
 import { css } from '../themes'
 import Search from '../components/Search.astro'
 import { name, release, version } from '../release'
@@ -10,6 +11,8 @@ interface Props {
   /** The page brings its own colours and goes from edge to edge. */
   themed?: boolean
 }
+/** The app's own mark, with its two colours left to the page. */
+const mark = icon.replace('<svg ', '<svg class="mark" aria-hidden="true" ').replace('fill="#ff4b2b"', 'class="tile"').replace('<g fill="#1b0703"', '<g class="grains"')
 const { title, description, themed = false } = Astro.props
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const here = Astro.url.pathname
@@ -34,7 +37,7 @@ const source = 'https://github.com/MooketsiMagwaza/tandem'
   <body class:list={{ themed }}>
     <a class="skip" href="#main">Skip to the page</a>
     <header class="top">
-      <a class="name" href={base}><img src={base + 'mark.svg'} width="40" height="40" alt="" />Tandem</a>
+      <a class="name" href={base}><Fragment set:html={mark} />Tandem</a>
       {links.map(([path, name]) => <a href={base + path} class={path === 'connect/' || path === 'docs/changelog/' ? 'more' : undefined} aria-current={here === base + path ? 'page' : undefined}>{name}</a>)}
       <Search />
       <a class="more" href={source}>GitHub</a>

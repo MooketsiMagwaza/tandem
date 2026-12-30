@@ -91,17 +91,13 @@ impl Player {
     async fn play(&self) {}
     async fn next(&self) {}
     async fn previous(&self) {}
-    async fn set_position(&self, _track: zbus::zvariant::OwnedObjectPath, position: i64) {
+    async fn set_position(&self, _track: zbus::OwnedObjectPath, position: i64) {
         assert_eq!(position, 5000)
     }
     #[zbus(property)]
-    fn metadata(&self) -> std::collections::HashMap<String, zbus::zvariant::OwnedValue> {
-        let path = zbus::zvariant::ObjectPath::try_from("/track").unwrap();
-        [(
-            "mpris:trackid".to_string(),
-            zbus::zvariant::OwnedValue::from(path),
-        )]
-        .into()
+    fn metadata(&self) -> std::collections::HashMap<String, zbus::OwnedVariant> {
+        let path = zbus::ObjectPath::try_from("/track").unwrap();
+        [("mpris:trackid".to_string(), zbus::OwnedVariant::from(path))].into()
     }
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -135,11 +131,8 @@ async fn protocol() {
         .read_line(&mut address)
         .unwrap();
     let _fake = zbus::connection::Builder::address(address.trim())
-        .unwrap()
         .name("org.mpris.MediaPlayer2.Test")
-        .unwrap()
         .serve_at("/org/mpris/MediaPlayer2", Player)
-        .unwrap()
         .build()
         .await
         .unwrap();

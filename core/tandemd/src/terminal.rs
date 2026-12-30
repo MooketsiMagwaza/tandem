@@ -404,7 +404,7 @@ fn command(want: &Wanted) -> (pty_process::Command, bool) {
 fn tell(summary: &'static str, body: String) {
     tokio::spawn(timeout(Duration::from_secs(4), async move {
         let bus = zbus::Connection::session().await.ok()?;
-        let hints = std::collections::HashMap::<&str, zbus::zvariant::Value>::new();
+        let hints = std::collections::HashMap::<&str, zbus::Variant>::new();
         let body = body
             .replace('&', "&amp;")
             .replace('<', "&lt;")

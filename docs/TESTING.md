@@ -8,6 +8,8 @@
 | Desktop | `node tools/resize-check.mjs` | 11 pages at 12 window sizes, and each frame of a resize. GitHub runs it too and keeps the pictures when it fails |
 | Phone | `cd android && ./gradlew :app:testDebugUnitTest` | Logic, motion maths, and pictures of the main screens, working, waiting and offline |
 | Phone | `./gradlew :app:lintDebug` | Android lint |
+| Phone | `tools/open-release.sh app-release.apk seen` | On an emulator: the shrunken release build opens, tries to pair, and shows four pages of the demo. GitHub does this on every push |
+| Both | `tools/old-client.sh adb52a68b` | The last published client, built from its own source, against this service |
 | Website | `cd site && npm ci && npm run build && npm run check` | Types, widths from 320 px, links, no other hosts, the hold to approve, the three tasks, and two pages that pair through their codes |
 
 The phone's screens are drawn to `android/app/build/screens`: working, connecting, offline, connected but empty, and every widget size. Look at them after any
@@ -18,7 +20,7 @@ change you can see.
 Some things only a device shows. A debug build does not have them all: shrinking the release once removed a constructor that a library
 needed, and the app closed as it opened. So:
 
-- [ ] Install the **release** build on an emulator and open it
+- [ ] Install the **release** build on a real phone and open it. GitHub has already opened it on an emulator
 - [ ] Swipe through all five pages, both ways, and quickly
 - [ ] Turn the laptop's service off and on, and watch what each page says
 - [ ] Hold a widget, move it, resize it, undo

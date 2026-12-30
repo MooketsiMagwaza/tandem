@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::Stdio;
 use tokio::process::Command;
-use zbus::{Connection, Proxy, zvariant::OwnedValue};
+use zbus::{Connection, OwnedVariant, Proxy};
 pub fn executable(name: &str) -> bool {
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .any(|p| p.join(name).is_file())
@@ -35,7 +35,7 @@ async fn player(c: &Connection) -> Option<Proxy<'_>> {
     .await
     .ok()
 }
-async fn metadata(p: &Proxy<'_>) -> Option<HashMap<String, OwnedValue>> {
+async fn metadata(p: &Proxy<'_>) -> Option<HashMap<String, OwnedVariant>> {
     p.get_property("Metadata").await.ok()
 }
 async fn artwork(uri: &str, s: &Shared) -> Option<Value> {
@@ -151,7 +151,7 @@ pub async fn execute(v: &Value, s: Shared) -> Result<Value, &'static str> {
         };
         if method == "SetPosition" {
             let m = metadata(&p).await.ok_or(off)?;
-            let track = zbus::zvariant::OwnedObjectPath::try_from(
+            let track = zbus::OwnedObjectPath::try_from(
                 m.get("mpris:trackid")
                     .ok_or(off)?
                     .try_clone()
@@ -248,7 +248,7 @@ impl ksni::Tray for Tray {
         let level = bar(&phone);
         vec![badge(level["text"].as_str().unwrap_or("—"))]
     }
-    fn activate(&mut self, _: i32, _: i32) {
+    fn activate(&mut self, _: i32, _: i32, _: Option<String>) {
         open()
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -262,13 +262,13 @@ impl ksni::Tray for Tray {
             .into(),
             StandardItem {
                 label: "Open".into(),
-                activate: Box::new(|_| open()),
+                activate: Box::new(|_, _| open()),
                 ..Default::default()
             }
             .into(),
             StandardItem {
                 label: "Ring phone".into(),
-                activate: Box::new(|t: &mut Self| {
+                activate: Box::new(|t: &mut Self, _| {
                     t.0.lock().unwrap().ring();
                 }),
                 ..Default::default()
@@ -276,7 +276,7 @@ impl ksni::Tray for Tray {
             .into(),
             StandardItem {
                 label: "Send clipboard".into(),
-                activate: Box::new(|t: &mut Self| {
+                activate: Box::new(|t: &mut Self, _| {
                     tokio::spawn(clipboard(t.0.clone()));
                 }),
                 ..Default::default()
