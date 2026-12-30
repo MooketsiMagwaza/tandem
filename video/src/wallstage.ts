@@ -1,6 +1,7 @@
 // A wall of phones, every one of them somebody's own. Each frame is drawn from its number alone.
 import * as THREE from 'three'
-import {type Box, clamp, ease, mix, over} from './direction'
+import cut from './wall.json'
+import {type Box, clamp, ease, mix, over, settle} from './direction'
 import {DP, metal, PHONE, sheet, slab, lit, studio} from './models'
 
 export const COLS = 7,
@@ -17,10 +18,10 @@ const DIM = 0.8
 export const floods = (drop: number): [number, string][] => [
 	[-9, '#000000'],
 	[drop, '#ff4b2b'],
-	[drop + 7.6, '#2f4bff'],
-	[drop + 10.2, '#c9f03a'],
-	[drop + 12.8, '#ff9fc8'],
-	[drop + 15.6, '#f5efe7'],
+	[drop + cut.after.colours[0], '#2f4bff'],
+	[drop + cut.after.colours[1], '#c9f03a'],
+	[drop + cut.after.colours[2], '#ff9fc8'],
+	[drop + cut.after.ground, '#f5efe7'],
 ]
 const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
 
@@ -28,7 +29,8 @@ const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
 const slid = (c: number, b: number, drop: number) => {
 	const rest = drop - 15,
 		before = (step(clamp((b - rest) / 2, (8 - rest) / 2, 0)) * TALL) / 2 + (Math.min(b, 8) - 8) * 0.7
-	const after = b > drop ? (step(b - drop) * TALL) / 8 : 0
+	// The middle column comes to rest, because its phone is the one that stays.
+	const after = b > drop ? (step(c === HERO.c ? Math.min(b - drop, 14) : b - drop) * TALL) / 8 : 0
 	return (c % 2 ? 1 : -1) * (before + after)
 }
 export function spot(c: number, r: number, b: number, drop: number) {
@@ -38,40 +40,50 @@ export function spot(c: number, r: number, b: number, drop: number) {
 }
 type View = {x: number; y: number; far: number; back: number; roll: number; yaw: number}
 type Spot = {c: number; r: number}
-/** One phone at a time is lit: first what runs on the laptop, then its day, then the agent. The rest is there, but dim. */
+/** One phone at a time is lit: what runs on the laptop, then battery, memory, a day and the heat in quick steps, then the agent. The rest is there, but dim. */
 export const subjects = (drop: number): [number, Spot][] => [
 	[0, {c: 2, r: 2}],
-	[8, {c: 3, r: 1}],
-	[15.2, HERO],
+	[cut.hops[0], {c: 3, r: 0}],
+	[cut.hops[1], {c: 4, r: 1}],
+	[cut.hops[2], {c: 3, r: 1}],
+	[cut.hops[3], {c: 3, r: 2}],
+	[cut.hops[4], HERO],
 ]
 /** How much light a phone gets. At the end all of them are the subject. */
 const lightOn = (c: number, r: number, b: number, drop: number) => {
 	const all = subjects(drop)
 	let k = 0
-	for (const [at, s] of all) k = mix(k, +(s.c === c && s.r === r), over(b, at - 0.4, at + 1.6))
+	for (const [at, s] of all) k = mix(k, +(s.c === c && s.r === r), over(b, at - 0.1, at + 1.3))
 	return Math.max(k, over(b, drop + 7, drop + 8.6))
 }
 /** The camera goes along with the lit phone, so it holds still under the words while the others slide by. */
 export function view(b: number, drop: number): View {
-	const [a, day, hero] = subjects(drop).map(([, s]) => s)
+	const [a, battery, memory, day, heat, hero] = subjects(drop).map(([, s]) => s),
+		[h0, h1, h2, h3, h4] = cut.hops
 	const shots: [number, number, Spot, View][] = [
 		[0, 0, a, {x: 0.6, y: 3.6, far: 56, back: 0.42, roll: 0.22, yaw: 0}],
 		[0, 9, a, {x: 0.2, y: 3.4, far: 48, back: 0.36, roll: 0.18, yaw: 0}],
-		[7.6, 3, day, {x: 0, y: 3.4, far: 48, back: 0.32, roll: -0.16, yaw: 0}],
-		[14.8, 3, hero, {x: 0, y: 3.2, far: 46, back: 0.26, roll: 0.1, yaw: 0}],
-		[drop - 17, 4, hero, {x: 0, y: 2.7, far: 38, back: 0.05, roll: 0.03, yaw: -0.06}],
-		[drop - 12, 12, hero, {x: 0, y: 2.5, far: 34.5, back: 0, roll: 0, yaw: 0.03}],
-		[drop - 0.1, 2.2, hero, {x: 0, y: 3.4, far: 50, back: 0.3, roll: -0.16, yaw: 0}],
+		[h0, 1.5, battery, {x: 0, y: 3.5, far: 48, back: 0.34, roll: 0.06, yaw: 0}],
+		[h1, 1.4, memory, {x: 0, y: 3.5, far: 48, back: 0.32, roll: -0.06, yaw: 0}],
+		[h2, 1.4, day, {x: 0, y: 3.5, far: 48, back: 0.32, roll: -0.14, yaw: 0}],
+		[h3, 1.4, heat, {x: 0, y: 3.5, far: 47, back: 0.3, roll: -0.04, yaw: 0}],
+		[h4 - 0.1, 2, hero, {x: 0, y: 3.4, far: 46, back: 0.26, roll: 0.1, yaw: 0}],
+		[drop - 17, 4, hero, {x: 0, y: 3, far: 38, back: 0.05, roll: 0.03, yaw: -0.06}],
+		[drop - 12, 12, hero, {x: 0, y: 2.85, far: 34.5, back: 0, roll: 0, yaw: 0.03}],
+		[drop - 0.1, cut.after.approve.camera, hero, {x: 0, y: 3.4, far: 50, back: 0.3, roll: -0.16, yaw: 0}],
 		[drop + 6.6, 4, hero, {x: -2, y: 2, far: 78, back: 0.5, roll: -0.4, yaw: 0}],
+		// Square on to the one that stays, under its name.
+		[drop + 13.6, 4, hero, {x: 0, y: -0.65, far: 62.5, back: 0, roll: 0, yaw: 0}],
 	]
 	const seen = ([at, , s, v]: (typeof shots)[number]) => {
-		// In the last one the whole wall is the subject. The camera stays, or it would leave the wall behind.
-		const p = spot(s.c, s.r, at > drop + 6 ? Math.min(b, at) : b, drop)
+		// In the one before the last the whole wall is the subject. The camera stays, or it would leave the wall behind.
+		const p = spot(s.c, s.r, at === drop + 6.6 ? Math.min(b, at) : b, drop)
 		return {...v, x: v.x + p.x, y: v.y + p.y}
 	}
 	const now = seen(shots[0])
 	for (const shot of shots) {
-		const k = shot[1] ? over(b, shot[0], shot[0] + shot[1]) : 1,
+		const x = shot[1] ? clamp((b - shot[0]) / shot[1]) : 1,
+			k = shot[1] === cut.after.approve.camera ? settle(x) : ease(x),
 			to = seen(shot)
 		if (k) for (const n in now) now[n as keyof View] = mix(now[n as keyof View], to[n as keyof View], k)
 	}
@@ -89,7 +101,7 @@ export function part(p: number, m: Marks, b: number, drop: number): {box: Box; k
 	for (const [at, take, to] of steps) box = box.map((v, i) => mix(v, to[i], over(p, at, at + take))) as Box
 	// While the list scrolls all of it is lit, or the light would be on the wrong agent.
 	const scrolls = over(p, m.scroll - 6, m.scroll + 6) - over(p, m.scroll + 38, m.scroll + 58)
-	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - scrolls) * (1 - over(p, m.approved - 4, m.approved + 12))}
+	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - scrolls) * (1 - over(p, m.approved - 4, m.approved + 30))}
 }
 const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
 /** When each phone lights up: the one in the middle first, then outwards. */
@@ -207,16 +219,22 @@ export class WallStage {
 			// Each new colour goes through them as a wave: they rise as it passes.
 			let up = 0
 			for (const [at] of all.slice(1)) {
-				const k = (b - at - far * 0.016) * 1.25
-				if (k > 0 && k < 1) up += Math.sin(k * Math.PI) ** 2 * (at === drop ? 5 : 2.6)
+				const k = (b - at - far * 0.016) * (at === drop ? 0.55 : 1.25)
+				if (k > 0 && k < 1) up += Math.sin(k * Math.PI) ** 2 * (at === drop ? 3.4 : 2.6)
 			}
-			// At the end they turn away, one after the other, until only their edge is left.
-			const gone = over(b, drop + 14.2 + far * 0.022, drop + 15.5 + far * 0.022)
-			p.group.position.set(x, y, up + gone * 4)
-			p.group.rotation.set(0, gone * Math.PI * 0.5, 0)
+			// At the end they turn away, one after the other, until only their edge is left. The middle one goes on round:
+			// on its edge its picture is changed for Home, and it comes back with that.
+			const stays = p.c === HERO.c && p.r === HERO.r,
+				gone = stays ? 0 : over(b, drop + cut.after.away + far * 0.022, drop + cut.after.away + 1.3 + far * 0.022),
+				[from, to] = cut.after.end.turn,
+				half = stays ? over(b, drop + from, drop + to) : 0,
+				rest = b - drop - to,
+				turn = (half > 0.5 ? half - 1 : half) * Math.PI + (stays && rest > 0 ? Math.sin(rest * 0.22) * 0.05 * ease(rest / 4) : 0)
+			p.group.position.set(x, y, up + gone * 4 + Math.sin(half * Math.PI) * 3)
+			p.group.rotation.set(0, gone * Math.PI * 0.5 + turn, 0)
 			p.group.visible = p.under.visible = gone < 0.995
 			p.under.position.set(x + 0.5 + up * 0.25, y - 0.7 - up * 0.3, -1.2)
-			p.under.scale.setScalar(Math.max(0.01, 1 - gone))
+			p.under.scale.set(Math.max(0.01, (1 - gone) * Math.abs(Math.cos(turn))), Math.max(0.01, 1 - gone), 1)
 			// Fainter as they rise. Many soft shadows on top of each other would make mud of the colour.
 			p.under.material.opacity = 0.34 / (1 + up * 1.2)
 			const on = ease((b - wakes(p.c, p.r)) / 0.45)

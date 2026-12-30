@@ -16,8 +16,9 @@
     "capture": "sh tools/capture.sh",
     "studio": "remotion studio src/index.tsx",
     "render": "remotion render src/index.tsx Reveal out/tandem.mp4 --props='{\"sound\":true}' --browser-executable=${CHROMIUM:-/usr/bin/chromium} --chrome-mode=chrome-for-testing --gl=angle-egl --color-space=bt709 --concurrency=4 --crf=17",
-    "render:tall": "remotion render src/index.tsx Wall out/wall.mp4 --browser-executable=${CHROMIUM:-/usr/bin/chromium} --chrome-mode=chrome-for-testing --gl=angle-egl --color-space=bt709 --concurrency=4 --crf=17",
+    "render:tall": "CHROMIUM=${CHROMIUM:-/usr/bin/chromium} node tools/render-wall.mjs out/pieces",
     "sound:tall": "node tools/wall-sound.mjs 126.9 0.2 40 out/wall.wav",
+    "finish:tall": "node tools/finish-wall.mjs out/pieces out/wall.wav out/wall.mp4",
     "loop": "node tools/loop.mjs"
   },
   "license": "MIT",
