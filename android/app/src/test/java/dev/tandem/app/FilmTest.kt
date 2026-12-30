@@ -469,7 +469,7 @@ class FilmTest {
         wave(462f,0xff18226b,30f)
     }
     private companion object {
-        /** When the finger comes down in [pairs], in pictures: first on the left phone, then on the right one. Their clicks are at the same times in wall.json. */
+        /** When the finger comes down in [pairs], in pictures: first on the left phone, then on the right one. */
         const val LEFT = 44
         const val RIGHT = 80
         const val REST = 60
