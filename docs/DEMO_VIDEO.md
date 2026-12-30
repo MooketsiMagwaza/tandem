@@ -44,11 +44,14 @@ Tandem is a bicycle, so it sounds like one. There is no music, and nothing is sy
 
 ## The tall film
 
-About 30 seconds, 1080×1920, for phones. A wall of them switches on, and no two are the same: every one has its own layout, colour, battery and work. One phone at a time is lit, right under the
-words, and the camera goes along with it: what the laptop runs, what it did all day, what the agents do. Then one asks. When it is approved the whole wall lights up, and the colours take over. These are the real app too, filmed twelve times with different demo data.
+32 seconds, 1080×1920, for phones. A wall of them switches on, and no two are the same: every one has its own layout, colour, battery and work. One phone at a time is lit, right under the
+words, and the camera goes along with it. You are away from your laptop, and you can still see every reading, four of them in quick steps, every agent, all of it on your phone. Then one asks. When it is approved the
+colour spreads from the button, the whole wall lights up, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed twelve times with different demo data.
+
+It sounds like touch: a thumb pushes the wall on, a finger taps the glass, the agent knocks. The approval opens a chord on a thumb piano. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
 It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
-[`Wall.tsx`](../video/src/Wall.tsx) has the words, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
+[`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
 
 ## What the first viewers said
 
@@ -72,10 +75,11 @@ npm ci
 npm run capture      # films both apps, about 3 minutes
 npm run studio       # look through it
 npm run render       # out/tandem.mp4, about 12 minutes
-npm run render:tall  # out/wall.mp4, without sound
+npm run render:tall  # out/pieces, about 13 minutes on a small laptop
 npm run sound:tall   # out/wall.wav
+npm run finish:tall  # out/wall.mp4, ready to post, and its cover
 npm run loop         # the silent loop at the top of the README
 ```
 
-Camera, light, timing and captions are all in [`direction.ts`](../video/src/direction.ts).
+Pieces can come from two computers: give each its own `--from` and `--to`. For the first film, camera, light, timing and captions are all in [`direction.ts`](../video/src/direction.ts).
 [Remotion](https://www.remotion.dev) turns the frames into a video. It is free for people and for companies of up to three.
