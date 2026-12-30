@@ -68,17 +68,18 @@ Type `/voice` and press Enter in a Tandem terminal to dictate on Android. Check 
 
 ## Use the phone from the laptop
 
-![The phone on the laptop: battery, music, volume and notifications](docs/images/desktop-phone.png)
+![The laptop window: the phone's battery and readings first, the laptop beside it](docs/images/desktop-home.png)
 
+- **See how it is doing.** Battery, memory, storage and temperature, now and over the last week.
 - **Answer without picking it up.** Notifications, messages and calls.
 - **Move things across.** Files both ways, with speed and time left. The clipboard too, by itself only if you turn that on.
 - **Control it.** Music, volume, photos, and find my phone.
 
 ## Set it out your way
 
-| Phone | Widgets | Laptop |
+| Phone | Moving widgets | Laptop |
 |---|---|---|
-| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="The widget gallery"> | <img src="docs/images/desktop-home.png" width="520" alt="The laptop window: its own battery on the left, the phone's on the right"> |
+| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="Editing Home: a widget with its corner, and its sizes below"> | <img src="docs/images/desktop-phone.png" width="520" alt="The phone on the laptop: battery, music, volume and notifications"><br><br><img src="docs/images/desktop-day.png" width="520" alt="The phone's battery over 24 hours, on the laptop"> |
 
 Widgets to add, move and resize, six colours, three dot shapes, and motion from still to lively. Every picture shows the built-in demo. Nothing in them is real data.
 
