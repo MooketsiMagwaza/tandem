@@ -71,3 +71,7 @@ On the Galaxy S23, reopen a running Claude conversation after closing the app, c
 ## A number that stood still
 
 Three versions of the roadmap were built, and every build still called itself 0.1.0. Nobody had decided that. The number was written in twelve places, and changing it was a chore for the day of a release that kept moving. One command changes them all now, and the number moves with the first new feature.
+
+## Offline, with everything on
+
+Now and then the phone said the laptop was offline while Tailscale was up and a ping went through. The connection had not expired. The phone had stopped trying. A phone that wakes on a slow network can be late with its first message, and the service answered “wrong token” when it meant “too late”. The app took that for a removal, dropped the link for good and switched off Stay connected. The service now tells the two apart, and the app only gives up when somebody removes it on the laptop.
