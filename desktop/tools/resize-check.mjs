@@ -71,6 +71,8 @@ const b=e.nextElementSibling,c=b.nextElementSibling;if(c.offsetTop-b.offsetTop-b
 return o}`)
 const sizes = [
   [1240, 680], [615, 680], [615, 330], [1240, 330], [405, 680], [820, 680], [300, 680], [760, 420], [1880, 1000], [280, 260], [2560, 1440], [1240, 680, 1.5],
+  // Where the menu goes from the bottom to the side, and from icons to names.
+  [600, 461], [900, 600], [1000, 520],
 ]
 const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
 for (const page of pages) {

@@ -281,6 +281,8 @@ $('#look').addEventListener('click', (e) => {
 
 /* tabs */
 const wide = matchMedia('(min-width:760px)')
+/** The phone's own pages. */
+const parts = { notifications: 'Notifications', messages: 'Texts', calls: 'Calls', photos: 'Photos' }
 const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
   tn = {
     link: 'Phone',
@@ -293,12 +295,55 @@ const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
   }
 $('nav').insertAdjacentHTML(
   'beforeend',
-  tabs.map((k) => `<button data-tab="${k}">${ic(I[k])}${tn[k]}</button>`).join(''),
+  tabs
+    .map((k) => {
+      const b = `<button data-tab="${k}" title="${tn[k]}">${ic(I[k])}${tn[k]}</button>`,
+        group = (id, name) => `<p class="group" id="${id}"><b>${name}</b><span></span></p>`
+      // The bar at the bottom has one button for the phone. The menu at the side leads straight to its parts.
+      if (k === 'link')
+        return group('side-phone', 'Phone') + b + Object.entries(parts).map(([p, n]) => `<button data-part="${p}" title="${n}">${ic(I[p])}${n}</button>`).join('')
+      return (k === 'agents' ? group('side-laptop', 'Laptop') : '') + b
+    })
+    .join(''),
 )
+/** Whether the menu stands at the side. The style sheet decides with the same numbers. */
+const side = matchMedia('(min-width:600px) and (min-height:461px)')
+let part = 'notifications'
+/** Marks where you are, in either menu. */
+function current() {
+  for (const e of $$('nav button'))
+    e.dataset.tab === tab || (tab === 'link' && e.dataset.part === part) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current')
+}
+document.addEventListener('part', (e) => {
+  part = e.detail
+  current()
+  place()
+})
+/** What the menu says about each device, and how much waits behind a page. */
+function overview() {
+  const count = (sel, n) => {
+      const b = $('nav ' + sel)
+      if (n) b.dataset.count = n > 99 ? '99+' : n
+      else delete b.dataset.count
+    },
+    say = (id, name, note) => {
+      const [b, s] = $(id).children
+      if (b.textContent !== name) b.textContent = name
+      if (s.textContent !== note) s.textContent = note
+    },
+    batt = (v) => (v == null ? '' : fmt(v, '%'))
+  const paired = demo || !!state.phone,
+    here = demo || state.phone?.online
+  say('#side-phone', mobile.S.model ?? 'Phone', !paired ? '' : here ? batt(mobile.S.batt) : 'Offline')
+  say('#side-laptop', 'Laptop', demo || state.online ? batt(S.batt) : '')
+  count('[data-tab=agents]', A.filter((a) => a.s === 'needs').length)
+  count('[data-part=notifications]', link.notes())
+}
 function place(snap = false) {
   const pill = $('#pill')
   if (snap) pill.style.transition = 'none'
-  pill.style.transform = `translateX(${tabs.indexOf(tab) * 100}%)`
+  const at = side.matches && $$('nav button[aria-current]').find((b) => b.offsetHeight)
+  pill.style.transform = at ? `translateY(${at.offsetTop}px)` : `translateX(${tabs.indexOf(tab) * 100}%)`
   if (snap) {
     pill.getBoundingClientRect()
     pill.style.transition = ''
@@ -324,10 +369,8 @@ function go(k) {
   // What is wrong is said on whatever page is open.
   b.prepend($('#disconnected'))
   document.dispatchEvent(new CustomEvent('page', { detail: k }))
+  current()
   place()
-  $$('nav button').forEach((e) =>
-    e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
-  )
   if (d) {
     ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.plan,.reads>*,.plot,.sw>*,.chips,.none')]
       .slice(0, 14)
@@ -352,7 +395,9 @@ $('nav').addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (b) {
     navigator.vibrate?.(8)
-    go(b.dataset.tab)
+    if (det.classList.contains('on')) shut(true)
+    if (b.dataset.part) link.open(b.dataset.part)
+    else go(b.dataset.tab)
   }
 })
 /* agent detail */
@@ -451,13 +496,15 @@ function open(id, el) {
   }
   det.querySelector('.back').focus({ preventScroll: true })
 }
-function shut() {
+/** `now` is for somebody who already went on to another page. */
+function shut(now = false) {
   if (!cur) return
   cancel()
   const id = cur.id,
     el = $$('#' + tab + ' [data-ag]').find((b) => b.dataset.ag === String(id)),
     a =
       el &&
+      !now &&
       an(det, [{ clipPath: 'inset(0 0 0 0 round 0px)' }, { clipPath: clip(el) }], {
         duration: 340,
         easing: 'cubic-bezier(.4,0,.2,1)',
@@ -470,7 +517,7 @@ function shut() {
     built = ''
     refresh()
     modal(false)
-    el?.focus({ preventScroll: true })
+    if (!now) el?.focus({ preventScroll: true })
   }
   if (a) {
     a.onfinish = end
@@ -495,7 +542,9 @@ $('#sort').onclick = (e) => {
 }
 
 function modal(on) {
-  for (const e of $$('.screen,nav,#badge')) e.inert = on
+  for (const e of $$('.screen,#badge')) e.inert = on
+  // The menu at the side stays in view, so it stays in use.
+  $('nav').inert = on && !side.matches
 }
 let cancel = () => {}
 function bindDecision(a) {
@@ -858,7 +907,8 @@ addEventListener('focus', refresh)
 // A tiling window manager resizes constantly. Nothing is restarted: the highlight is put in place and
 // each canvas repaints itself through its own observer, before the browser shows the new size.
 addEventListener('resize', () => {
-  place()
+  place(true)
+  modal(det.classList.contains('on'))
   if (calm()) still()
 })
 document.addEventListener('visibilitychange', refresh)
@@ -882,6 +932,7 @@ setInterval(() => {
 setInterval(() => {
   checkRequest()
   service()
+  overview()
   if (!demo && ['home', 'link'].includes(tab)) live()
 }, 1000)
 addEventListener('keydown', (e) => {
@@ -947,6 +998,7 @@ document.addEventListener('visibilitychange', () => {
 drawAgents()
 look()
 go('home')
+overview()
 refresh()
 if (demo && location.hash === '#measure' && window.__TAURI__) {
   const surface = $('#phone')
