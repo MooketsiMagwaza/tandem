@@ -11,6 +11,13 @@ GitHub does the work. You decide when, and try it on real devices.
 | Every Monday | Tandem is installed and removed on clean machines ([Clean machines](../.github/workflows/clean.yml)) |
 | Every month | Dependabot proposes updates, small ones together |
 
+GitHub may refuse to let a workflow push a change to the workflows themselves. If Promote fails with that message, merge by hand and push `main`:
+
+```sh
+git switch main && git pull --ff-only
+git merge --no-ff develop -m "Merge develop into main: what changed"
+```
+
 ## Publish a version
 
 1. Do the list in [Testing](TESTING.md#before-a-release), and the [work orders](WORK_ORDERS.md) for this version.
