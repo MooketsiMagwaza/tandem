@@ -2,7 +2,7 @@
 
 ## Files
 
-On the laptop, drop them on the **Files** page. On the phone, press **+**. On the laptop they arrive in `Downloads/Tandem`, on the phone in `Download/Tandem`. Nothing is overwritten.
+On the laptop, drop them anywhere in the window and press **Send**. On the phone, open the speech bubble and press **+**. On the laptop they arrive in `Downloads/Tandem`, on the phone in `Download/Tandem`. Nothing is overwritten.
 
 A broken connection costs a moment, not the file: it goes on from the last piece that arrived. One file can be up to 4 GB.
 
@@ -10,12 +10,12 @@ A broken connection costs a moment, not the file: it goes on from the last piece
 
 ## Messages
 
-Open the speech bubble next to **>_** on the phone, or **Files** on the laptop. Texts, checklists and pictures go straight across. They are gone when the devices disconnect.
+Open the speech bubble next to **>_** on the phone, or **Messages** on the laptop. Texts, checklists and files stand in one conversation. On the laptop Enter sends, and Shift+Enter starts a new line. Messages are gone when the devices disconnect.
 
 ## Clipboard
 
-**Send clipboard** on the laptop's Phone page sends what you copied. To send everything you copy by itself, turn on **Send what I copy** under **Look → Phone**. It is off at first, because a copied text can be a password.
+On the laptop, **+** and then **Clipboard** in Messages sends what you copied. To send everything you copy by itself, turn on **Send what I copy** under **Look → Phone**. It is off at first, because a copied text can be a password.
 
 ## The phone from the laptop
 
-Notifications, messages, calls, photos, music and volume are on the laptop's **Phone** page. What the phone shares is chosen on the phone, under **Look → What this phone shares**.
+Notifications, texts, calls, photos, music and volume are on the laptop's **Phone** page. What the phone shares is chosen on the phone, under **Look → What this phone shares**.

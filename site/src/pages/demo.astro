@@ -54,7 +54,7 @@ const tasks = [
     const text = (s: string) => doc.querySelector(s)?.textContent ?? ''
     const look = () => {
       if (text('#isle').startsWith('Approved')) finish('approve')
-      if (/^To phone, [\d.]+ [KMG]?B$/.test(text('#files .rows .move small'))) finish('send')
+      if (/^To phone, [\d.]+ [KMG]?B$/.test(text('#files .move small'))) finish('send')
       if (doc.querySelector('#day.on') && text('#day h2') === 'Last 7 days') finish('day')
     }
     new MutationObserver(look).observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })

@@ -59,7 +59,7 @@ const pc = panel($('#laptop'), laptop, false, {
     coming: () => demo || stage(state) !== 'offline',
     extra: {
       plans: { n: 'Plan usage', wide: 1, open: () => go('agents'), draw: (e) => plans(e, state, true) },
-      files: { n: 'Files', open: () => go('files'), draw: (e) => (e.textContent = state.phone?.online || demo ? 'Send to phone' : 'Phone offline') },
+      files: { n: 'Messages', open: () => go('files'), draw: (e) => (e.textContent = state.phone?.online || demo ? 'Send to phone' : 'Phone offline') },
     },
   }),
   cell = panel($('#mobile'), mobile, true, {
@@ -284,7 +284,7 @@ const wide = matchMedia('(min-width:760px)')
 const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
   tn = {
     link: 'Phone',
-    files: 'Files',
+    files: 'Messages',
     home: 'Home',
     agents: 'Agents',
     processes: 'Running',
@@ -329,7 +329,7 @@ function go(k) {
     e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
   )
   if (d) {
-    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.plan,.reads>*,.plot,.sw>*,.chips,.target,.picks,.drop,.moves')]
+    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.plan,.reads>*,.plot,.sw>*,.chips,.none')]
       .slice(0, 14)
       .forEach((e, i) =>
         an(
