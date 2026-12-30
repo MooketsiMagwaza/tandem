@@ -122,6 +122,66 @@ test('what the phone sends lands in the conversation, and a draft survives a los
   assert.deepEqual(got, { dot: true, read: false, mine: 0, said: 'From phone, 10 B', kept: 'Not sent', offline: ['Pixel, phone offline', true, 'Not sent', 0, 1], other: '' })
   assert.deepEqual(p.faults, [])
 })
+test('widgets in the window move, grow and arrive by hand', async () => {
+  const p = await browser.page(site.url + 'app/index.html?demo', { width: 1256, height: 670 }),
+    mouse = (type, [x, y]) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }),
+    mid = (what) => p.run(`(()=>{const r=document.querySelector('${what}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`),
+    tiles = () => p.run(`[...document.querySelectorAll('#tiles .tile')].map((e) => e.dataset.id + (e.classList.contains('tall') ? 2 : e.classList.contains('wide') ? 1 : 0))`),
+    drag = async (from, to) => {
+      await mouse('mousePressed', from)
+      for (let i = 1; i <= 12; i++) {
+        await mouse('mouseMoved', from.map((v, k) => v + ((to[k] - v) * i) / 12))
+        await wait(16)
+      }
+    }
+  await p.until(`!!document.querySelector('#tiles .tile')`)
+  await wait(500)
+  assert.ok(await p.run(`document.querySelector('#mobile').getBoundingClientRect().x < document.querySelector('#laptop').getBoundingClientRect().x`), 'the phone comes first')
+  await p.run(`document.querySelector('#editb').click()`)
+  await wait(400)
+  assert.deepEqual((await tiles()).slice(0, 2), ['cpu0', 'mem0'])
+  const to = await mid('#tiles [data-id=mem]')
+  await drag(await mid('#tiles [data-id=cpu]'), to)
+  // A hand is never still, and the two must not keep trading places under it.
+  for (let i = 0; i < 9; i++) await mouse('mouseMoved', [to[0] + (i % 2) * 3, to[1]])
+  await mouse('mouseReleased', to)
+  await wait(400)
+  assert.deepEqual((await tiles()).slice(0, 2), ['mem0', 'cpu0'])
+  const corner = await mid('#tiles [data-id=cpu] .size'),
+    far = [corner[0] - 200, corner[1] + 120]
+  await drag(corner, far)
+  await mouse('mouseReleased', far)
+  await wait(400)
+  assert.ok((await tiles()).includes('cpu2'))
+  // Held at the bottom the page follows, and stops where the widgets end.
+  await p.run(`document.querySelector('#home').scrollTop = 0`)
+  const offer = await mid('#add [data-add]'),
+    id = await p.run(`document.querySelector('#add [data-add]').dataset.add`)
+  await drag(offer, [offer[0] + 30, 660])
+  await wait(1200)
+  assert.ok(await p.run(`document.querySelector('#tiles').getBoundingClientRect().bottom > 0`), 'scrolled past the widgets')
+  await mouse('mouseReleased', [offer[0] + 30, 660])
+  await wait(400)
+  assert.ok((await tiles()).includes(id + '0'))
+  assert.deepEqual(p.faults, [])
+})
+test('Day shows the phone first and the laptop when asked', async () => {
+  const p = await browser.page(site.url + 'app/index.html?demo', { width: 1256, height: 670 })
+  await p.until(`!!document.querySelector('nav [data-tab=day]')`)
+  await wait(500)
+  await p.run(`document.querySelector('nav [data-tab=day]').click()`)
+  await p.until(`document.querySelector('#day [data-d=phone]')?.getAttribute('aria-pressed') === 'true'`)
+  await wait(300)
+  const phone = await p.run(`document.querySelector('#day').innerText`)
+  assert.match(phone, /Storage/)
+  assert.doesNotMatch(phone, /CPU/)
+  await p.run(`document.querySelector('#day [data-d=laptop]').click()`)
+  await wait(300)
+  const laptop = await p.run(`document.querySelector('#day').innerText`)
+  assert.match(laptop, /CPU/)
+  assert.doesNotMatch(laptop, /Storage/)
+  assert.deepEqual(p.faults, [])
+})
 test('the menu at the side leads straight to each page, also from an open agent', async () => {
   const p = await browser.page(site.url + 'app/index.html?demo', { width: 1240, height: 680 })
   await p.until(`!!document.querySelector('nav [data-tab=home][aria-current]')`)

@@ -50,6 +50,7 @@ The website can connect two browsers to show the idea. It has nothing to do with
 | Kept | Where | How long |
 |---|---|---|
 | CPU, memory, temperature, battery level, network speed and battery power every 30 s | Laptop, `samples.csv` | 7 days, give or take one |
+| Each phone's battery level, memory, storage and temperature every 30 s while it is connected | Laptop, `phone-….csv`, named after no phone | 7 days, give or take one, or until you remove the phone |
 | When an agent worked, and with which tool | Laptop, `runs.json`, with a hashed id | 7 days |
 | The last picture of the laptop: its name, readings, plan use and chart | Phone, private storage | Replaced by the next one. Not shown after 24 hours |
 | Claude's reported limits, if its status line is used | Laptop, `claude-limits.json` | Replaced by the next one |

@@ -307,51 +307,44 @@ body:not(.still) :is(#disconnected[data-moving='true'] .lattice, .waiting[data-m
     sans-serif;
   letter-spacing: 0;
 }
-/* The shelf of widgets, under the page while editing */
+/* What can be added, above the widgets while editing, so a new one is in sight at once */
 #phone .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 10px;
-  margin-top: 22px;
+  margin-top: 12px;
 }
 .shelf strong {
-  grid-column: 1 / -1;
   font-weight: 600;
 }
-.shelf .chips {
+.shelf p {
   grid-column: 1 / -1;
-  margin: 0 0 4px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.shelf .chips {
+  margin: 0;
 }
 .shelf .chip:disabled {
   opacity: 0.45;
 }
+.offers {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .offer {
-  display: grid;
-  gap: 2px;
-  align-content: space-between;
-  min-height: 112px;
-  padding: 14px 16px;
-  border-radius: 26px;
-  background: var(--c);
-  font-size: 14px;
-  color: var(--dim);
-}
-.offer b {
-  overflow: hidden;
-  white-space: nowrap;
-  font:
-    900 30px/1 Doto,
-    monospace;
-  color: var(--ink);
-}
-.offer small {
-  justify-self: start;
-  padding: 5px 14px;
-  border-radius: 16px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
   background: var(--field);
   color: var(--fink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  touch-action: none;
+  cursor: grab;
 }
 
 /* Day */
@@ -566,4 +559,16 @@ body:not(.still) :is(#disconnected[data-moving='true'] .lattice, .waiting[data-m
 /* Without a phone to show, the laptop has the page to itself. */
 #panels:has(> #mobile[hidden]) {
   grid-template-columns: minmax(0, 1fr);
+}
+/* An agent that waits is above both devices. */
+#needbox:not(:empty) {
+  padding: 14px 16px;
+}
+#needbox .need {
+  margin: 0;
+}
+@media (min-width: 760px) {
+  #needbox:not(:empty) {
+    padding: 14px 0 0;
+  }
 }

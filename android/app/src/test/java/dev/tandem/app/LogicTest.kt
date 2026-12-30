@@ -191,13 +191,22 @@ class LogicTest {
         assertEquals(Tile(1,0,2,2,2),moved[1])
     }
     @Test fun tilesResize() {
-        val t = Tile(0,1,1,2,2)
-        assertEquals(Tile(0,0,1,4,2),stretch(t,1,0,5,0))
-        assertEquals(Tile(0,0,1,4,2),stretch(t,-1,0,-4,0))
-        assertEquals(Tile(0,1,2,2,1),stretch(t,0,-1,0,3))
-        for (id in names.indices) for ((w,h) in sizes(id)) for (x in 0..COLUMNS-w) for ((sx,sy) in listOf(1 to 0,-1 to 0,0 to 1,0 to -1)) for (by in -5..5) {
-            val n = stretch(Tile(id,x,1,w,h),sx,sy,by,by)
-            assertTrue("$n",(n.w to n.h) in sizes(id) && n.x>=0 && n.y>=0 && n.x+n.w<=COLUMNS)
+        val t = Tile(0,0,1,2,2)
+        // Half way to the next size is enough, and a small pull changes nothing.
+        assertEquals(t,grow(t,1,0.4f,0.3f))
+        assertEquals(Tile(0,0,1,4,2),grow(t,1,1.2f,0f))
+        assertEquals(Tile(0,0,1,2,3),grow(t,1,0f,0.8f))
+        assertEquals(Tile(0,0,1,4,4),grow(t,1,2f,2f))
+        // At the right edge there is only room to the left, so that corner is the one to pull.
+        val right = Tile(0,2,1,2,2)
+        assertEquals(-1 to 1,corner(right) to corner(t))
+        assertEquals(1,corner(Tile(0,0,0,4,2)))
+        assertEquals(Tile(0,0,1,4,2),grow(right,-1,-1.2f,0f))
+        assertEquals(Tile(0,3,1,1,1),grow(right,-1,1f,-1f))
+        for (id in names.indices) for ((w,h) in sizes(id)) for (x in 0..COLUMNS-w) for (dx in -5..5) for (dy in -5..5) {
+            val from = Tile(id,x,1,w,h)
+            val n = grow(from,corner(from),dx.toFloat(),dy.toFloat())
+            assertTrue("$n",(n.w to n.h) in sizes(id) && n.x>=0 && n.y==1 && n.x+n.w<=COLUMNS)
         }
     }
     /** The display's reading is never a tile as well, and no widget is there twice. */

@@ -196,7 +196,7 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
         else dot(sm, x * s, y * s, R * 0.78 * V[i] * swell)
       }
     }
-    g.fillStyle = getComputedStyle(root).getPropertyValue('--fink').trim()
+    g.fillStyle = getComputedStyle(shown).getPropertyValue('--fink').trim()
     g.globalAlpha = L.theme == 'ember' ? 0.36 : 0.34
     g.fill(sm)
     g.globalAlpha = 1
@@ -209,29 +209,32 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
     const [g, W, Hh] = F,
       n = Math.floor(W / 7),
       h = H[k].slice(-n),
-      off = n - h.length
+      off = n - h.length,
+      rows = Math.max(4, Math.floor(Hh / 7.3))
     g.fillStyle = getComputedStyle(e).color
     const lo = new Path2D()
     g.beginPath()
     for (let c = 0; c < n; c++)
-      for (let j = 0; j < 4; j++) {
+      for (let j = 0; j < rows; j++) {
         const v = c < off ? (S.heavy != null ? h[0] : null) : h[c - off]
         const y = Hh - 4 - j * 7.3
         if (v == null) {
           dot(lo, c * 7 + 3.5, y, 1)
           continue
         }
-        v * 4 > j + 0.35 || j == 0 ? dot(g, c * 7 + 3.5, y, 2.5) : dot(lo, c * 7 + 3.5, y, 1)
+        v * rows > j + 0.35 || j == 0 ? dot(g, c * 7 + 3.5, y, 2.5) : dot(lo, c * 7 + 3.5, y, 1)
       }
     g.fill()
     g.globalAlpha = 0.4
     g.fill(lo)
     g.globalAlpha = 1
   }
+  /** Small, wide, and for a reading also large. */
+  const sizes = (k) => (extra[k] ? [0, 1] : [0, 1, 2])
   const tileHTML = ([k, w]) =>
-    `<div class="tile${w || extra[k]?.wide ? ' wide' : ''}${extra[k] ? ' extra' : ''}" data-id="${k}"><button class="m" aria-label="${name(k)}">${
+    `<div class="tile${w || extra[k]?.wide ? ' wide' : ''}${w === 2 && !extra[k] ? ' tall' : ''}${extra[k] ? ' extra' : ''}" data-id="${k}"><button class="m" aria-label="${name(k)}">${
       extra[k] ? `<span class="n">${name(k)}</span></button><div class="what"></div>` : `<span class="n">${name(k)}</span><span class="v"><span class="num"></span><small>${M[k].u}</small></span><canvas></canvas></button>`
-    }<button class="x hide" aria-label="Remove ${name(k)}">${ic(I.x)}</button>${extra[k]?.wide ? '' : `<button class="x size" aria-label="Resize ${name(k)}">${ic(I.wide)}</button>`}</div>`
+    }<button class="x hide" aria-label="Remove ${name(k)}">${ic(I.x)}</button>${extra[k]?.wide ? '' : `<button class="x size" aria-label="Resize ${name(k)}">${ic(I.corner)}</button>`}</div>`
   function drawTiles() {
     get('#tiles').innerHTML = layout.items.map(tileHTML).join('')
     const left = known.filter((k) => k !== layout.hero && !layout.items.some((t) => t[0] === k)),
@@ -253,20 +256,21 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
         bar.append(b)
       }
       const title = document.createElement('strong')
-      title.textContent = left.length ? 'Widgets to add' : 'Every widget is on this page'
+      title.textContent = left.length ? 'Add a widget' : 'Every widget is on this page'
+      const hint = document.createElement('p')
+      hint.textContent = 'Drag a widget to move it. Pull its corner to resize it.'
       add.append(title, bar)
+      const offers = document.createElement('div')
+      offers.className = 'offers'
       for (const k of left) {
         const b = document.createElement('button')
         b.className = 'offer'
         b.dataset.add = k
-        for (const [tag, text] of [
-          ['span', name(k)],
-          ['b', extra[k] ? '' : none(k) ? why(k) : M[k].v() + (M[k].u.length > 1 ? '' : M[k].u)],
-          ['small', 'Add'],
-        ])
-          b.append(Object.assign(document.createElement(tag), { textContent: text }))
-        add.append(b)
+        b.textContent = '+ ' + name(k)
+        offers.append(b)
       }
+      if (left.length) add.append(offers)
+      add.append(hint)
     }
     live()
   }
@@ -301,6 +305,7 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
   /* tiles: tap, hold, drag */
   function setEdit(v) {
     edit = v
+    dr = rs = null
     if (!v) past = []
     try {
       if (v) localStorage[key + 'Kept'] = 1
@@ -312,71 +317,145 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
   }
   get('#editb').onclick = () => setEdit(!edit)
   let hold,
+    /** The tile being moved, and the one being resized. */
     dr = null,
+    rs = null,
     skipClick = false
-  const box = get('#tiles')
-  box.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest('.tile')
-    if (!el || e.target.closest('.x')) return
-    skipClick = false
-    if (!edit) {
-      const x = e.clientX,
-        y = e.clientY
-      hold = setTimeout(() => {
-        skipClick = true
-        setEdit(true)
-        navigator.vibrate?.(25)
-      }, 480)
-      hold.x = x
-      hold.y = y
+  const box = get('#tiles'),
+    page = root.closest('.screen')
+  /** From here the tile hangs on the pointer. `x` and `y` are where the pointer took it. */
+  function lift(el, id, x, y) {
+    dr = { el, x, y, cx: x, cy: y, scrolled: page.scrollTop, over: null, end: page.scrollHeight - page.clientHeight + 40 }
+    el.classList.add('drag')
+    box.setPointerCapture(id)
+    requestAnimationFrame(along)
+  }
+  /** Near the top or the bottom of the window the page comes along. */
+  function along() {
+    if (!dr) return
+    const b = page.getBoundingClientRect(),
+      zone = 80,
+      up = clamp((b.top + zone - dr.cy) / zone),
+      down = clamp((dr.cy - b.bottom + zone + parseFloat(getComputedStyle(page).paddingBottom)) / zone),
+      before = page.scrollTop
+    // The tile itself hangs out below the page. Following it down there would never end.
+    page.scrollTop = Math.min(before + Math.round((down - up) * 14), Math.max(before, dr.end))
+    if (page.scrollTop !== before) carry()
+    requestAnimationFrame(along)
+  }
+  /** Puts the tile under the pointer, and lets the others make room. */
+  function carry() {
+    const { el } = dr,
+      put = () => (el.style.translate = `${dr.cx - dr.x}px ${dr.cy - dr.y + page.scrollTop - dr.scrolled}px`)
+    put()
+    const b = box.getBoundingClientRect(),
+      x = dr.cx - b.x + box.offsetLeft,
+      y = dr.cy - b.y + box.offsetTop,
+      others = [...box.children].filter((c) => c !== el),
+      last = others.at(-1),
+      over = others.find((c) => x > c.offsetLeft && x < c.offsetLeft + c.offsetWidth && y > c.offsetTop && y < c.offsetTop + c.offsetHeight)
+    // Two tiles trade places once. Only after the pointer has left the other one can they trade back.
+    if (over ? over === dr.over : !last || y < last.offsetTop + last.offsetHeight || box.lastElementChild === el) {
+      if (!over) dr.over = null
       return
     }
-    dr = { el, x: e.clientX, y: e.clientY, ox: 0, oy: 0 }
-    el.classList.add('drag')
-    box.setPointerCapture(e.pointerId)
+    dr.over = over ?? null
+    const l0 = el.offsetLeft,
+      t0 = el.offsetTop,
+      K = [...box.children]
+    flip(box, () => (!over ? box.append(el) : K.indexOf(el) < K.indexOf(over) ? over.after(el) : over.before(el)), el)
+    dr.x += el.offsetLeft - l0
+    dr.y += el.offsetTop - t0
+    put()
+    // It may have slid under the pointer again, and that is no wish to trade back.
+    dr.items = [...box.children].map((c) => layout.items.find((t) => t[0] === c.dataset.id))
+    navigator.vibrate?.(6)
+  }
+  const reshape = (el, w) => {
+    el.classList.toggle('wide', w > 0)
+    el.classList.toggle('tall', w === 2)
+  }
+  /** The size whose corner is closest to the pointer. */
+  function pull(e) {
+    const dx = e.clientX - rs.x,
+      dy = e.clientY - rs.y
+    if (Math.hypot(dx, dy) > 5) rs.moved = true
+    if (!rs.moved) return
+    const cell = (box.clientWidth + 10) / 2,
+      // A tile on the right has no room to its right, so there pulling either way makes it wider.
+      w = (rs.w ? 2 : 1) + (rs.w ? dx : Math.abs(dx)) / cell,
+      h = (rs.w === 2 ? 2 : 1) + dy / 158,
+      far = (s) => Math.hypot((s ? 2 : 1) - w, (s === 2 ? 2 : 1) - h),
+      next = sizes(rs.k).reduce((a, b) => (far(b) < far(a) ? b : a))
+    if (next === rs.now) return
+    rs.now = next
+    flip(box, () => reshape(rs.el, next), rs.el)
+    if (!extra[rs.k]) spark(rs.el.querySelector('canvas'), rs.k)
+  }
+  const resize = (k, w) => set({ ...layout, items: layout.items.map((t) => (t[0] === k ? [k, w] : t)) })
+  box.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.tile')
+    if (!el || e.button || e.target.closest('.hide')) return
+    skipClick = false
+    if (e.target.closest('.size')) {
+      const k = el.dataset.id,
+        w = layout.items.find((t) => t[0] === k)[1]
+      rs = { el, k, w, now: w, x: e.clientX, y: e.clientY }
+      box.setPointerCapture(e.pointerId)
+      return
+    }
+    if (edit) return lift(el, e.pointerId, e.clientX, e.clientY)
+    const { clientX: x, clientY: y, pointerId } = e
+    hold = setTimeout(() => {
+      skipClick = true
+      setEdit(true)
+      navigator.vibrate?.(25)
+      // Still held, so it can be moved right away.
+      const now = box.querySelector(`[data-id="${el.dataset.id}"]`)
+      if (now) lift(now, pointerId, x, y)
+    }, 400)
+    held = [x, y]
   })
   const stop = () => {
     clearTimeout(hold)
-    if (!dr) return
-    const el = dr.el
-    const tr = el.style.translate
-    el.style.translate = ''
-    el.classList.remove('drag')
-    an(el, [{ translate: tr || '0 0' }, { translate: '0 0' }])
-    if (dr.items) {
-      set({ ...layout, items: dr.items })
-      drawTiles()
+    if (rs) {
+      const { k, w, now, moved } = rs
+      rs = null
+      skipClick = true
+      // A click on the corner, without pulling, takes the next size.
+      const all = sizes(k),
+        next = moved ? now : all[(all.indexOf(w) + 1) % all.length]
+      if (next !== w)
+        flip(box, () => {
+          resize(k, next)
+          drawTiles()
+        })
+      return
     }
+    if (!dr) return
+    const { el, items } = dr,
+      from = el.getBoundingClientRect(),
+      id = el.dataset.id
     dr = null
     skipClick = true
-  }
-  box.addEventListener('pointermove', (e) => {
-    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) clearTimeout(hold)
-    if (!dr) return
-    const { el } = dr
-    el.style.translate = `${e.clientX - dr.x}px ${e.clientY - dr.y}px`
-    const o = [...box.children].find((c) => {
-      if (c === el) return false
-      const l = c.offsetLeft,
-        t = c.offsetTop,
-        b = box.getBoundingClientRect(),
-        x = e.clientX - b.x + box.offsetLeft,
-        y = e.clientY - b.y + box.offsetTop
-      return x > l + 20 && x < l + c.offsetWidth - 20 && y > t + 20 && y < t + c.offsetHeight - 20
-    })
-    if (o) {
-      const l0 = el.offsetLeft,
-        t0 = el.offsetTop,
-        K = [...box.children],
-        i = K.indexOf(el),
-        j = K.indexOf(o)
-      flip(box, () => (i < j ? o.after(el) : o.before(el)), el)
-      dr.x += el.offsetLeft - l0
-      dr.y += el.offsetTop - t0
-      el.style.translate = `${e.clientX - dr.x}px ${e.clientY - dr.y}px`
-      dr.items = [...box.children].map((c) => layout.items.find((t) => t[0] === c.dataset.id))
-      navigator.vibrate?.(6)
+    el.style.translate = ''
+    el.classList.remove('drag')
+    if (items) {
+      set({ ...layout, items })
+      drawTiles()
     }
+    const now = box.querySelector(`[data-id="${id}"]`),
+      to = now?.getBoundingClientRect()
+    if (now) an(now, [{ translate: `${from.x - to.x}px ${from.y - to.y}px` }, { translate: '0 0' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)' })
+  }
+  let held = [0, 0]
+  box.addEventListener('pointermove', (e) => {
+    if (Math.hypot(e.clientX - held[0], e.clientY - held[1]) > 8) clearTimeout(hold)
+    if (rs) return pull(e)
+    if (!dr) return
+    dr.cx = e.clientX
+    dr.cy = e.clientY
+    carry()
   })
   addEventListener('pointerup', stop)
   addEventListener('pointercancel', stop)
@@ -393,11 +472,15 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
       })
       return
     }
+    // The pointer is dealt with where it lets go. This is for the keyboard.
     if (e.target.closest('.size')) {
+      if (e.detail) return
+      const all = sizes(k)
       flip(box, () => {
-        set({ ...layout, items: layout.items.map((t) => (t[0] === k ? [k, t[1] ? 0 : 1] : t)) })
+        resize(k, all[(all.indexOf(layout.items.find((t) => t[0] === k)[1]) + 1) % all.length])
         drawTiles()
       })
+      box.querySelector(`[data-id="${k}"] .size`)?.focus()
       return
     }
     if ((skipClick && e.detail) || edit) {
@@ -431,13 +514,40 @@ export function panel(root, { M, H, S }, phone, { extra = {}, why, coming }) {
     })
     box.children[j].querySelector('.m').focus()
   })
+  /** A new widget comes first, right below the list it was picked from. */
+  function bring(k) {
+    set({ ...layout, items: [[k, extra[k]?.wide ? 1 : 0], ...layout.items] })
+    drawTiles()
+    return box.firstElementChild
+  }
   get('#add').addEventListener('click', (e) => {
     const k = e.target.closest('[data-add]')?.dataset.add
-    if (k)
-      flip(box, () => {
-        set({ ...layout, items: [...layout.items, [k, extra[k]?.wide ? 1 : 0]] })
-        drawTiles()
-      })
+    if (!k) return
+    flip(box, () => bring(k))
+    box.firstElementChild.classList.add('new')
+  })
+  // Or pull it out of the list, straight to where it should go.
+  get('#add').addEventListener('pointerdown', (e) => {
+    const k = e.target.closest('[data-add]')?.dataset.add
+    if (!k || e.button) return
+    const move = (m) => {
+      if (m.pointerId !== e.pointerId || Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 8) return
+      end()
+      const el = bring(k),
+        b = el.getBoundingClientRect()
+      lift(el, m.pointerId, b.x + b.width / 2, b.y + b.height / 2)
+      dr.cx = m.clientX
+      dr.cy = m.clientY
+      carry()
+    }
+    const end = () => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', end)
+      removeEventListener('pointercancel', end)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', end)
+    addEventListener('pointercancel', end)
   })
   /* the display: press and drag stir it, a flick changes what it shows */
   const shown = get('#dots'),

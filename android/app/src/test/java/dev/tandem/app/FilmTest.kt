@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,8 +83,8 @@ class FilmTest {
             move(x0+(x1-x0)*k,y0+(y1-y0)*k)
         }
     }
-    private fun film(tab: Int,demo: Demo,first: Feed,scene: Camera.()->Unit) {
-        assumeTrue("No -Pfilm folder",out.isNotEmpty())
+    private fun film(tab: Int,demo: Demo,first: Feed,home: String?=null,scene: Camera.()->Unit) {
+        assumeTrue("No -Pfilm folder",home!=null || out.isNotEmpty())
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val driver = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -91,6 +92,7 @@ class FilmTest {
             val activity = driver.get()
             val app = activity.app
             app.tryDemo()
+            if (home!=null) app.look.edit().putString("home",home).commit()
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).removeAllViews()
             val start = System.currentTimeMillis()
             activity.setContent {
@@ -123,6 +125,48 @@ class FilmTest {
         val finger = mutableListOf<String>()
     }
 
+    /** Not a film: moving, resizing and adding widgets with a finger, as somebody would. */
+    @Test fun widgetsByTouch() {
+        val demo = Demo(kotlin.random.Random(7),1735689600000L)
+        film(0,demo,demo.feed.copy(agents=emptyList()),"0|1:0,0,2,2,0;2:2,0,2,2,0;7:0,2,4,2,0") {
+            fun spot(id: Int) = app.board.layout.tiles.first { it.id==id }
+            fun picture(name: String) {
+                val image = Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(image))
+                File("build/screens").mkdirs()
+                File("build/screens/$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG,100,it) }
+            }
+            val top = 34f+324+10
+            frames(10)
+            tap(314f,74f); frames(20)
+            // The sample stops here, so nothing moves the widgets but the finger.
+            app.javaClass.getDeclaredField("simulator").apply { isAccessible = true }.set(app,null)
+            app.feed = app.feed.copy(agents=emptyList())
+            frames(10)
+            // Never selected first: a short hold picks the tile up, and the two change places.
+            down(100f,top+70); frames(2)
+            // Compose times a hold by the real clock, not by the one the test moves.
+            Thread.sleep(200); frames(4)
+            drag(100f,top+70,270f,top+72,20); frames(4); up(270f,top+72); frames(40)
+            assertEquals(2 to 0,spot(1).x to spot(2).x)
+            picture("widgets-moved")
+            // It stands at the right edge, so the corner to pull is the left one.
+            val x = 16+2*84.5f+18
+            val y = top+148-18
+            down(x,y); frames(3); drag(x,y,x-140,y+4,20); up(x-140,y+4); frames(40)
+            assertEquals(4 to 2,spot(1).w to spot(1).h)
+            // Added from the gallery: selected, and in view.
+            app.board.set(app.board.layout.add(5))
+            app.board.added = 5
+            frames(60)
+            assertEquals(-1,app.board.added)
+            picture("widgets-added")
+            // A quick swipe scrolls the page and leaves the tiles alone.
+            val before = app.board.layout
+            down(100f,200f); frames(1); drag(100f,200f,100f,100f,6); up(100f,100f); frames(40)
+            assertEquals(before,app.board.layout)
+        }
+    }
     /** The whole visit in one take: waking up, the dots, a widget, the agents, an approval, and Day. */
     @Test fun phone() {
         val demo = Demo(kotlin.random.Random(7))
@@ -170,11 +214,11 @@ class FilmTest {
             glide(95f,320f,272f,326f,40)
             roll(10); lift(272f,326f)
             roll(30)
-            // The handle under the tile that was just dropped.
+            // The corner of the tile that was just dropped.
             mark("stretch")
-            press(264f,404f); roll(6)
-            glide(264f,404f,264f,484f,34)
-            roll(8); lift(264f,484f)
+            press(203f,386f); roll(6)
+            glide(203f,386f,203f,466f,34)
+            roll(8); lift(203f,466f)
             roll(40)
             activity.onBackPressedDispatcher.onBackPressed()
             roll(26)
@@ -261,7 +305,7 @@ class FilmTest {
             press(95f,320f); roll(36); glide(95f,320f,272f,326f,30); roll(5); lift(272f,326f)
             roll(16)
             mark("stretch")
-            press(264f,404f); roll(4); glide(264f,404f,264f,484f,24); roll(4); lift(264f,484f)
+            press(203f,386f); roll(4); glide(203f,386f,203f,466f,24); roll(4); lift(203f,466f)
             roll(12)
             mark("graph")
             press(206f,612f); roll(4); lift(206f,612f)

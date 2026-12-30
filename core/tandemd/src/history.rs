@@ -1,6 +1,6 @@
 //! A week of readings, and when agents were at work. On disk there are numbers, times and the name of the tool.
 //! Titles can hold the first words of a prompt, so they stay in memory.
-use proto::{Agent, Stats};
+use proto::{Agent, Phone, Stats};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::VecDeque, io::Write, path::Path};
@@ -16,6 +16,8 @@ const SAMPLES: &str = "samples.csv";
 const RUNS: &str = "runs.json";
 #[derive(Default)]
 pub struct History {
+    /// Which phone this is about. The laptop's own history has none.
+    phone: Option<String>,
     samples: VecDeque<Point>,
     runs: Vec<Run>,
     changed: bool,
@@ -24,7 +26,8 @@ pub struct History {
 }
 struct Point {
     at: i64,
-    /// Processor, memory, temperature, battery, network and power.
+    /// Processor, memory, temperature, battery, network and power. A phone tells no processor, network or power, and
+    /// its storage stands in the place of the network.
     values: [Option<f64>; SERIES],
 }
 #[derive(Serialize, Deserialize, Clone)]
@@ -72,7 +75,61 @@ fn key(id: &str) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+/// A phone's readings are kept apart from the laptop's, under a name that does not say which phone it is.
+fn file(phone: Option<&str>) -> String {
+    phone.map_or(SAMPLES.into(), |id| format!("phone-{}.csv", key(id)))
+}
+type Row = [Option<f64>; 48];
 impl History {
+    pub fn load_phone(dir: &Path, id: &str, now: i64) -> Self {
+        let mut h = Self {
+            phone: Some(id.into()),
+            ..Default::default()
+        };
+        h.read(dir);
+        h.trim(now);
+        let _ = h.rewrite(dir);
+        h
+    }
+    /// What a phone said goes when the phone does.
+    pub fn forget_phone(dir: &Path, id: &str) {
+        let _ = std::fs::remove_file(dir.join(file(Some(id))));
+    }
+    fn read(&mut self, dir: &Path) {
+        for line in std::fs::read_to_string(dir.join(file(self.phone.as_deref())))
+            .unwrap_or_default()
+            .lines()
+        {
+            self.samples.extend(Point::read(line))
+        }
+    }
+    /// At most one reading every 30 seconds, however often the phone tells. Says whether this one was kept.
+    pub fn sample_phone(&mut self, p: &Phone, at: i64) -> bool {
+        if self
+            .samples
+            .back()
+            .is_some_and(|l| at - l.at < 29_000 && at >= l.at)
+        {
+            return false;
+        }
+        let part = |a: Option<u64>, b: Option<u64>| {
+            a.zip(b).and_then(|(a, b)| crate::metrics::share(a, b))
+        };
+        let battery = p.battery.as_ref();
+        self.trim(at);
+        self.samples.push_back(Point {
+            at,
+            values: [
+                None,
+                part(p.mem_used, p.mem_total),
+                battery.and_then(|b| b.temp),
+                battery.and_then(|b| b.level),
+                part(p.disk_used, p.disk_total),
+                None,
+            ],
+        });
+        true
+    }
     /// Never fails: without its history the service still shows everything that is live.
     pub fn load(dir: &Path, now: i64) -> Self {
         let mut h = Self::default();
@@ -87,12 +144,7 @@ impl History {
                 }
             }
         }
-        for line in std::fs::read_to_string(dir.join(SAMPLES))
-            .unwrap_or_default()
-            .lines()
-        {
-            h.samples.extend(Point::read(line))
-        }
+        h.read(dir);
         h.runs = std::fs::read(dir.join(RUNS))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -111,7 +163,8 @@ impl History {
     }
     fn rewrite(&mut self, dir: &Path) -> std::io::Result<()> {
         let all: String = self.samples.iter().map(Point::line).collect();
-        crate::auth::save(&dir.join(SAMPLES), all.as_bytes()).map_err(std::io::Error::other)?;
+        crate::auth::save(&dir.join(file(self.phone.as_deref())), all.as_bytes())
+            .map_err(std::io::Error::other)?;
         self.lines = self.samples.len();
         Ok(())
     }
@@ -135,7 +188,7 @@ impl History {
                 .create(true)
                 .append(true)
                 .mode(0o600)
-                .open(dir.join(SAMPLES))?
+                .open(dir.join(file(self.phone.as_deref())))?
                 .write_all(p.line().as_bytes())?;
             self.lines += 1;
         }
@@ -194,8 +247,8 @@ impl History {
             }
         }
     }
-    /// Titles only for those who may read conversations: some are the start of one.
-    pub fn view(&self, hours: u32, at: i64, titles: bool) -> Value {
+    /// The average of each reading over 48 equal parts of the time asked for.
+    fn parts(&self, hours: u32, at: i64) -> (i64, i64, u32, [Row; SERIES]) {
         let step = i64::from(hours.clamp(1, 168)) * 75000;
         let start = at / step * step - 47 * step;
         let mut sums = [[(0., 0u32); 48]; SERIES];
@@ -210,8 +263,16 @@ impl History {
                 }
             }
         }
-        let [cpu, mem, temp, battery, net, power] =
-            sums.map(|series| series.map(|(total, n)| (n > 0).then(|| total / f64::from(n))));
+        let rows = sums.map(|s| s.map(|(total, n)| (n > 0).then(|| total / f64::from(n))));
+        (start, step, seen, rows)
+    }
+    pub fn view_phone(&self, hours: u32, at: i64) -> Value {
+        let (start, step, seen, [_, mem, temp, battery, disk, _]) = self.parts(hours, at);
+        json!({"type":"history","device_id":self.phone,"hours":hours,"step_ms":step,"start":start,"samples":seen,"mem":mem.as_slice(),"temp":temp.as_slice(),"battery":battery.as_slice(),"disk":disk.as_slice(),"runs":[]})
+    }
+    /// Titles only for those who may read conversations: some are the start of one.
+    pub fn view(&self, hours: u32, at: i64, titles: bool) -> Value {
+        let (start, step, seen, [cpu, mem, temp, battery, net, power]) = self.parts(hours, at);
         let runs: Vec<_> = self
             .runs
             .iter()
@@ -369,4 +430,53 @@ fn titles_stay_home() {
     };
     assert_eq!(h.view(1, 1, true)["runs"][0]["title"], "Something private");
     assert!(h.view(1, 1, false)["runs"][0]["title"].is_null());
+}
+#[test]
+fn a_phone_has_its_own_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let now = 2 * WEEK;
+    let said = |level: f64| Phone {
+        battery: Some(proto::PhoneBattery {
+            level: Some(level),
+            charging: None,
+            temp: Some(31.),
+            minutes: None,
+        }),
+        disk_used: Some(1),
+        disk_total: Some(4),
+        ..Default::default()
+    };
+    let mut h = History::load_phone(dir.path(), "device-1", now);
+    assert!(h.sample_phone(&said(80.), now));
+    h.store(dir.path()).unwrap();
+    // It tells every few seconds. One in 30 seconds is enough.
+    assert!(!h.sample_phone(&said(10.), now + 5000));
+    assert!(h.sample_phone(&said(60.), now + 30_000));
+    h.store(dir.path()).unwrap();
+    let h = History::load_phone(dir.path(), "device-1", now + 30_000);
+    let j = h.view_phone(24, now + 30_000);
+    assert_eq!(
+        (&j["battery"][47], &j["disk"][47]),
+        (&json!(70.), &json!(25.))
+    );
+    assert_eq!(
+        (&j["device_id"], &j["cpu"]),
+        (&json!("device-1"), &Value::Null)
+    );
+    // Another phone and the laptop know nothing of it, and the file does not name it.
+    assert!(
+        History::load_phone(dir.path(), "device-2", now)
+            .samples
+            .is_empty()
+    );
+    assert!(History::load(dir.path(), now).samples.is_empty());
+    for f in std::fs::read_dir(dir.path()).unwrap() {
+        assert!(!f.unwrap().file_name().to_string_lossy().contains("device"));
+    }
+    History::forget_phone(dir.path(), "device-1");
+    assert!(
+        History::load_phone(dir.path(), "device-1", now)
+            .samples
+            .is_empty()
+    );
 }

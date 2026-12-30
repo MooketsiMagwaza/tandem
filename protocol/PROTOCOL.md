@@ -24,7 +24,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"phone_stats","phone":Phone}` from phones, as often as `rates.phone` says and never faster than every 4 s
 - `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
-- `{"type":"get_history","hours":24}`
+- `{"type":"get_history","hours":24,"device_id"}`. Without `device_id` it is the laptop's. A phone's history is *local*, and comes as `history` with that `device_id`, with `mem`, `temp`, `battery` and `disk` in percent and degrees, and no runs
 - *local* `{"type":"ring_phone","device_id"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
 - *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
 - `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once

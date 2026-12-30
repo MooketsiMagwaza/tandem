@@ -17,11 +17,14 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 - Follow Claude Code and Codex conversations, reply and check usage limits for each account. Review Claude approval requests and confirm with a fingerprint or screen lock.
 - Once the laptop allows terminal access, start a shell, Claude or Codex in a folder. Close the app and tap the running session to pick up where you left off.
 - Type `/voice` and press Enter in the Android terminal, or send `/voice` in an agent conversation. Review the transcript before you insert or send it.
-- Choose widgets for Home, rearrange them and undo layout changes.
+- Choose widgets for Home, rearrange them and undo layout changes. While editing, a short hold picks any widget up, one corner resizes it, and every size it can have is a tap away. A new widget is selected and brought into view.
 
 ### On the laptop
 
 - The menu stands at the side, by name, with your phone and laptop as headings. Notifications, texts, calls and photos are one click away, and the phone's controls stay beside them. Half a screen gets the same menu in icons. Small windows keep the bar at the bottom.
+- Your phone comes first on Home, in the bright display, with the laptop beside it. In a narrow window they stand below each other. An agent that waits for you is above both.
+- Day shows the last hours or week of your phone too: battery, memory, storage and temperature. The laptop's readings and agents are one click away.
+- Drag a widget to move it, pull its corner to make it wide or tall, or drag a new one in from the row above.
 - Messages is one conversation, as on the phone: texts and files in the order they came, and one box to write in with one Send. Drop a file anywhere in the window. A dot on the tab says that something arrived. The Phone page no longer repeats those buttons.
 - Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
@@ -40,7 +43,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 
 - Status-only sharing hides session titles, commands and approval requests. Handle approvals on the laptop in this mode.
 - Clipboard sharing requires opt-in. The phone previews multiline terminal pastes and strips control characters except tabs and line breaks.
-- The laptop keeps up to a week of readings. It excludes commands and session titles from the history file.
+- The laptop keeps up to a week of its own and your phone's readings. Removing the phone deletes the phone's. It excludes commands and session titles from the history file.
 - The desktop targets replies to the selected phone. Forgetting a phone clears its shared state on the laptop. Forgetting the laptop clears pending messages on the phone.
 
 ### Requirements

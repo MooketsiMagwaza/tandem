@@ -419,7 +419,11 @@ p {
   left: -6px;
 }
 .x.size {
+  top: auto !important;
   right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+  touch-action: none;
 }
 .edit .tile .x {
   display: grid;
@@ -430,23 +434,29 @@ p {
 .edit .tile {
   touch-action: none;
   cursor: grab;
-  animation: jig 0.32s infinite alternate ease-in-out;
+  outline: 2px dashed var(--dim);
+  outline-offset: -2px;
 }
-.edit .tile:nth-child(even) {
-  animation-delay: -0.16s;
+.tile.tall {
+  height: 306px;
+  grid-row: span 2;
+}
+.tile.tall canvas {
+  height: calc(100% - 96px);
+}
+.tile.new {
+  animation: new 1.2s ease-out;
+}
+@keyframes new {
+  from {
+    background: var(--field);
+  }
 }
 .tile.drag {
   z-index: 5;
-  animation: none !important;
+  cursor: grabbing;
+  outline: 2px solid var(--acc) !important;
   box-shadow: 0 22px 36px -12px #000a;
-}
-@keyframes jig {
-  from {
-    rotate: -0.55deg;
-  }
-  to {
-    rotate: 0.55deg;
-  }
 }
 .chips {
   display: flex;
