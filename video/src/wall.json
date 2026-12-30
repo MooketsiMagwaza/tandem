@@ -1,24 +1,25 @@
 {
-  "about": "The tall film's one timeline, in beats. Beats under 'after' count from the drop. Picture, words and sound all read it.",
+  "about": "The tall film's one timeline, in beats. Picture, words and sound all read it. Everything under 'drop' counts from the drop, so it fits any song.",
   "tail": 28,
   "words": [
     [0.4, 7.4, ["You’re away", "from your laptop."]],
-    [7.8, 14.8, ["You can still see", "every reading,"]],
-    [15.1, 20.2, ["every agent,"]],
-    [20.5, 24.6, ["all of it", "on your phone."]],
-    [25, 32, ["When an agent", "needs you, it asks."]],
-    [32.4, 39.7, ["You answer", "from anywhere."]]
+    [7.8, 12.4, ["You can still see", "every agent,"]],
+    [12.6, 16.5, ["every reading,"]],
+    [16.7, null, ["all of it", "on your phone."]]
   ],
-  "after": {
+  "quick": [8, 15],
+  "drop": {
     "words": [
+      [-15, -8, ["When an agent", "needs you, it asks."]],
+      [-7.6, -0.3, ["You answer", "from anywhere."]],
       [0.9, 7.1, ["Approved."]],
       [7.7, 14.5, ["And it looks", "the way you want."]]
     ],
-    "approve": { "flood": 3, "camera": 4.6, "light": 2.4 },
-    "colours": [7.6, 10.2, 12.8],
+    "flood": 3,
+    "camera": 4.6,
+    "colours": [4, 6, 8, 10, 12],
     "away": 14.2,
     "ground": 15.6,
     "end": { "turn": [14.4, 17.4], "name": 16.8, "line": 18.4, "more": 19.4, "note": 20.2 }
-  },
-  "hops": [8, 9.9, 11.8, 13.6, 15.4]
+  }
 }

@@ -44,22 +44,25 @@ Tandem is a bicycle, so it sounds like one. There is no music, and nothing is sy
 
 ## The tall film
 
-32 seconds, 1080×1920, for phones. A wall of them switches on, and no two are the same: every one has its own layout, colour, battery and work. One phone at a time is lit, right under the
-words, and the camera goes along with it. You are away from your laptop, and you can still see every reading, four of them in quick steps, every agent, all of it on your phone. Then one asks. When it is approved the
-colour spreads from the button, the whole wall lights up, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed twelve times with different demo data.
+About half a minute, 1080×1920, for phones. A wall of them switches on, all of them lit and moving, and no two are the same: every one has its own layout, colour, battery and work. You are away
+from your laptop, and you can still see every agent, every reading, all of it on your phone. The wall goes by quickest while the words are about readings. Then one asks, and the camera goes to it. When it
+is approved the colour spreads from the button, the camera pulls back, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed
+twelve times with different demo data.
 
 It sounds like touch: a thumb pushes the wall on, a finger taps the glass, the agent knocks. The approval opens a chord on a thumb piano. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
-It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
+It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The chord can be in E or in G sharp minor, to go with the song. The song itself is not in this repository.
 [`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
 
 ## What the first viewers said
 
 The first cut looked good and was hard to follow. The words were in one place, the action in another, and a whole screen of numbers was lit in between, so the eye went back and forth
 looking for the point. It was worst in the tall film, where a dozen phones moved at once. The two rules about light and words come from that. The light is in `lights` in
-[`direction.ts`](../video/src/direction.ts) for the wide film, and in `subjects` and `part` in [`wallstage.ts`](../video/src/wallstage.ts) for the tall one.
+[`direction.ts`](../video/src/direction.ts).
 
-To check a new cut, stop it anywhere and ask what it is about. If that takes more than a glance, too much is lit.
+The tall film was dimmed the same way for a while, and it lost what people liked about it. It is there to catch the eye, so its wall is bright again, and it is made clear by short words in one place and a camera that goes to one phone when it matters.
+
+To check a new cut, stop it anywhere and ask what it is about. If that takes more than a glance, too much is lit. For the tall film, that goes for the part with one phone.
 
 ## What is left out
 
