@@ -32,16 +32,8 @@ for (let i = 0; i < 20; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) *
 // Yes. No tune: the dial drops into its place, low and soft, and the song brings the rest.
 play('thump', at(drop), 0.55, { speed: 0.6, soft: 0.5 })
 play('ratchet', at(drop) + 1, 0.26, { speed: 0.5, soft: 0.4 })
-// The dial goes on by a notch a beat, and the notch of a new colour is a heavier one.
-for (let i = 2; i < 14; i++) {
-  const colour = cut.drop.colours.includes(i)
-  play('ratchet', at(drop + i) + 5, colour ? 0.23 : 0.15, { speed: (colour ? 0.54 : 0.66) + 0.05 * (i % 4), pan: colour ? 0 : i % 2 ? 0.3 : -0.3, soft: 0.25 })
-}
-// They turn away one after the other. The one that stays is spun by a finger and set down again.
-const { turn, name } = cut.drop.end
+// Then only the song, until the phones turn away and one turns round to stand under the name.
 for (let i = 0; i < 18; i++) click(at(drop + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
-play('slide2', at(drop + (turn[0] + turn[1]) / 2) - 12, 0.11, { speed: 0.75, soft: 0.78 })
-play('tap2', at(drop + turn[1] - 0.25), 0.34, { speed: 0.7, soft: 0.35 })
 // The name comes in a column at a time.
-for (let i = 0; i < 20; i++) click(at(drop + name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
+for (let i = 0; i < 20; i++) click(at(drop + cut.drop.end.name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
 writeFileSync(process.argv[5], wav())

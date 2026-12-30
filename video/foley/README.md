@@ -12,6 +12,6 @@ Recordings of real things, cut to the part that is used. All are in the public d
 | `press`, `release` | A trackpad | [BigSoundBank 1738](https://bigsoundbank.com/macbook-pro-trackpad-single-click-s1738.html) |
 | `spokes` | Something drawn across a wheel's spokes | [OpenGameArt, Bicycle Sounds](https://opengameart.org/node/16321) |
 | `thump` | A laptop closing | [Freesound 519337](https://freesound.org/s/519337/) |
-| `tap1`–`tap3` | A finger on a phone's screen | [BigSoundBank 2650](https://bigsoundbank.com/finger-on-smartphone-s2650.html) |
+| `tap1`, `tap3` | A finger on a phone's screen | [BigSoundBank 2650](https://bigsoundbank.com/finger-on-smartphone-s2650.html) |
 | `slide0`, `slide2` | Skin on skin, one stroke of a hand | [BigSoundBank 0663](https://bigsoundbank.com/rubbing-hands-s0663.html) |
 | `knock0`, `knock1` | Fingertips on a table | [BigSoundBank 1427](https://bigsoundbank.com/impatient-finger-tapping-1-s1427.html) |
