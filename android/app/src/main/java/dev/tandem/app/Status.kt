@@ -18,6 +18,7 @@ enum class Stage { Live, Connecting, Offline }
 const val PATIENCE = 15000L
 fun Feed.stage(now: Long) = when {
     online -> Stage.Live
+    refused || removed -> Stage.Offline
     lost==null || now-lost<PATIENCE -> Stage.Connecting
     else -> Stage.Offline
 }
@@ -26,13 +27,19 @@ fun ago(ms: Long) = if (ms<60000) "just now" else duration(ms)+" ago"
 fun Feed.status(now: Long,name: String) = when (stage(now)) {
     Stage.Live -> "$name, live"
     Stage.Connecting -> if (seen==null) "Connecting to $name" else "Reconnecting to $name"
-    Stage.Offline -> "$name is offline"
+    Stage.Offline -> trouble(name)
+}
+/** Why there is no link. Offline is only said when nothing answers. */
+fun Feed.trouble(name: String) = when {
+    removed -> "$name removed this phone"
+    refused -> "$name doesn’t accept this phone"
+    else -> "$name is offline"
 }
 /** What to say where [what] will be. */
 fun Feed.waiting(now: Long,what: String,name: String) = when (stage(now)) {
     Stage.Live -> "Connected. Waiting for $what."
     Stage.Connecting -> "Connecting to $name"
-    Stage.Offline -> "$name is offline"
+    Stage.Offline -> trouble(name)
 }
 
 /**
@@ -102,9 +109,10 @@ fun restore(raw: String?,now: Long): Feed? {
         Arrangement.spacedBy(12.dp),Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
             T(feed.status(now,name).replaceFirstChar(Char::uppercase),15,p.ink,600,lines=2,h=1.3f)
-            T(feed.seen?.let { "Last readings "+ago(now-it) } ?: if (stage==Stage.Offline) "Is it on, with Tailscale running on both?" else "This takes a moment",14,p.dim,lines=2,h=1.35f)
+            T(if (feed.removed) "Forget it under Look, then pair again" else feed.seen?.let { "Last readings "+ago(now-it) } ?: if (stage==Stage.Offline) "Is it on, with Tailscale running on both?" else "This takes a moment",14,p.dim,lines=2,h=1.35f)
         }
-        if (stage==Stage.Offline) Chip("Retry") { app.buzz(8); app.retryNow() }
+        if (feed.removed) Unit
+        else if (stage==Stage.Offline) Chip("Retry") { app.buzz(8); app.retryNow() }
         else Lattice(Modifier.size(45.dp,27.dp),p.ink)
     }
 }

@@ -102,7 +102,9 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         close(&mut ws, 4408).await;
         return None;
     };
-    let hello = first.and_then(Result::ok).and_then(|frame| {
+    // A connection that broke before it said anything was not refused either.
+    let frame = first?.ok()?;
+    let hello = Some(frame).and_then(|frame| {
         let Message::Text(data) = frame else {
             return None;
         };

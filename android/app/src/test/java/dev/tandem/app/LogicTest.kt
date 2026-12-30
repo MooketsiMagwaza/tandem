@@ -126,11 +126,23 @@ class LogicTest {
         assertEquals(30000L,retry(Int.MAX_VALUE))
     }
     @Test fun lateIsNotRemoved() {
-        assertFalse(removed(0,0))
-        assertFalse(removed(4408,0))
-        assertFalse(removed(4401,1))
-        assertTrue(removed(4401,2))
-        assertTrue(removed(4403,0))
+        assertEquals(Answer.Lost,answer(0,0))
+        assertEquals(Answer.Lost,answer(4408,0))
+        assertEquals(Answer.Lost,answer(4401,1))
+        // However often, only the laptop's own word ends it.
+        for (n in 2..50) assertEquals(Answer.Refused,answer(4401,n))
+        assertEquals(Answer.Lost,answer(0,2))
+        assertEquals(Answer.Removed,answer(4403,0))
+    }
+    @Test fun saysWhyThereIsNoLink() {
+        val lost = Feed(lost=1000,seen=500)
+        assertEquals("Icarus is offline",lost.status(9_000_000,"Icarus"))
+        // Something answered, so it is not offline, and there is nothing to be patient about.
+        assertEquals("Icarus doesn’t accept this phone",lost.copy(refused=true).status(1001,"Icarus"))
+        assertEquals("Icarus removed this phone",lost.copy(removed=true).waiting(1001,"sessions","Icarus"))
+        val back = lost.copy(refused=true).update(parse("""{"type":"welcome","protocol":1,"laptop":{}}""")!!,2000)
+        assertFalse(back.refused)
+        assertEquals("Icarus, live",back.status(2000,"Icarus"))
     }
     @Test fun quietAcrossMidnight() {
         assertTrue(quiet(22,22,7))

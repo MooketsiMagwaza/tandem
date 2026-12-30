@@ -213,7 +213,7 @@ class MainActivity : FragmentActivity() {
         app.visible = true
         app.terminal.seen(true)
         app.revision++
-        app.reconcile()
+        if (app.feed.refused) app.retryNow() else app.reconcile()
         app.link.refresh()
     }
     override fun onStop() {

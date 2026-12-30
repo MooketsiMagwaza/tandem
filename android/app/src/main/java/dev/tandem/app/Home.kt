@@ -72,10 +72,10 @@ fun Obj?.caption(i: Int,laptop: Obj?): Pair<String,String> {
             val shown by remember(scroll,threshold) { derivedStateOf { scroll.value<threshold } }
             if (shown) Matrix(feed,mode,p,stage!=Stage.Offline)
             Row(fill.padding(start=20.dp,end=16.dp,top=18.dp),Arrangement.spacedBy(8.dp),Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).then(if (stage==Stage.Offline) Modifier.clickable(onClickLabel="Try again") { app.buzz(8); app.retryNow() } else Modifier)
+                Column(Modifier.weight(1f).then(if (stage==Stage.Offline && !feed.removed) Modifier.clickable(onClickLabel="Try again") { app.buzz(8); app.retryNow() } else Modifier)
                     .semantics(mergeDescendants=true) { liveRegion = LiveRegionMode.Polite }) {
                     T(feed.status(now,name).replaceFirstChar(Char::uppercase),15,p.fink,600,lines=1,h=1.3f)
-                    if (stage!=Stage.Live) T(if (stage==Stage.Offline) (feed.seen?.let { ago(now-it).replaceFirstChar(Char::uppercase)+". " } ?: "")+"Tap to retry" else feed.seen?.let { "Readings from "+ago(now-it) } ?: "No readings yet",13,p.fink,lines=1,h=1.3f)
+                    if (stage!=Stage.Live) T(if (feed.removed) "Forget it under Look, then pair again" else if (stage==Stage.Offline) (feed.seen?.let { ago(now-it).replaceFirstChar(Char::uppercase)+". " } ?: "")+"Tap to retry" else feed.seen?.let { "Readings from "+ago(now-it) } ?: "No readings yet",13,p.fink,lines=1,h=1.3f)
                 }
                 if (!editing) Box(Modifier.size(44.dp).panel(p.fink,22).clickable(onClickLabel="Device messages") { activity?.files = true },Alignment.Center) {
                     IconAt(13,p.field,21)

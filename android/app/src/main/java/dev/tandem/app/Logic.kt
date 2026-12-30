@@ -76,10 +76,14 @@ data class Feed(
     /** When the link was lost, or when trying began. Null means trying has only just begun. */
     val lost: Long? = null,
     /** Whether the laptop has said what it plays. Silence is not the same as nothing playing. */
-    val heard: Boolean = false
+    val heard: Boolean = false,
+    /** The laptop answers, but does not take the saved pairing. That can pass, so it is tried again. */
+    val refused: Boolean = false,
+    /** Somebody removed this phone on the laptop. That does not pass. */
+    val removed: Boolean = false
 ) {
     fun update(msg: Obj, now: Long): Feed = when (msg.str("type")) {
-        "welcome" -> if (msg.long("protocol") == 1L) copy(laptop = msg.obj("laptop"), online = true, lost = null,
+        "welcome" -> if (msg.long("protocol") == 1L) copy(laptop = msg.obj("laptop"), online = true, lost = null, refused = false, removed = false,
             seen = now, demo = msg.flag("demo") == true) else this
         "stats" -> {
             val s = msg.obj("stats")
@@ -175,8 +179,18 @@ fun Obj.approvable(now: Long): Boolean {
         ("truncated" !in this || flag("truncated")==false)
 }
 
-/** Whether the laptop took the pairing away. A service from before 4408 also says 4401 when a hello came too late, so once is not enough. */
-fun removed(status: Int, refusals: Int) = status==4403 || status==4401 && refusals>1
+/**
+ * What a closed connection says about the pairing. Only 4403 means that somebody removed this phone. 4401 can pass: a service from before 4408
+ * also says it when a hello came too late, which a phone that just woke up on a slow network does time after time.
+ */
+enum class Answer { Lost, Refused, Removed }
+fun answer(status: Int, refusals: Int) = when {
+    status==4403 -> Answer.Removed
+    status==4401 && refusals>1 -> Answer.Refused
+    else -> Answer.Lost
+}
+/** Seldom, because a pairing that is really gone would be asked about for ever. Opening the app asks at once. */
+const val REFUSED = 300000L
 fun retry(attempt: Int) = min(30000L,1000L shl attempt.coerceIn(0,5))
 fun quiet(hour: Int, start: Int, end: Int) =
     if (start <= end) hour in start until end else hour >= start || hour < end

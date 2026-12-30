@@ -9,7 +9,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 ### Between devices
 
 - Open the conversation beside the terminal shortcut. Send text without changing either clipboard. Tap + for files, pictures and checklists. Messages clear when you disconnect.
-- Retry a delayed connection using the saved pairing, however often the network is slow. Removing a phone on the laptop still blocks it.
+- Retry a delayed connection using the saved pairing, however often the network is slow. Only removing the phone on the laptop ends a pairing. If the laptop turns the phone down for another reason, the phone says so instead of “offline”, keeps trying, and Stay connected stays on.
 
 ### On the phone
 
