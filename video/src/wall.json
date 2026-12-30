@@ -1,11 +1,11 @@
 {
-  "about": "The tall film's one timeline, in beats. Picture, words and sound all read it. Everything under 'drop' counts from the drop, so it fits any song.",
+  "about": "The tall film's one timeline, in beats. Picture, words and sound all read it. Everything under 'drop' counts from the drop, so it fits any song. The first words come in with the song, 0.8 beats between their lines, and the others with a move of the wall, on every second beat from 9.",
   "tail": 28,
   "words": [
-    [0.4, 7.4, ["You’re away", "from your laptop."]],
-    [7.8, 12.4, ["You can still see", "every agent,"]],
-    [12.6, 16.5, ["every reading,"]],
-    [16.7, null, ["all of it", "on your phone."]]
+    [0, 8.9, ["You’re away", "from your laptop."], 0.8],
+    [9, 12.9, ["You can still see", "every agent,"]],
+    [13, 16.9, ["every reading,"]],
+    [17, null, ["all of it", "on your phone."]]
   ],
   "drop": {
     "words": [
