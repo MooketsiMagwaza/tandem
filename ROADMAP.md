@@ -8,12 +8,8 @@ Dates are targets for one person with a few evenings a week. If one slips, the m
 
 | Target | Milestone | It is done when |
 |---|---|---|
-| 3 January 2027 | First push | Every check is green on GitHub |
-| 10 January | 0.1.0-rc.1 | A build signed with the real key runs on a Galaxy S23 |
-| 24 January | **0.1 Axle** | The boxes below are ticked, and anyone can download it |
-| 7 February | 0.1.1 | The small faults listed below are gone, and pairing survives the update |
-| 21 February | **0.2 Bell** | "Saved" appears only once the other side has saved the file |
-| 14 March | **0.3 Cadence** | Two phones come and go in any order, and nothing reaches the wrong one |
+| 10 January 2027 | 0.3.0-rc.1 | A build signed with the real key runs on a Galaxy S23 |
+| 24 January | **0.3 Cadence** | The boxes below are ticked, and anyone can download it. It holds what was planned as 0.1, 0.1.1 and 0.2 |
 | 11 April | **0.4 Drivetrain** | A text or link sent while the other device is off arrives later, once |
 | 2 May | **0.5 Eyelet** | A video survives a cut, a restart and a closed window |
 | 23 May | **0.6 Fork** | A list changed on two phones without a connection ends up the same on both |
@@ -22,7 +18,7 @@ Dates are targets for one person with a few evenings a week. If one slips, the m
 
 ## 0.1 Axle
 
-The first release. [How versions are named](docs/VERSIONS.md).
+Published as part of 0.3, which is [the first release](docs/decisions/10-first-release-is-0.3.md). [How versions are named](docs/VERSIONS.md).
 
 **See the laptop**
 - [x] Battery, CPU, memory, temperature, network, disk, running programs
@@ -61,7 +57,7 @@ The first release. [How versions are named](docs/VERSIONS.md).
 
 ## 0.1.1
 
-Only fixes, all found by reading the code again.
+Only fixes, all found by reading the code again. Part of 0.3.
 
 - [x] Uninstalling also removes the service's unit and Tandem's own hooks
 - [x] A long file name keeps its ending
@@ -70,7 +66,7 @@ Only fixes, all found by reading the code again.
 
 ## 0.2 Bell
 
-A bell tells the other side something.
+A bell tells the other side something. Part of 0.3.
 
 - [x] A receipt when the other side has really saved a file, and a reason when it has not
 - [x] The version of both sides on screen, with a note when they differ

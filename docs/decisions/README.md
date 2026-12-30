@@ -10,3 +10,4 @@
 | [6](06-one-version-and-a-name.md) | One version for every part, and a name |
 | [7](07-astro-for-the-website.md) | Astro for the website, and only there |
 | [8](08-two-browsers-no-server.md) | Two browsers, no server |
+| [10](10-first-release-is-0.3.md) | The first release is 0.3 |

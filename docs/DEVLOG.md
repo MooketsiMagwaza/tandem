@@ -67,3 +67,7 @@ The rest is written again on the other side, which left 120 to 200 characters.
 ## Device checks still open
 
 On the Galaxy S23, reopen a running Claude conversation after closing the app, check dictation online and offline, and interrupt a large file transfer in each direction. Frame rates still need measuring. See the [roadmap](../ROADMAP.md) for release criteria.
+
+## A number that stood still
+
+Three versions of the roadmap were built, and every build still called itself 0.1.0. Nobody had decided that. The number was written in twelve places, and changing it was a chore for the day of a release that kept moving. One command changes them all now, and the number moves with the first new feature.

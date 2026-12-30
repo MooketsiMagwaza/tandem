@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.1.0 Axle (unreleased)
+## 0.3.0-rc.1 Cadence, a candidate (unreleased)
 
 Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR code on the laptop to connect.
+
+This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.2, which were [never published by themselves](docs/decisions/10-first-release-is-0.3.md).
 
 ### Between devices
 

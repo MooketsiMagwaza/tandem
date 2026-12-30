@@ -3,7 +3,7 @@
 <p align="center"><b>Review coding agent requests from your phone.</b><br>
 Check Claude Code and Codex from Android. Answer calls and send files from your Linux desktop.</p>
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0_Axle,_in_development-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.1.0 Axle, in development">
+  <img src="https://img.shields.io/badge/version-0.3.0--rc.1_Cadence-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.3.0-rc.1 Cadence">
   <img src="https://img.shields.io/badge/laptop-Linux-f5efe7?style=flat-square&labelColor=12100e" alt="Linux on the laptop">
   <img src="https://img.shields.io/badge/phone-Android_12+-f5efe7?style=flat-square&labelColor=12100e" alt="Android 12 or newer on the phone">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-f5efe7?style=flat-square&labelColor=12100e" alt="MIT licence"></a>
