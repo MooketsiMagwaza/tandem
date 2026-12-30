@@ -376,7 +376,6 @@ class FilmTest {
         fun Camera.take(name: String,scene: ()->Unit) {
             frames(70)
             shots = listOf(Shot("pairs/$name",scale=if (draft) 1f else 2f))
-            frames(LEAD)
             scene()
             frames(REST)
         }
@@ -384,46 +383,95 @@ class FilmTest {
         look(0,0)
         org.robolectric.RuntimeEnvironment.getApplication().let { (it as Tandem).drafts["1"] = "Fix those two as well" }
         film(1,feed,feed.openTalk("1"),content={ app -> app.feed.agents?.firstOrNull { it.str("id")=="1" }?.let { Conversation(it) {} } }) {
-            take("talk") { tap(318f,740f); frames(110) }
+            take("talk") { frames(LEFT); tap(318f,740f); frames(110) }
         }
         val files = Demo(kotlin.random.Random(7))
         look(3,2)
         film(0,files,files.feed,content={ FilesScreen {} }) {
             val rows = app.link.files.rows
-            val video = Transfer("a","Holiday video.mp4",84000000,20000000,false,speed=38000000)
+            val video = Transfer("a","Holiday video.mp4",84000000,20000000,false,speed=9000000)
             rows.addAll(listOf(video,Transfer("b","Slides.pdf",2100000,2100000,true,"done")))
             take("files") {
-                frames(90) { i -> rows[0] = video.copy(sent=20000000L+64000000L*(i+1)/90) }
+                frames(RIGHT) { i -> rows[0] = video.copy(sent=20000000L+64000000L*(i+1)/RIGHT) }
                 rows[0] = video.copy(sent=84000000,state="done")
-                frames(24)
+                frames(60)
             }
             rows.clear()
         }
         val music = Demo(kotlin.random.Random(11))
         look(1,2)
-        music.feed = music.feed.copy(agents=emptyList())
+        fun song(title: String,artist: String,cover: String) {
+            music.feed = music.feed.copy(agents=emptyList(),playing=kotlinx.serialization.json.JsonObject(music.feed.playing!!+mapOf(
+                "title" to kotlinx.serialization.json.JsonPrimitive(title),"artist" to kotlinx.serialization.json.JsonPrimitive(artist),
+                "art" to kotlinx.serialization.json.JsonObject(mapOf("hash" to kotlinx.serialization.json.JsonPrimitive(cover))))))
+        }
+        song("Tidal pools","Nora Vale","pools")
+        (org.robolectric.RuntimeEnvironment.getApplication() as Tandem).cover = "pools" to pools()
         film(0,music,music.feed) {
             app.board.set(readLayout("1|6:0,0,4,3;0:0,3,2,2,3;1:2,3,2,2,2;3:0,5,4,2,1")!!)
             take("music") {
                 // The laptop answers with the next song.
-                tap(NEXT.first,NEXT.second); frames(8)
-                music.feed = music.feed.copy(playing=kotlinx.serialization.json.JsonObject(app.feed.playing!!+mapOf(
-                    "title" to kotlinx.serialization.json.JsonPrimitive("Paper boats"),"artist" to kotlinx.serialization.json.JsonPrimitive("Lune"))))
+                frames(RIGHT)
+                tap(NEXT.first,NEXT.second); frames(4)
+                song("Paper boats","Lune","boats")
+                app.cover = "boats" to boats()
                 app.feed = music.feed
-                frames(100)
+                frames(80)
             }
         }
         val open = Demo(kotlin.random.Random(7))
         look(2,0)
-        film(0,open,open.feed,content={ TerminalScreen {} }) { take("sessions") { frames(110) } }
+        film(0,open,open.feed,content={ TerminalScreen {} }) { take("sessions") { frames(LEFT); tap(156f,528f); frames(80) } }
         val busy = Demo(kotlin.random.Random(23))
         look(0,2)
-        film(2,busy,busy.feed) { take("running") { tap(163f,147f); frames(110) } }
+        film(2,busy,busy.feed) { take("running") { frames(RIGHT); tap(163f,147f); frames(60) } }
         look(0,0)
     }
+    private fun cover(draw: android.graphics.Canvas.(android.graphics.Paint)->Unit) =
+        android.graphics.Bitmap.createBitmap(720,720,android.graphics.Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).draw(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)) }
+    /** The covers of two records that don't exist: pools left by the tide, and paper boats under a low sun. */
+    private fun pools() = cover { paint ->
+        drawColor(0xfff2c38f.toInt())
+        val water = listOf(0xffe59a62,0xfffbe6c4,0xff7fd1c7,0xff2fa7a6,0xff14697d,0xff0b3d59)
+        for ((x,y,r) in listOf(Triple(520f,330f,215f),Triple(230f,560f,150f),Triple(655f,585f,95f),Triple(330f,190f,85f))) water.forEachIndexed { i,c ->
+            paint.color = c.toInt()
+            val k = r*(1f-i*0.15f)
+            save(); rotate(-18f,x,y); drawOval(x-k*1.12f+i*5,y-k*0.86f+i*4,x+k*1.12f+i*5,y+k*0.86f+i*4,paint); restore()
+        }
+        paint.color = 0xffff6b4a.toInt()
+        val star = android.graphics.Path()
+        for (i in 0 until 10) {
+            val a = Math.PI*i/5-Math.PI/2; val r = if (i%2==0) 62f else 26f
+            val x = (555+r*Math.cos(a)).toFloat(); val y = (350+r*Math.sin(a)).toFloat()
+            if (i==0) star.moveTo(x,y) else star.lineTo(x,y)
+        }
+        star.close(); drawPath(star,paint)
+    }
+    private fun boats() = cover { paint ->
+        drawColor(0xffff8f5a.toInt())
+        paint.color = 0xffffd27a.toInt(); drawCircle(535f,300f,125f,paint)
+        fun wave(top: Float,color: Long,shift: Float) {
+            paint.color = color.toInt()
+            val p = android.graphics.Path().apply { moveTo(0f,720f); lineTo(0f,top) }
+            for (x in 0..720 step 8) p.lineTo(x.toFloat(),top+13f*Math.sin((x+shift)/52.0).toFloat())
+            p.lineTo(720f,720f); p.close(); drawPath(p,paint)
+        }
+        fun boat(x: Float,y: Float,s: Float) {
+            fun shape(color: Long,vararg at: Float) {
+                paint.color = color.toInt()
+                drawPath(android.graphics.Path().apply { moveTo(x+at[0]*s,y+at[1]*s); for (i in 2 until at.size step 2) lineTo(x+at[i]*s,y+at[i+1]*s); close() },paint)
+            }
+            shape(0xfffffaf0,-34f,0f,0f,-62f,0f,0f); shape(0xffe3dccf,34f,0f,0f,-62f,0f,0f)
+            shape(0xffffffff,-80f,-22f,80f,-22f,48f,30f,-48f,30f); shape(0xffd5cdbf,0f,2f,80f,-22f,48f,30f,-48f,30f)
+        }
+        wave(350f,0xff4b57c9,0f); boat(610f,352f,0.62f)
+        wave(400f,0xff2c3aa0,90f); boat(465f,420f,1.15f)
+        wave(462f,0xff18226b,30f)
+    }
     private companion object {
-        /** Pictures before the finger comes down in [pairs], and after all is done. */
-        const val LEAD = 24
+        /** When the finger comes down in [pairs], in pictures: first on the left phone, then on the right one. Their clicks are at the same times in wall.json. */
+        const val LEFT = 44
+        const val RIGHT = 80
         const val REST = 60
         val NEXT = 118f to 540f
         /** Cobalt, lime, rose, and back to vermilion. */
