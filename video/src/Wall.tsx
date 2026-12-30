@@ -4,16 +4,21 @@ import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'reac
 import {AbsoluteFill, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion'
 import cut from './wall.json'
 import {clamp, ease, over} from './direction'
-import {floods, HERO, STAYS, type Tempo, WallStage} from './wallstage'
+import {type Cut, cutOf, floods, HERO, paired, stays, type Tempo, WallStage} from './wallstage'
 
-export const wallFrames = ({bpm, first, drop}: Tempo) => Math.round((first + ((drop + cut.tail) * 60) / bpm) * 60)
+export const wallFrames = ({bpm, first, drop, two}: Tempo) => Math.round((first + ((drop + (two ? cut.two.tail : cut.tail)) * 60) / bpm) * 60)
 const INK = '#0c0b0a',
 	BONE = '#f5efe7',
 	SOURCES = ['cobalt', 'agents-rose', 'day', 'running-cobalt', 'lime', 'day-cobalt', 'ember', 'running-day', 'bone', 'day-lime', 'rose', 'agents-lime', 'home']
-const which = (c: number, r: number) => (c === HERO.c && r === HERO.r ? 'phone' : SOURCES[(c * 5 + r * 3) % SOURCES.length])
+/** The takes that are seen two at a time, left and right, pair by pair. They are hung while one phone fills the picture, so the wall before that is the same in both cuts. */
+const TAKES = [cut.two.pairs.left, cut.two.pairs.right]
+const which = (c: number, r: number, two: boolean) => {
+	const [pair, side] = paired(c, r)
+	return c === HERO.c && r === HERO.r ? 'phone' : two && pair >= 0 ? TAKES[side][pair] : SOURCES[(c * 5 + r * 3) % SOURCES.length]
+}
 const inkOn = (ground: string) => (ground === '#000000' || ground === '#2f4bff' ? BONE : INK)
 
-type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; home: {frames: number}; wall: Record<string, number>}
+type Take = {marks: Record<string, number>; finger: [number, number | null, number | null][]; frames: number; home: {frames: number; marks: Record<string, number>}; wall: Record<string, number>; pairs: Record<string, number>}
 /** None but the one in the middle is ever seen large, so the rest are made smaller to save memory. */
 const load = async (path: string, large = false) => {
 	const r = await fetch(staticFile(path))
@@ -48,19 +53,20 @@ function finger(p: number, take: Take) {
 	return {x, y: y!, k: clamp((p - take.finger[from][0] + 1) / 8)}
 }
 
-type Line = [number, number | null, string[]]
-const lines = (drop: number) => [
-	...(cut.words as Line[]).map(([from, to, text]) => [from, to ?? drop - 15.2, text] as const),
-	...(cut.drop.words as Line[]).map(([from, to, text]) => [drop + from, drop + to!, text] as const),
+/** From, to, the lines, and the beats between them. */
+type Line = [number, number | null, string[], number?]
+const lines = ({two, drop}: Cut) => [
+	...(cut.words as Line[]).map(([from, to, text, gap = 0.3]) => [from, to ?? drop - 15.2, text, gap] as const),
+	...((two ? cut.two.words : cut.drop.words) as Line[]).map(([from, to, text, gap = 0.3]) => [drop + from, drop + to!, text, gap] as const),
 ]
 /** Two lines, each rising out of nothing behind an edge, and leaving the same way. */
-const Words: React.FC<{b: number; drop: number; ink: string}> = ({b, drop, ink}) => (
+const Words: React.FC<{b: number; at: Cut; ink: string}> = ({b, at, ink}) => (
 	<div style={{position: 'absolute', left: 76, top: 212, color: ink, fontSize: 106, fontWeight: 600, letterSpacing: '-0.05em', lineHeight: 1.06}}>
-		{lines(drop).map(([from, to, text]) => {
+		{lines(at).map(([from, to, text, gap]) => {
 			if (b < from || b > to) return null
 			return text.map((line, i) => {
 				// Up like something lifted by hand: quick to leave, slow to arrive.
-				const k = 1 - (1 - clamp((b - from - i * 0.3) / 2.1)) ** 4,
+				const k = 1 - (1 - clamp((b - from - i * gap) / 2.1)) ** 4,
 					gone = ease((b - to + 1.1 - i * 0.12) / 0.95)
 				return (
 					<div key={line} style={{overflow: 'hidden', paddingBottom: 14, marginBottom: -14}}>
@@ -119,7 +125,10 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 	const f = useCurrentFrame(),
 		{width: w, height: h} = useVideoConfig(),
 		{bpm, first, drop} = tempo,
-		b = (f / 60 - first) / (60 / bpm)
+		b = (f / 60 - first) / (60 / bpm),
+		at = cutOf(tempo),
+		{two, late} = at,
+		one = stays(at)
 	const canvas = useRef<HTMLCanvasElement>(null),
 		stage = useRef<WallStage | null>(null)
 	const [take, set] = useState<Take | null>(null)
@@ -139,17 +148,23 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 		let stale = false
 		// On its edge the phone that stays changes to Home. That is the start of the take, before the finger comes.
 		const {turn, name} = cut.drop.end,
-			home = b - drop > (turn[0] + turn[1]) / 2,
-			p = home ? Math.round(Math.min(30 + ((b - drop - turn[0]) * 3600) / bpm, take.marks.tiles - 30)) : Math.round(heroAt(f, tempo, take)),
+			home = b - late > (turn[0] + turn[1]) / 2,
+			p = home ? Math.round(Math.min(30 + ((b - late - turn[0]) * 3600) / bpm, take.marks.tiles - 30)) : Math.round(heroAt(f, tempo, take)),
 			path = (folder: string, n: number) => `film/${folder}/${String(n).padStart(4, '0')}.jpg`
 		const go = async () => {
-			const list = b > drop + name ? ['phone'] : ['phone', ...SOURCES]
-			const images = await Promise.all(list.map(async (s, i) => [s, await load(s === 'phone' ? path(s, p) : s === 'home' ? path(s, sway(90 + f * 0.8, take.home.frames)) : path('wall/' + s, sway(i * 23 + f * 0.6, take.wall[s])), s === 'phone')] as const))
+			const list = b > late + name ? ['phone'] : ['phone', ...SOURCES, ...(two && b > drop - 6 ? TAKES.flat() : [])]
+			/** A pair's take starts when the two of them have arrived, and waits on its first picture until then. */
+			const pairAt = (s: string) => {
+				const k = Math.max(...TAKES.map((t) => t.indexOf(s))),
+					n = Math.max(0, Math.round(((b - drop - cut.two.pairs.from - cut.two.pairs.every * k) * 3600) / bpm))
+				return s === 'moved' ? path('home', Math.min(take.home.marks.swap + 26 + n, take.home.frames - 1)) : path('pairs/' + s, Math.min(n, take.pairs[s] - 1))
+			}
+			const images = await Promise.all(list.map(async (s, i) => [s, await load(s === 'phone' ? path(s, p) : TAKES.flat().includes(s) ? pairAt(s) : s === 'home' ? path(s, sway(90 + f * 0.8, take.home.frames)) : path('wall/' + s, sway(i * 23 + f * 0.6, take.wall[s])), s === 'phone')] as const))
 			const {approved} = take.marks,
 				k = ease((p - approved + 2) / 34)
 			if (!home && p > approved - 3 && k < 1) images[0] = ['phone', melt(await load(path('phone', approved - 3), true), images[0][1], k)]
 			// Half of the time of a frame, like a shutter.
-			if (!stale) stage.current!.draw(b, (0.5 / 60 / 60) * bpm, drop, new Map(images), (c, r) => (home && c === STAYS.c && r === STAYS.r ? 'phone' : which(c, r)), home ? null : finger(p, take))
+			if (!stale) stage.current!.draw(b, (0.5 / 60 / 60) * bpm, at, new Map(images), (c, r) => (home && c === one.c && r === one.r ? 'phone' : which(c, r, two && b > drop - 6)), home ? null : finger(p, take))
 			for (const [, i] of images) i.close()
 			continueRender(wait)
 		}
@@ -158,19 +173,19 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 			stale = true
 		}
 	}, [f, take])
-	const all = floods(drop),
+	const all = floods(at),
 		n = all.findLastIndex(([at]) => b >= at),
 		// The approval spreads at once and then takes its time, like a drop in water. The other colours only pass through.
 		k = all[n][0] === drop ? 1 - (1 - clamp((b - drop) / cut.drop.flood)) ** 2.4 : ease((b - all[n][0]) / 1.1)
-	const from = n === 1 && stage.current ? stage.current.button(drop, drop) : ([[0.5, 0.5], [0.5, 0.6], [0.1, 0.9], [0.95, 0.3], [0.3, 1], [0.9, 0.9], [0.1, 0.4], [0.5, 0.45]] as [number, number][])[n]
+	const from = n === 1 && stage.current ? stage.current.button(drop, at) : ([[0.5, 0.5], [0.5, 0.6], [0.1, 0.9], [0.95, 0.3], [0.3, 1], [0.9, 0.9], [0.1, 0.4], [0.5, 0.45]] as [number, number][])[n === all.length - 1 ? 7 : n % 7]
 	const circle = k < 1 ? `circle(${k * 125}% at ${from[0] * 100}% ${from[1] * 100}%)` : undefined
-	const near = over(b, drop - 17, drop - 13) * (1 - over(b, drop, drop + cut.drop.camera * 0.8)),
+	const near = over(b, drop - 17, drop - 13) * (1 - over(b, drop, drop + cut.drop.camera * 0.8)) + (two ? over(b, drop + 5.6, drop + 8) * (1 - over(b, drop + 18.8, drop + 21)) : 0),
 		// At the end nothing may lie over the phone that stays.
-		fade = 1 - over(b, drop + cut.drop.away - 0.4, drop + cut.drop.away + 1.2)
+		fade = 1 - over(b, late + cut.drop.away - 0.4, late + cut.drop.away + 1.2)
 	/** The colour behind the phones, and again in front of the furthest of them, where the words are. */
 	const layer = (colour: string, front: boolean, clip?: string) => (
 		<AbsoluteFill style={{clipPath: clip, background: front ? fade ? `linear-gradient(${colour} ${(19.5 + 4 * near) * fade}%, ${colour}00 ${(38 - 11 * near) * fade}%)` : undefined : colour}}>
-			{front ? !(n === 1 && colour === all[0][1]) && <Words b={b} drop={drop} ink={inkOn(colour)} /> : <AbsoluteFill style={{opacity: 0.1, backgroundImage: `radial-gradient(circle, ${inkOn(colour)} 24%, transparent 30%)`, backgroundSize: '27px 27px'}} />}
+			{front ? !(n === 1 && colour === all[0][1]) && <Words b={b} at={at} ink={inkOn(colour)} /> : <AbsoluteFill style={{opacity: 0.1, backgroundImage: `radial-gradient(circle, ${inkOn(colour)} 24%, transparent 30%)`, backgroundSize: '27px 27px'}} />}
 		</AbsoluteFill>
 	)
 	const both = (front: boolean) => (
@@ -184,7 +199,7 @@ export const Wall: React.FC<Tempo> = (tempo) => {
 			{both(false)}
 			<canvas ref={canvas} width={w} height={h} style={{position: 'absolute'}} />
 			{both(true)}
-			{take && b > drop + cut.drop.end.name && <End b={b - drop - cut.drop.end.name} w={w} />}
+			{take && b > late + cut.drop.end.name && <End b={b - late - cut.drop.end.name} w={w} />}
 		</AbsoluteFill>
 	)
 }

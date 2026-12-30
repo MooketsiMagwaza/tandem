@@ -1,11 +1,11 @@
 {
-  "about": "The tall film's one timeline, in beats. Picture, words and sound all read it. Everything under 'drop' counts from the drop, so it fits any song.",
+  "about": "The tall film's one timeline, in beats. Picture, words and sound all read it. Everything under 'drop' counts from the drop, so it fits any song. The first words come in with the song, 0.8 beats between their lines, and the others with a move of the wall, on every second beat from 9.",
   "tail": 28,
   "words": [
-    [0.4, 7.4, ["You’re away", "from your laptop."]],
-    [7.8, 12.4, ["You can still see", "every agent,"]],
-    [12.6, 16.5, ["every reading,"]],
-    [16.7, null, ["all of it", "on your phone."]]
+    [0, 8.9, ["You’re away", "from your laptop."], 0.8],
+    [9, 12.9, ["You can still see", "every agent,"]],
+    [13, 16.9, ["every reading,"]],
+    [17, null, ["all of it", "on your phone."]]
   ],
   "drop": {
     "words": [
@@ -20,5 +20,21 @@
     "away": 14.2,
     "ground": 15.6,
     "end": { "turn": [14.4, 17.4], "name": 16.8, "line": 18.4, "more": 19.4, "note": 20.2 }
+  },
+  "two": {
+    "about": "The second cut. After the approval two phones stand side by side, and change places with the next two on every fourth beat.",
+    "tail": 40,
+    "pairs": { "from": 7, "every": 4, "left": ["talk", "moved", "sessions"], "right": ["files", "music", "running"] },
+    "words": [
+      [-15, -8, ["When an agent", "needs you, it asks."]],
+      [-7.6, -0.3, ["You answer", "from anywhere."]],
+      [0.9, 6.3, ["Approved."]],
+      [7, 10.9, ["Message an agent,", "send a file."]],
+      [11, 14.9, ["Move things around,", "change the song."]],
+      [15, 18.9, ["Pick up a terminal,", "see what’s running."]],
+      [19.6, 26.4, ["And it looks", "the way you want."]]
+    ],
+    "ground": [[7, "#2f4bff"], [11, "#c9f03a"], [15, "#ff9fc8"], [19, "#000000"], [21, "#2f4bff"], [23, "#c9f03a"], [25, "#ff4b2b"]],
+    "later": 12
   }
 }

@@ -49,7 +49,11 @@ from your laptop, and you can still see every agent, every reading, all of it on
 is approved the colour spreads from the button, the camera pulls back, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed
 twelve times with different demo data.
 
-It sounds like a dial: every move of the wall is a notch. A finger taps the glass, the agent knocks, and the approval is the dial dropping into place. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
+There is a second cut, about six seconds longer, which shows more than the agents. After the approval the columns stop level with each other, so two phones stand side by side, and every fourth beat the next
+two take their place: a message to an agent and a file on its way, widgets being moved and the next song, open terminals and what is running. Those five takes come from `pairs` in `FilmTest.kt`, and the times
+are under `two` in [`wall.json`](../video/src/wall.json).
+
+It sounds like a dial: every move of the wall is a notch, up to the approval. The agent knocks, a finger taps the glass, and the dial winds up while it holds the button. From the approval on there is only the song, until the last phone turns round. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
 It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
 [`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
@@ -81,6 +85,7 @@ npm run render       # out/tandem.mp4, about 12 minutes
 npm run render:tall  # out/pieces, about 13 minutes on a small laptop
 npm run sound:tall   # out/wall.wav
 npm run finish:tall  # out/wall.mp4, ready to post, and its cover
+node tools/render-wall.mjs out/two --two 1; node tools/wall-sound.mjs 126.9 0.2 40 out/two.wav two  # the second cut, to be joined by finish-wall.mjs
 npm run loop         # the silent loop at the top of the README
 ```
 
