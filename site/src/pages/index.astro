@@ -8,14 +8,17 @@ import dayPicture from '../shots/phone-day.webp'
 import home from '../shots/phone-home.webp'
 import desktop from '../shots/window-home.webp'
 import phone from '../shots/window-phone.webp'
+// The same two pictures as on the cover for GitHub.
+import heroPhone from '../../../video/cover/phone.webp'
+import heroWindow from '../../../video/cover/desktop.webp'
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const source = 'https://github.com/MooketsiMagwaza/tandem'
 /** Every part of the page has one of the app's six themes. */
 const parts = [
-  { id: 'top', theme: 'vermilion', name: 'Start' },
+  { id: 'top', theme: 'cobalt', name: 'Start' },
   { id: 'laptop-on-phone', theme: 'lime', name: 'The laptop, on your phone' },
-  { id: 'phone-on-laptop', theme: 'cobalt', name: 'The phone, on your laptop' },
-  { id: 'more', theme: 'vermilion', name: 'What else it does' },
+  { id: 'phone-on-laptop', theme: 'vermilion', name: 'The phone, on your laptop' },
+  { id: 'more', theme: 'cobalt', name: 'What else it does' },
   { id: 'connect', theme: 'rose', name: 'Try it with your own devices' },
   { id: 'private', theme: 'ember', name: 'Only your two devices' },
   { id: 'install', theme: 'bone', name: 'Install' },
@@ -45,13 +48,14 @@ const ways = [{ name: 'Arch', text: arch }, { name: 'Ubuntu 24.04', text: ubuntu
 const apk = file('-arm64.apk'),
   deb = file('.deb')
 ---
-<Page themed title="Tandem: your laptop and phone, working as a pair" description="Your Linux laptop on your Android phone, and your phone on your laptop. Answer a coding agent from wherever you are.">
+<Page themed={parts[0].theme} title="Tandem: your laptop and phone, working as a pair" description="Your Linux laptop on your Android phone, and your phone on your laptop. Answer a coding agent from wherever you are.">
   <canvas class="tide" id="tide" aria-hidden="true"></canvas>
   <nav class="rail" aria-label="Parts of this page">
     {parts.map((p) => <a href={'#' + p.id} aria-label={p.name} title={p.name} style={`--dot:${themes[p.theme].field};--ring:${themes[p.theme].ink}`}></a>)}
   </nav>
 
   <section class="hero" {...part('top')}>
+    <canvas class="rings" id="rings" aria-hidden="true"></canvas>
     <div class="in">
       <div class="words">
         <h1>Your laptop and phone, working as a pair.</h1>
@@ -62,20 +66,9 @@ const apk = file('-arm64.apk'),
         </div>
         <p class="small">Free and open source. No account.</p>
       </div>
-      <div class="pair" id="pair">
-        <div class="laptop" id="laptop">
-          <div class="screen">
-            <canvas class="dots" aria-hidden="true"></canvas>
-            <div class="said" role="status"><strong id="state">Claude is waiting</strong><code>npm run migrate</code></div>
-          </div>
-          <i class="base"></i>
-        </div>
-        <div class="phone" id="phone">
-          <div class="screen">
-            <canvas class="dots" aria-hidden="true"></canvas>
-            <button id="hold"><i></i><strong>Hold to approve</strong></button>
-          </div>
-        </div>
+      <div class="pair">
+        <div class="laptop"><Image src={heroWindow} alt="The laptop window: the battery of both devices, and an agent that needs an OK" widths={[720, 1240, 1860]} sizes="(max-width: 900px) 130vw, 1100px" loading="eager" fetchpriority="high" /></div>
+        <div class="phone" id="phone"><Image src={heroPhone} alt="The phone: Claude and Codex, how much of each plan is left, and the request that waits for an answer" widths={[360, 720]} sizes="(max-width: 900px) 40vw, 300px" loading="eager" /></div>
       </div>
     </div>
   </section>
@@ -173,16 +166,11 @@ const apk = file('-arm64.apk'),
 </Page>
 
 <script>
-  import { Dots } from '../scripts/dots'
-  import { hold } from '../scripts/hold'
+  import { rings } from '../scripts/rings'
   import { tide } from '../scripts/tide'
   const el = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
   tide(el<HTMLCanvasElement>('#tide'), [...document.querySelectorAll<HTMLElement>('section[data-theme]')])
-  const laptop = new Dots(el<HTMLCanvasElement>('#laptop canvas'), 'WAIT', 1, 0.4, 0.68),
-    phone = new Dots(el<HTMLCanvasElement>('#phone canvas'), 'OK?', 0.5),
-    button = el<HTMLButtonElement>('#hold'),
-    label = button.querySelector('strong')!,
-    state = el('#state')
+  rings(el<HTMLCanvasElement>('#rings'), el('#phone'))
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('.ways [role=tab]')],
     copy = document.querySelector<HTMLButtonElement>('#copy')
   const pick = (tab: HTMLButtonElement) => {
@@ -211,22 +199,6 @@ const apk = file('-arm64.apk'),
       }
       setTimeout(() => (copy.textContent = 'Copy'), 2000)
     }
-  hold(button, () => {
-    button.disabled = true
-    label.textContent = 'Approved'
-    phone.say('YES')
-    setTimeout(() => {
-      laptop.say('GO')
-      state.textContent = 'Claude goes on'
-    }, 350)
-    setTimeout(() => {
-      laptop.say('WAIT')
-      phone.say('OK?')
-      state.textContent = 'Claude is waiting'
-      label.textContent = 'Hold to approve'
-      button.disabled = false
-    }, 6000)
-  })
 </script>
 
 <style>
@@ -245,6 +217,9 @@ const apk = file('-arm64.apk'),
     z-index: 5;
     display: grid;
     translate: 0 -50%;
+    /* The laptop of the hero goes on behind it. */
+    border-radius: 14px;
+    background: var(--field);
   }
   .rail a {
     display: grid;
@@ -282,7 +257,15 @@ const apk = file('-arm64.apk'),
     align-content: center;
     min-height: min(100svh, 900px);
   }
+  .hero {
+    position: relative;
+    /* Up to the top of the page, behind the header. */
+    margin-top: -84px;
+    padding-top: 84px;
+    overflow-x: clip;
+  }
   .hero .in {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
     gap: 40px clamp(30px, 4vw, 64px);
@@ -303,98 +286,49 @@ const apk = file('-arm64.apk'),
     font-size: 15px;
   }
 
-  /* The two devices. The phone stands in front, and its button works. */
-  .pair {
-    position: relative;
-    padding-right: 13%;
-    padding-bottom: 5%;
-  }
-  .screen {
-    position: relative;
-    height: 100%;
-    overflow: hidden;
-  }
-  .screen canvas {
+  /* Both devices lean together, as on the cover for GitHub. The laptop goes on past the edge of the page. */
+  .rings {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    pointer-events: none;
   }
-  .laptop .screen {
-    aspect-ratio: 16/10.4;
-    height: auto;
-    border: clamp(8px, 1vw, 13px) solid #0d0403;
-    border-bottom-width: clamp(12px, 1.5vw, 20px);
-    border-radius: clamp(16px, 1.8vw, 26px) clamp(16px, 1.8vw, 26px) 0 0;
-    background: #2a100b;
-    color: #ff4b2b;
-    --dots: #ff4b2b;
+  .pair {
+    position: relative;
+    container-type: inline-size;
+    perspective: 1700px;
+    perspective-origin: 40% 20%;
   }
-  .laptop .base {
-    display: block;
-    height: clamp(12px, 1.5vw, 20px);
-    margin-inline: -4.5%;
-    border-radius: 3px 3px 18px 18px;
-    background: linear-gradient(#f5efe7, #f5efe7) center top / 17% 38% no-repeat, #0d0403;
+  .laptop {
+    width: 122cqw;
+    padding: 1.5cqw;
+    border-radius: 3.6cqw;
+    background: #12100e;
+    transform: rotateX(20deg) rotateY(-9deg) rotateZ(4deg);
+    transform-origin: 0 50%;
+    box-shadow:
+      -2cqw 4cqw 7cqw #0a126080,
+      inset 0 0 0 2px #4a433d;
   }
-  .said {
-    position: absolute;
-    left: 5%;
-    bottom: 7%;
-    display: grid;
-    gap: 2px;
-    font-size: clamp(14px, 1.3vw, 18px);
-  }
-  .said code {
-    color: #f5efe7;
+  .laptop img {
+    border-radius: 2.2cqw;
   }
   .phone {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 29%;
-    aspect-ratio: 9/18.2;
-    padding: clamp(5px, 0.6vw, 8px);
-    border-radius: clamp(22px, 2.6vw, 38px);
-    background: #0d0403;
-    box-shadow: 0 0 0 3px var(--field);
-  }
-  .phone .screen {
-    border-radius: clamp(17px, 2.1vw, 31px);
+    left: 58cqw;
+    top: -4cqw;
+    width: 34cqw;
+    padding: 1cqw;
+    border-radius: 5.6cqw;
     background: #f5efe7;
-    color: #1b0703;
-    --dots: #1b0703;
+    transform: rotateX(12deg) rotateY(10deg) rotateZ(-6deg);
+    box-shadow:
+      2cqw 4cqw 6cqw #060a3a80,
+      inset 0 0 0 1.5px #b9aea2;
   }
-  #hold {
-    position: absolute;
-    inset: auto 5% 3% 5%;
-    min-height: clamp(52px, 5.4vw, 74px);
-    padding: 6px 8px;
-    border: 0;
-    border-radius: 24px;
-    overflow: hidden;
-    background: #ff4b2b;
-    color: #1b0703;
-    font-size: clamp(14px, 1.2vw, 17px);
-    line-height: 1.2;
-    cursor: pointer;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  #hold strong {
-    position: relative;
-  }
-  #hold i {
-    position: absolute;
-    inset: 0;
-    background: #fff;
-    transform: scaleX(0);
-    transform-origin: left;
-  }
-  #hold:global(.holding) i {
-    transform: none;
-    transition: transform 0.9s linear;
+  .phone img {
+    border-radius: 4.7cqw;
   }
 
   h2 {
@@ -568,6 +502,7 @@ const apk = file('-arm64.apk'),
     }
     .pair {
       max-width: 620px;
+      margin-top: 30px;
     }
     section:not(.hero) .in {
       min-height: min(92svh, 820px);
@@ -580,12 +515,6 @@ const apk = file('-arm64.apk'),
     }
     p.small {
       margin-top: 14px;
-    }
-    .pair {
-      padding-right: 16%;
-    }
-    .phone {
-      width: 36%;
     }
     .tiles {
       grid-template-columns: 1fr;
