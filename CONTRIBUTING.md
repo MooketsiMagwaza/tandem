@@ -28,7 +28,7 @@ Every change takes the same road, whoever makes it.
    | A box that is now true | [Roadmap](ROADMAP.md) and [work orders](docs/WORK_ORDERS.md) |
 
 6. **A merge commit into `develop`**: `git merge --no-ff fix/late-handshake -m "Merge fix/late-handshake into develop"`. Then push, and wait until GitHub is green.
-7. **`develop` into `main`** as [Releasing](docs/RELEASING.md) says, never straight from a branch.
+7. **`develop` into `main`** happens by itself once every check is green, never straight from a branch. [Releasing](docs/RELEASING.md) has the rest.
 
 A check that needs a real device is not done until somebody did it. Until then the work order says "pending", and names who or what it waits for.
 
@@ -36,7 +36,7 @@ A check that needs a real device is not done until somebody did it. Until then t
 
 **Commits** follow [Conventional Commits](https://www.conventionalcommits.org): `fix(android): keep the hold when a list updates`.
 
-**Branches.** `main` always works. It moves only for a release or a candidate, which is tagged there. `develop` is where finished branches come together, always with a merge commit.
+**Branches.** `main` always works. It follows `develop` as soon as that is green, and releases are tagged there. `develop` is where finished branches come together, always with a merge commit.
 
 **Words on screen** are short, plain and in sentence case. When something is missing, say why, and what to do.
 
