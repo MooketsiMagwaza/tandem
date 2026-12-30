@@ -10,7 +10,16 @@ const at = (b) => (first + (b * 60) / bpm) * 60,
   { play, click, wav } = mixer(first + ((drop + cut.tail) * 60) / bpm)
 const { marks } = JSON.parse(readFileSync(new URL('../public/film/take.json', import.meta.url)))
 
-// The phones switch on without a sound. The song starts alone.
+// The first words come up on the same dial, turned slowly: single notches out of the same recording, at the same pitch, one for every fifth of the way a line rises.
+const NOTCHES = [0, 0.019, 0.034, 0.054, 0.074, 0.094, 0.114, 0.138, 0.184, 0.22],
+  [from, , rows, gap] = cut.words[0]
+rows.forEach((_, row) => {
+  // A line takes 2.1 beats and slows down all the way, as in src/Wall.tsx, and so does the dial.
+  for (let i = 0; i < 5; i++) {
+    const n = row * 4 + i
+    play('ratchet', at(from + row * gap + 2.1 * (1 - (1 - i / 5) ** 0.25)), 0.17, { speed: 0.68, pan: row ? -0.2 : 0.2, soft: 0.25, part: [NOTCHES[n], NOTCHES[n + 1]] })
+  }
+})
 // On every second beat the wall moves on, like a dial that is turned by a notch.
 for (let b = drop - 17; b >= 8; b -= 2) play('ratchet', at(b) + 6, 0.17, { speed: 0.62 + 0.06 * (b % 4), pan: b % 4 < 2 ? 0.3 : -0.3, soft: 0.25 })
 // Closer, slowly, to the one that asks. It knocks, as somebody would at a door.
