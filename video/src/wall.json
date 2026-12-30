@@ -25,8 +25,8 @@
     "about": "The second cut. After the approval two phones stand side by side, and change places with the next two on every fourth beat.",
     "tail": 40,
     "approved": "#22c55e",
-    "spin": { "clicks": 32, "beats": 4.6 },
-    "pairs": { "from": 7, "every": 4, "left": ["talk", "moved", "sessions"], "right": ["files", "music", "running"], "touches": [[44, 80], [39, 80], [44, 80]] },
+    "spin": { "clicks": 14, "beats": 2.2 },
+    "pairs": { "from": 7, "every": 4, "left": ["talk", "moved", "sessions"], "right": ["files", "music", "running"] },
     "words": [
       [-15, -8, ["When an agent", "needs you, it asks."]],
       [-7.6, -0.3, ["You answer", "from anywhere."]],
