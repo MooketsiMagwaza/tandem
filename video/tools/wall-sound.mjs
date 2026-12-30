@@ -1,13 +1,15 @@
-// The tall film's sound, laid on the beats of the song it is cut to. node tools/wall-sound.mjs <bpm> <first> <drop> <file>
+// The tall film's sound, laid on the beats of the song it is cut to. node tools/wall-sound.mjs <bpm> <first> <drop> <file> [two]
 // Everything is touch: a dial that turns, a finger on glass, and the wheel's clicks. When things happen is in src/wall.json, the same as for the picture.
 // Where the recordings come from: foley/README.md
 import { readFileSync, writeFileSync } from 'node:fs'
 import { mixer } from './mixer.mjs'
 
 const cut = JSON.parse(readFileSync(new URL('../src/wall.json', import.meta.url)))
-const [bpm, first, drop] = process.argv.slice(2, 5).map(Number)
+const [bpm, first, drop] = process.argv.slice(2, 5).map(Number),
+  two = process.argv[6] === 'two',
+  late = drop + (two ? cut.two.later : 0)
 const at = (b) => (first + (b * 60) / bpm) * 60,
-  { play, click, wav } = mixer(first + ((drop + cut.tail) * 60) / bpm)
+  { play, click, wav } = mixer(first + ((drop + (two ? cut.two.tail : cut.tail)) * 60) / bpm)
 const { marks } = JSON.parse(readFileSync(new URL('../public/film/take.json', import.meta.url)))
 
 // The first words come up on the same dial, turned slowly: single notches out of the same recording, at the same pitch, one for every fifth of the way a line rises.
@@ -35,7 +37,7 @@ play('tap3', moment('hold'), 0.44, { speed: 0.75, soft: 0.2 })
 // The clicks stop just before the camera pulls back, or the last of them would sound like part of that.
 for (let i = 0; i < 16; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) ** 1.7), 0.1 + 0.16 * (i / 20), { speed: 0.75 + 0.25 * (i / 20), pan: -0.4 + i * 0.04 })
 // Yes. From here there is only the song, until the phones turn away and one turns round to stand under the name.
-for (let i = 0; i < 18; i++) click(at(drop + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
+for (let i = 0; i < 18; i++) click(at(late + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
 // The name comes in a column at a time.
-for (let i = 0; i < 20; i++) click(at(drop + cut.drop.end.name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
+for (let i = 0; i < 20; i++) click(at(late + cut.drop.end.name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
 writeFileSync(process.argv[5], wav())

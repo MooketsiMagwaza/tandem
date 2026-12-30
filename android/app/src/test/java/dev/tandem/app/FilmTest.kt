@@ -83,7 +83,7 @@ class FilmTest {
             move(x0+(x1-x0)*k,y0+(y1-y0)*k)
         }
     }
-    private fun film(tab: Int,demo: Demo,first: Feed,home: String?=null,scene: Camera.()->Unit) {
+    private fun film(tab: Int,demo: Demo,first: Feed,home: String?=null,content: (@Composable (Tandem)->Unit)?=null,scene: Camera.()->Unit) {
         assumeTrue("No -Pfilm folder",home!=null || out.isNotEmpty())
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -104,7 +104,7 @@ class FilmTest {
                             T("9:41",14,p.ink,600)
                             T("5G",12,p.ink,600)
                         }
-                        Box(Modifier.weight(1f)) { Dashboard(tab) }
+                        Box(Modifier.weight(1f)) { if (content!=null) content(app) else Dashboard(tab) }
                     }
                 }
             }
@@ -358,7 +358,7 @@ class FilmTest {
             film(l.tab,demo,demo.feed) {
                 if (l.layout.isNotEmpty()) app.board.set(readLayout(l.layout)!!)
                 frames(70)
-                shots = listOf(Shot(l.name,scale=if (draft) 1f else 2f))
+                shots = listOf(Shot("wall/${l.name}",scale=if (draft) 1f else 2f))
                 val count = if (draft) 2 else 60
                 frames(count)
                 if (l.tab==0 || l.tab==1) { down(180f,600f); frames(2); drag(180f,600f,180f,430f,50); frames(4); up(180f,430f); frames(count) }
@@ -367,7 +367,65 @@ class FilmTest {
             }
         }
     }
+    /** What the tall film shows two at a time, each in the colours of somebody's own. The finger does what it would do on a phone. */
+    @Test fun pairs() {
+        fun look(theme: Int,ground: Int) {
+            val app = org.robolectric.RuntimeEnvironment.getApplication() as Tandem
+            app.look.edit().putInt("theme",theme).putInt("ground",ground).commit()
+        }
+        fun Camera.take(name: String,scene: ()->Unit) {
+            frames(70)
+            shots = listOf(Shot("pairs/$name",scale=if (draft) 1f else 2f))
+            frames(LEAD)
+            scene()
+            frames(REST)
+        }
+        val feed = Demo(kotlin.random.Random(7))
+        look(0,0)
+        org.robolectric.RuntimeEnvironment.getApplication().let { (it as Tandem).drafts["1"] = "Fix those two as well" }
+        film(1,feed,feed.openTalk("1"),content={ app -> app.feed.agents?.firstOrNull { it.str("id")=="1" }?.let { Conversation(it) {} } }) {
+            take("talk") { tap(318f,740f); frames(110) }
+        }
+        val files = Demo(kotlin.random.Random(7))
+        look(3,2)
+        film(0,files,files.feed,content={ FilesScreen {} }) {
+            val rows = app.link.files.rows
+            val video = Transfer("a","Holiday video.mp4",84000000,20000000,false,speed=38000000)
+            rows.addAll(listOf(video,Transfer("b","Slides.pdf",2100000,2100000,true,"done")))
+            take("files") {
+                frames(90) { i -> rows[0] = video.copy(sent=20000000L+64000000L*(i+1)/90) }
+                rows[0] = video.copy(sent=84000000,state="done")
+                frames(24)
+            }
+            rows.clear()
+        }
+        val music = Demo(kotlin.random.Random(11))
+        look(1,2)
+        music.feed = music.feed.copy(agents=emptyList())
+        film(0,music,music.feed) {
+            app.board.set(readLayout("1|6:0,0,4,3;0:0,3,2,2,3;1:2,3,2,2,2;3:0,5,4,2,1")!!)
+            take("music") {
+                // The laptop answers with the next song.
+                tap(NEXT.first,NEXT.second); frames(8)
+                music.feed = music.feed.copy(playing=kotlinx.serialization.json.JsonObject(app.feed.playing!!+mapOf(
+                    "title" to kotlinx.serialization.json.JsonPrimitive("Paper boats"),"artist" to kotlinx.serialization.json.JsonPrimitive("Lune"))))
+                app.feed = music.feed
+                frames(100)
+            }
+        }
+        val open = Demo(kotlin.random.Random(7))
+        look(2,0)
+        film(0,open,open.feed,content={ TerminalScreen {} }) { take("sessions") { frames(110) } }
+        val busy = Demo(kotlin.random.Random(23))
+        look(0,2)
+        film(2,busy,busy.feed) { take("running") { tap(163f,147f); frames(110) } }
+        look(0,0)
+    }
     private companion object {
+        /** Pictures before the finger comes down in [pairs], and after all is done. */
+        const val LEAD = 24
+        const val REST = 60
+        val NEXT = 118f to 540f
         /** Cobalt, lime, rose, and back to vermilion. */
         val SWATCHES = listOf(180f to 173f,290f to 173f,68f to 280f,68f to 173f)
         const val OPEN = 190f
