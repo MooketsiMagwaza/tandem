@@ -2,7 +2,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'desktop/ui/**', 'docs/images/**', .github/workflows/pages.yml]
+    paths: ['site/**', 'desktop/ui/**', 'docs/**', 'protocol/**', '*.md', core/tandemd/Cargo.toml, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: pages, cancel-in-progress: false }
@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
+      - name: The latest release, or the latest candidate while there is none
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq '([.[] | select(.draft | not)] | (map(select(.prerelease | not)) + .)[0]) // empty | {tag: .tag_name, url: .html_url, files: [.assets[] | {name, url: .browser_download_url}]}' > release.json
+          if [ -s release.json ]; then cat release.json; else rm release.json; fi
       - run: npm ci
       - run: npm run build
       - run: npm run check

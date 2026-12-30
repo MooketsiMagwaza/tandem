@@ -1,10 +1,29 @@
-name: Build downloads
-on: workflow_dispatch
+name: Release
+# Runs whenever main moves, and does nothing until the newest entry of the changelog has a date and no tag. See docs/RELEASING.md.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency: { group: release, cancel-in-progress: false }
 jobs:
-  linux:
+  due:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs: { version: '${{ steps.look.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: look
+        run: |
+          version=$(node tools/version.mjs)
+          date=$(node -e 'import("./tools/version.mjs").then((v) => console.log(v.entry().date ?? ""))')
+          if [ -z "$date" ]; then echo "$version has no date in the changelog, so it is not published." >> "$GITHUB_STEP_SUMMARY"
+          elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then echo "$version is already out." >> "$GITHUB_STEP_SUMMARY"
+          else echo "version=$version" >> "$GITHUB_OUTPUT"; fi
+  linux:
+    needs: due
+    if: needs.due.outputs.version
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -16,7 +35,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: linux, path: 'dist/*.deb', if-no-files-found: error, retention-days: 1 }
   android:
-    if: github.ref == 'refs/heads/main'
+    needs: due
+    if: needs.due.outputs.version
     runs-on: ubuntu-24.04
     environment: release
     steps:
@@ -52,12 +72,31 @@ jobs:
           done
       - uses: actions/upload-artifact@v7
         with: { name: android, path: 'dist/*.apk', if-no-files-found: error, retention-days: 1 }
-  downloads:
-    needs: [linux, android]
+  publish:
+    needs: [due, linux, android]
     runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.due.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
-      - run: cd dist && sha256sum *.deb *.apk > SHA256SUMS && sha256sum -c SHA256SUMS
-      - uses: actions/upload-artifact@v7
-        with: { name: tandem-downloads, path: dist, if-no-files-found: error, retention-days: 7 }
+      - name: Name the files, add checksums and publish
+        run: |
+          set -eu
+          cd dist
+          # GitHub changes the ~ of a Debian version in a file name, and the checksums would no longer fit.
+          mv tandem_*.deb "tandem-$VERSION-amd64.deb"
+          for arch in arm64 universal; do mv "tandem-$arch.apk" "tandem-$VERSION-$arch.apk"; done
+          sha256sum -- *.deb *.apk > SHA256SUMS
+          cd ..
+          node -e 'import("./tools/version.mjs").then((v) => console.log(v.entry().text))' > notes.md
+          title=$(node -e 'import("./tools/version.mjs").then((v) => console.log("Tandem " + v.entry().title))')
+          kind=(); case "$VERSION" in *-rc.*) kind=(--prerelease) ;; esac
+          # A draft first: nobody sees a release that lacks a file.
+          gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${kind[@]}"
+          gh release edit "v$VERSION" --draft=false
+      - name: Give the website its download buttons
+        run: gh workflow run pages.yml --ref main

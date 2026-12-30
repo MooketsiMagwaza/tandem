@@ -1,7 +1,7 @@
 # Maintainer: Mooketsi Magwaza <MooketsiMagwaza@users.noreply.github.com>
 # Builds the newest state of main: makepkg -si, in a folder with this file and tandem.install.
 pkgname=tandem-git
-pkgver=0.1.0
+pkgver=0.3.0_rc.1
 pkgrel=1
 pkgdesc='See your laptop, phone and coding agents from either device'
 arch=(x86_64)
