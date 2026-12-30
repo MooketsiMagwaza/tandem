@@ -6,7 +6,8 @@ export function tide(canvas: HTMLCanvasElement, parts: HTMLElement[]) {
     g = canvas.getContext('2d')!,
     calm = matchMedia('(prefers-reduced-motion: reduce)'),
     tint = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')
-  let now = '',
+  let here: HTMLElement | undefined,
+    now = '',
     base = '',
     top = 0,
     waves: Wave[] = [],
@@ -50,6 +51,14 @@ export function tide(canvas: HTMLCanvasElement, parts: HTMLElement[]) {
       theme = part.dataset.theme!,
       up = scrollY >= top
     top = scrollY
+    if (part !== here) {
+      here = part
+      for (const a of document.querySelectorAll<HTMLAnchorElement>('.rail a')) {
+        if (a.hash === '#' + part.id) a.setAttribute('aria-current', 'true')
+        else a.removeAttribute('aria-current')
+      }
+    }
+    // Two parts can share a theme, and then only the dot moves.
     if (theme === now) return
     const field = part.dataset.field!
     if (now && !calm.matches) {
@@ -62,10 +71,6 @@ export function tide(canvas: HTMLCanvasElement, parts: HTMLElement[]) {
     }
     now = root.dataset.theme = theme
     if (tint) tint.content = field
-    for (const a of document.querySelectorAll<HTMLAnchorElement>('.rail a')) {
-      if (a.hash === '#' + part.id) a.setAttribute('aria-current', 'true')
-      else a.removeAttribute('aria-current')
-    }
   }
   const size = () => {
     canvas.width = innerWidth

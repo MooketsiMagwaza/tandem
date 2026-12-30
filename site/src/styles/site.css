@@ -222,6 +222,9 @@ html:has(.themed) {
   color: var(--fink);
   box-shadow: inset 0 0 0 2px var(--fink);
 }
+.themed :is(.top, .foot) {
+  max-width: 1480px;
+}
 .themed .top {
   position: sticky;
   top: 0;
