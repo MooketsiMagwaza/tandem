@@ -2,7 +2,7 @@ use crate::state::{Event, Shared};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use zbus::{Connection, Proxy, zvariant::Value as Variant};
+use zbus::{Connection, Proxy, Variant};
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -312,7 +312,7 @@ mod test {
             title: String,
             body: String,
             actions: Vec<String>,
-            _hints: HashMap<String, zbus::zvariant::OwnedValue>,
+            _hints: HashMap<String, zbus::OwnedVariant>,
             _expiry: i32,
         ) -> u32 {
             assert_eq!(title, "Calendar");
@@ -338,11 +338,8 @@ mod test {
             .await
             .unwrap();
         let service = zbus::connection::Builder::address(addr.trim())
-            .unwrap()
             .name("org.freedesktop.Notifications")
-            .unwrap()
             .serve_at("/org/freedesktop/Notifications", Fake)
-            .unwrap()
             .build()
             .await
             .unwrap();

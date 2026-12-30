@@ -11,7 +11,7 @@ android {
         applicationId = "dev.tandem.app"
         minSdk = 31
         targetSdk = 36
-        // 0.1.0-rc.1 is 10001 and 0.1.0 is 10099, so a newer version always counts higher.
+        // 0.3.0-rc.1 is 30001 and 0.3.0 is 30099, so a newer version always counts higher.
         versionCode = 30001
         versionName = "0.3.0-rc.1"
         // Every phone that can run Tandem has a 64-bit ARM chip. -Puniversal also covers the emulator.
