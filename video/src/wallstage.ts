@@ -23,11 +23,10 @@ export const floods = (drop: number): [number, string][] => [
 ]
 const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
 
-/** How far a column has slid. Neighbours go opposite ways. It goes on every beat while the words are about readings, then every second beat, rests while one phone is looked at, and for two beats more once that is approved. Then it moves on every beat. */
+/** How far a column has slid. Neighbours go opposite ways. It goes on every second beat, rests while one phone is looked at, and for two beats more once that is approved. Then it moves on every beat. */
 const slid = (c: number, b: number, drop: number) => {
 	const rest = drop - 15,
-		[from, to] = cut.quick,
-		before = ((step(clamp((b - rest) / 2, (to - rest) / 2, 0)) + step(clamp(b - to, from - to, 0))) * TALL) / 2 + (Math.min(b, 8) - 8) * 0.7
+		before = (step(clamp((b - rest) / 2, (8 - rest) / 2, 0)) * TALL) / 2 + (Math.min(b, 8) - 8) * 0.7
 	// The column of the phone that stays comes to rest.
 	const on = Math.max(0, b - drop - 2),
 		after = (step(c === STAYS.c ? Math.min(on, 12) : on) * TALL) / 4

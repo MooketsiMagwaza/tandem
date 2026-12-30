@@ -45,13 +45,13 @@ Tandem is a bicycle, so it sounds like one. There is no music, and nothing is sy
 ## The tall film
 
 About half a minute, 1080×1920, for phones. A wall of them switches on, all of them lit and moving, and no two are the same: every one has its own layout, colour, battery and work. You are away
-from your laptop, and you can still see every agent, every reading, all of it on your phone. The wall goes by quickest while the words are about readings. Then one asks, and the camera goes to it. When it
+from your laptop, and you can still see every agent, every reading, all of it on your phone. Then one asks, and the camera goes to it. When it
 is approved the colour spreads from the button, the camera pulls back, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed
 twelve times with different demo data.
 
-It sounds like touch: a thumb pushes the wall on, a finger taps the glass, the agent knocks. The approval opens a chord on a thumb piano. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
+It sounds like a dial: every move of the wall is a notch. A finger taps the glass, the agent knocks, and the approval is the dial dropping into place. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
-It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The chord can be in E or in G sharp minor, to go with the song. The song itself is not in this repository.
+It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
 [`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
 
 ## What the first viewers said
