@@ -7,7 +7,7 @@ const media = matchMedia('(prefers-reduced-motion:reduce)')
 let reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 const I = {
-  files: '<path d="M7 20V5M3.500 8.500 7 5l3.500 3.500M17 4v15M13.500 15.500 17 19l3.500-3.500"/>',
+  files: '<path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/>',
   link: '<rect x="6" y="2" width="12" height="20" rx="4"/><path d="M11 18h2"/>',
   home: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   agents: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="1 4.6"/>',

@@ -1,4 +1,4 @@
-// The Files page: choose things, see who gets them, send, and watch each one arrive.
+// The Messages page: one conversation with the phone. Texts and files stand in it in the order they came.
 import { $, ic, reduce, L } from './common.mjs'
 import { fmt } from './store.mjs'
 import { bytes, kind, meter } from './transfer.mjs'
@@ -18,20 +18,17 @@ const make = (tag, cls, text) => Object.assign(document.createElement(tag), { cl
 
 /** @param {{reason:()=>string, upload:Function, cancel:Function, text:Function, clipboard:Function, open:Function, phone:()=>object}} does */
 export function filesPage(does) {
-  const root = $('#files .pad'),
+  const root = $('#files'),
     queue = [],
     rows = new Map()
+  let sending = false
   root.innerHTML = `
-    <div class="sendside">
-      <div class="target"><canvas data-orb="breathing" data-key="target"></canvas><div><strong></strong><p></p></div></div>
-      <div class="thread" role="log" aria-label="Messages between devices"></div>
-      <div class="drop"><p>Drop files here</p></div>
-      <div class="queue"></div>
-      <div class="picks" hidden></div>
-      <form class="words"><button type="button" class="chip attach" aria-label="Attachments" aria-expanded="false">+</button><textarea rows="2" placeholder="Message" maxlength="16000"></textarea><button class="chip go">Send</button></form>
-      <button class="chip go sendall" hidden></button>
-    </div>
-    <div class="moves"><h3>Transfers</h3><div class="rows"></div><p class="none">Drop a file here or attach one with +.</p><button class="chip folder">Open the folder</button></div>`
+    <div class="top"><h2>Messages</h2><p class="who" role="status"></p></div>
+    <div class="thread" role="log" aria-label="Messages and files"></div>
+    <div class="none"><canvas data-orb="breathing" data-key="target"></canvas><strong></strong><p>Write a message, or drop a file anywhere in this window.</p></div>
+    <div class="queue"></div>
+    <div class="chips picks" id="picks" hidden></div>
+    <form class="words"><button type="button" class="chip attach" aria-label="Attach" aria-expanded="false" aria-controls="picks">+</button><textarea rows="1" aria-label="Message" placeholder="Message" maxlength="16000"></textarea><button class="chip go">Send</button></form>`
   const q = (s) => root.querySelector(s)
   function choose(folder) {
     const input = make('input')
@@ -48,10 +45,12 @@ export function filesPage(does) {
       const box = q('textarea')
       box.value = box.value.split('\n').map(line => /^[☐☑] /.test(line) ? line : '☐ ' + line).join('\n')
       box.focus()
+      fit()
     }],
     ['clip', 'Clipboard', () => does.clipboard()],
+    ['box', 'Received files', () => does.open()],
   ]) {
-    const b = make('button', 'pick')
+    const b = make('button', 'chip pick')
     b.innerHTML = path(k)
     b.append(make('span', '', name))
     b.onclick = () => {
@@ -60,9 +59,36 @@ export function filesPage(does) {
     }
     q('.picks').append(b)
   }
-  q('.drop').onclick = () => choose(false)
-  q('.folder').onclick = () => does.open()
   const thread = q('.thread')
+  /** Puts something at the end of the conversation. Whoever has scrolled up to read is left there. */
+  function put(e, mine) {
+    if (mine) end = true
+    thread.append(e)
+    empty()
+    if (end) thread.scrollTop = thread.scrollHeight
+    // Whoever is on another page still sees that something came.
+    if (!mine && !root.classList.contains('on')) $('nav [data-tab=files]')?.classList.add('fresh')
+  }
+  // Attachments and a longer text take room from the conversation. Its end stays in view.
+  let end = true,
+    height = 0
+  thread.onscroll = () => {
+    // A scroll that comes with a new height is the layout's doing, not somebody reading further up.
+    if (thread.clientHeight === height) end = thread.scrollHeight - thread.scrollTop - height < 40
+  }
+  new ResizeObserver(() => {
+    height = thread.clientHeight
+    if (end) thread.scrollTop = thread.scrollHeight
+  }).observe(thread)
+  const empty = () => {
+    q('.none').hidden = thread.childElementCount > 0
+    thread.hidden = !thread.childElementCount
+  }
+  document.addEventListener('page', (e) => {
+    if (e.detail !== 'files') return
+    $('nav [data-tab=files]')?.classList.remove('fresh')
+    thread.scrollTop = thread.scrollHeight
+  })
   function message(text, mine) {
     const bubble = make('div', mine ? 'bubble mine' : 'bubble')
     bubble.append(make('strong', '', mine ? 'You' : 'Phone'))
@@ -75,13 +101,17 @@ export function filesPage(does) {
         bubble.append(item)
       } else bubble.append(make('div', '', line || ' '))
     }
-    thread.append(bubble)
-    if (thread.childElementCount > 60) thread.firstElementChild.remove()
-    thread.scrollTop = thread.scrollHeight
+    put(bubble, mine)
+    const old = thread.querySelectorAll('.bubble')
+    if (old.length > 60) old[0].remove()
   }
-  function clear() {
-    thread.replaceChildren()
+  /** Messages go when the phone does. What was still being written stays, unless another phone took over. */
+  function clear(other) {
+    thread.querySelectorAll('.bubble').forEach((e) => e.remove())
+    empty()
+    if (!other) return draw()
     q('textarea').value = ''
+    fit()
     q('.picks').hidden = true
     q('.attach').setAttribute('aria-expanded', 'false')
     queue.length = 0
@@ -91,22 +121,38 @@ export function filesPage(does) {
     q('.picks').hidden = !q('.picks').hidden
     q('.attach').setAttribute('aria-expanded',String(!q('.picks').hidden))
   }
+  const box = q('textarea')
+  function fit() {
+    box.style.height = 'auto'
+    box.style.height = Math.min(box.scrollHeight, 132) + 'px'
+    draw()
+  }
+  box.oninput = fit
+  box.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    // In a checklist Enter starts the next item, and on an empty item it sends.
+    const line = box.value.slice(0, box.selectionStart).split('\n').pop()
+    if (/^[☐☑] ./.test(line)) {
+      box.setRangeText('\n☐ ', box.selectionStart, box.selectionEnd, 'end')
+      fit()
+    } else q('.words').requestSubmit()
+  }
   q('.words').onsubmit = async (e) => {
     e.preventDefault()
-    const box = q('textarea'), text = box.value
-    if (!text.trim() || box.disabled) return
-    box.disabled = true
+    if (does.reason() || sending) return draw()
+    for (const f of queue.splice(0)) does.upload(f)
+    const text = box.value.replace(/^[☐☑] *(\n|$)/gm, '').trimEnd()
+    if (!text.trim()) return draw()
+    sending = box.readOnly = true
+    draw()
     try {
       if (await does.text(text)) box.value = ''
     } finally {
-      box.disabled = false
+      sending = box.readOnly = false
+      fit()
       box.focus()
     }
-  }
-  q('.sendall').onclick = () => {
-    if (does.reason()) return draw()
-    for (const f of queue.splice(0)) does.upload(f)
-    draw()
   }
   function add(files) {
     for (const f of files) if (!queue.some((o) => o.name === f.name && o.size === f.size && o.lastModified === f.lastModified)) queue.push(f)
@@ -115,9 +161,9 @@ export function filesPage(does) {
   function draw() {
     const p = does.phone(),
       why = does.reason()
-    q('.target strong').textContent = p?.model ?? p?.name ?? 'Your phone'
-    q('.target p').textContent = why || 'Ready'
-    q('.target').classList.toggle('off', !!why)
+    const name = p?.model ?? p?.name ?? 'Your phone'
+    q('.who').textContent = why ? `${name}, ${why[0].toLowerCase()}${why.slice(1)}` : name
+    q('.none strong').textContent = why || name
     q('.queue').replaceChildren(
       ...queue.map((f, i) => {
         const row = make('div', 'file')
@@ -129,10 +175,7 @@ export function filesPage(does) {
         return row
       }),
     )
-    const all = q('.sendall')
-    all.hidden = !queue.length
-    all.disabled = !!why
-    all.textContent = `Send ${queue.length} ${queue.length === 1 ? 'file' : 'files'}, ${bytes(queue.reduce((n, f) => n + f.size, 0))}`
+    q('.words .go').disabled = !!why || sending || !(queue.length || box.value.trim())
   }
   /** One transfer, new or changed: `{ id, name, size, sent, state, direction, again }`. */
   function show(m) {
@@ -140,11 +183,12 @@ export function filesPage(does) {
     if (!r) {
       const box = make('div', 'file move')
       box.innerHTML = path(kind(m.name))
+      if (m.direction !== 'incoming') box.classList.add('outgoing')
       const bar = make('i')
       r = { box, bar, name: make('strong', '', m.name), note: make('small'), act: make('button', 'chip'), speed: meter() }
       box.append(r.name, r.note, r.act, bar)
       rows.set(m.id, r)
-      q('.rows').prepend(box)
+      put(box, m.direction !== 'incoming')
       if (rows.size > 60) {
         const old = [...rows].find(([, v]) => v.over)
         if (old) (old[1].box.remove(), rows.delete(old[0]))
@@ -164,20 +208,22 @@ export function filesPage(does) {
       waiting: 'Waiting for your phone',
     }[m.state] ?? `${from}, ${fmt(part * 100, '%')} of ${bytes(m.size)}${rate ? ', ' + bytes(rate) + '/s' : ''}${seconds > 3 ? ', ' + (seconds < 90 ? Math.ceil(seconds) + ' s' : Math.ceil(seconds / 60) + ' min') + ' left' : ''}`
     r.box.dataset.state = m.state
-    r.act.textContent = m.state === 'paused' ? 'Try now' : r.over ? 'Clear' : 'Cancel'
+    r.act.textContent = m.state === 'paused' ? 'Try now' : r.over ? '×' : 'Cancel'
+    r.act.className = r.over ? 'x' : 'chip'
+    if (r.over) r.act.setAttribute('aria-label', 'Clear ' + m.name)
     r.act.onclick = () => {
       if (m.state === 'paused') return m.again?.()
       if (!r.over) return does.cancel(m.id)
-      const gone = () => (r.box.remove(), rows.delete(m.id), (q('.none').hidden = rows.size > 0))
+      const gone = () => (r.box.remove(), rows.delete(m.id), empty())
       const a = reduce || L.speed == 0 ? null : r.box.animate([{ translate: 0 }, { translate: '60px', opacity: 0 }], { duration: 220, easing: 'ease-in' })
       if (a) a.onfinish = gone
       else gone()
     }
-    q('.none').hidden = true
     // Whoever is on another page still sees that something is moving.
     const busy = [...rows.values()].some((v) => !v.over)
     $('nav [data-tab=files]')?.classList.toggle('busy', busy)
   }
+  empty()
   draw()
   return { draw, show, add, message, clear }
 }
