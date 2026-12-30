@@ -14,6 +14,9 @@ export class Dots {
     private word: string,
     /** Where a change starts to spread from, 0 is left and 1 is right. */
     private from = 0,
+    /** Where the word stands and how much of the width it may take, when something covers a part. */
+    private middle = 0.5,
+    private room = 0.82,
   ) {
     this.#g = canvas.getContext('2d')!
     new ResizeObserver(() => this.#measure()).observe(canvas)
@@ -51,11 +54,11 @@ export class Dots {
       g = c.getContext('2d', { willReadFrequently: true })!
     let size = c.height * 0.5
     g.font = `900 ${size}px Inter`
-    size *= Math.min(1, (c.width * 0.82) / g.measureText(this.word).width)
+    size *= Math.min(1, (c.width * this.room) / g.measureText(this.word).width)
     g.font = `900 ${size}px Inter`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(this.word, c.width / 2, c.height * 0.45)
+    g.fillText(this.word, c.width * this.middle, c.height * 0.45)
     const from = g.getImageData(0, 0, c.width, c.height).data,
       out = new Float32Array(this.#cols * this.#rows)
     for (let y = 0; y < c.height; y++)
