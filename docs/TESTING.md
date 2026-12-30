@@ -5,7 +5,7 @@
 | Service | `cd core && cargo test --locked` | Parsers, history, approvals, files, and the real binary over real sockets with fake `claude`, `codex`, D-Bus and shell |
 | Service | `cargo clippy --locked --all-targets -- -D warnings` | Lints |
 | Desktop | `cd desktop && node --test` | Protocol, figures, layouts, transfers, conversation, terminal banner |
-| Desktop | `node tools/resize-check.mjs` | 11 pages at 12 window sizes, and each frame of a resize. GitHub runs it too and keeps the pictures when it fails |
+| Desktop | `node tools/resize-check.mjs` | 11 pages at 15 window sizes, and each frame of a resize. GitHub runs it too and keeps the pictures when it fails |
 | Phone | `cd android && ./gradlew :app:testDebugUnitTest` | Logic, motion maths, and pictures of the main screens, working, waiting and offline |
 | Phone | `./gradlew :app:lintDebug` | Android lint |
 | Phone | `tools/open-release.sh app-release.apk seen` | On an emulator: the shrunken release build opens, tries to pair, and shows four pages of the demo. GitHub does this on every push |

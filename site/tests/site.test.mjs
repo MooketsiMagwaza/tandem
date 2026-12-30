@@ -122,6 +122,22 @@ test('what the phone sends lands in the conversation, and a draft survives a los
   assert.deepEqual(got, { dot: true, read: false, mine: 0, said: 'From phone, 10 B', kept: 'Not sent', offline: ['Pixel, phone offline', true, 'Not sent', 0, 1], other: '' })
   assert.deepEqual(p.faults, [])
 })
+test('the menu at the side leads straight to each page, also from an open agent', async () => {
+  const p = await browser.page(site.url + 'app/index.html?demo', { width: 1240, height: 680 })
+  await p.until(`!!document.querySelector('nav [data-tab=home][aria-current]')`)
+  await p.run(`window.where=()=>[document.querySelector('.screen.on').id,...[...document.querySelectorAll('nav button[aria-current]')].filter(b=>b.offsetHeight).map(b=>b.title)].join()`)
+  assert.equal(await p.run('where()'), 'home,Home')
+  for (const [part, name] of [['messages', 'Texts'], ['photos', 'Photos'], ['notifications', 'Notifications']]) {
+    await p.run(`document.querySelector('nav [data-part=${part}]').click()`)
+    assert.equal(await p.run('where()'), 'link,' + name)
+    await p.until(`document.querySelector('#list').dataset.page==='${part}'&&document.querySelector('#list').children.length>0`)
+  }
+  await p.run(`document.querySelector('nav [data-tab=agents]').click();document.querySelector('#aglist .ag').click()`)
+  assert.equal(await p.run(`document.querySelector('#detail').classList.contains('on')`), true)
+  await p.run(`document.querySelector('nav [data-tab=day]').click()`)
+  assert.deepEqual(await p.run(`[where(),document.querySelector('#detail').classList.contains('on'),document.querySelector('#day').inert]`), ['day,Day', false, false])
+  assert.deepEqual(p.faults, [])
+})
 test('links inside the documentation lead to a page and a heading that exist', async () => {
   const start = site.url + 'docs/install/',
     seen = new Map(),

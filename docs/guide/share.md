@@ -18,4 +18,4 @@ On the laptop, **+** and then **Clipboard** in Messages sends what you copied. T
 
 ## The phone from the laptop
 
-Notifications, texts, calls, photos, music and volume are on the laptop's **Phone** page. What the phone shares is chosen on the phone, under **Look → What this phone shares**.
+Notifications, texts, calls, photos, music and volume are in the laptop window's menu under your phone's name. In a small window they are behind **Phone**. What the phone shares is chosen on the phone, under **Look → What this phone shares**.

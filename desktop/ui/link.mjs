@@ -368,6 +368,7 @@ export function phoneLink(state, demo, send, go) {
       })
     }
     for (const b of $('#switches').children) b.setAttribute('aria-pressed', b.dataset.key === page)
+    document.dispatchEvent(new CustomEvent('part', { detail: page }))
     // Coming back to a page keeps what it showed until the new rows are here.
     const again = list.dataset.page === page && list.children.length > 0
     if (!again) list.replaceChildren()
@@ -872,5 +873,13 @@ export function phoneLink(state, demo, send, go) {
     refresh()
   }
   if (sim) sim.events.slice(0, 3).forEach(update)
+  update.notes = () => (sim?.notes ?? state.phone?.notifications ?? []).length
+  /** Opens one part of the phone from anywhere. */
+  update.open = (k) => {
+    thread = null
+    page = k
+    go('link')
+    show()
+  }
   return update
 }

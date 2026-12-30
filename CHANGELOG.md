@@ -21,6 +21,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 
 ### On the laptop
 
+- The menu stands at the side, by name, with your phone and laptop as headings. Notifications, texts, calls and photos are one click away, and the phone's controls stay beside them. Half a screen gets the same menu in icons. Small windows keep the bar at the bottom.
 - Messages is one conversation, as on the phone: texts and files in the order they came, and one box to write in with one Send. Drop a file anywhere in the window. A dot on the tab says that something arrived. The Phone page no longer repeats those buttons.
 - Read phone notifications, reply to messages, check calls, browse photos, control media playback and ring the phone.
 - Send files in either direction. Interrupted uploads resume at the last byte the laptop confirmed. A large file may take hours, as long as it keeps moving.
