@@ -32,8 +32,10 @@ jobs:
       - run: cargo build --manifest-path core/Cargo.toml --release --locked
       - run: cargo build --manifest-path desktop/src-tauri/Cargo.toml --release --locked
       - run: packaging/deb.sh dist
+      - run: cargo build --manifest-path core/Cargo.toml --release --locked --no-default-features
+      - run: packaging/server.sh dist
       - uses: actions/upload-artifact@v7
-        with: { name: linux, path: 'dist/*.deb', if-no-files-found: error, retention-days: 1 }
+        with: { name: linux, path: 'dist/*', if-no-files-found: error, retention-days: 1 }
   android:
     needs: due
     if: needs.due.outputs.version
@@ -90,7 +92,7 @@ jobs:
           # GitHub changes the ~ of a Debian version in a file name, and the checksums would no longer fit.
           mv tandem_*.deb "tandem-$VERSION-amd64.deb"
           for arch in arm64 universal; do mv "tandem-$arch.apk" "tandem-$VERSION-$arch.apk"; done
-          sha256sum -- *.deb *.apk > SHA256SUMS
+          sha256sum -- *.deb *.apk *.tar.gz > SHA256SUMS
           cd ..
           node -e 'import("./tools/version.mjs").then((v) => console.log(v.entry().text))' > notes.md
           title=$(node -e 'import("./tools/version.mjs").then((v) => console.log("Tandem " + v.entry().title))')
