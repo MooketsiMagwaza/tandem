@@ -67,6 +67,20 @@ The website can connect two browsers to show the idea. It has nothing to do with
 Session titles, commands, conversations, notifications, messages and clipboard contents are kept in memory only and are never logged. Email addresses in
 usage records are dropped where they are read.
 
+## Planned history for 0.4
+
+The current build has no Line history. [Decision 9](decisions/09-the-line.md) keeps memory-only messaging as the default on new and upgraded devices. Persistent messages and offline delivery require explicit consent from the host, sender and recipients.
+
+| Record | Storage after opt-in | Limit |
+|---|---|---|
+| Sent text, links, device ids, timestamps and receipts | Service state directory with user-only permissions and optional encryption, Android storage encrypted with a Keystore-backed key | Shortest participating limit, initially seven days. Evict the oldest first at 1,000 items or 5 MB of text |
+| Deletion ids and sync sequence numbers | Service state directory, without message content | 30 days |
+| Outgoing queue | Same protections as history | Until accepted, deleted or expired, at most 30 days |
+
+Switching back to memory only clears local history and pending sends and requests deletion of shared copies at the next connection. Offline devices apply deletions on sync and enforce their own expiry while away. A saved download remains on disk.
+
+The Linux encryption option includes headless servers. When a key is unavailable, storage stays locked and writes stop. The service can read messages during delivery. End-to-end encryption is future work. Clipboard contents, notifications, SMS and agent conversations stay outside automatic history. Message content never belongs in logs.
+
 ## Known limits
 
 - Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint or screen lock. Sending a message to an agent does
