@@ -143,7 +143,10 @@ try {
   assert.equal((await pc.get('message')).text, 'back')
   assert(!second.queue.some((m) => m.event === 'message'))
   host.raw({ type: 'forget', device_id: first.device_id })
-  await pc.roster(2)
+  // An earlier two-peer roster contains the host and the first phone.
+  // Wait for proof of removal before checking a send from a different socket.
+  const remaining = await pc.get('roster', (m) => m.peers.length === 2 && m.peers.some((p) => p.id === two.id))
+  assert.deepEqual(remaining.peers.map((p) => p.id).sort(), [home.id, two.id].sort())
   second.send('send', { to: one.id, text })
   assert.equal((await second.get('result')).ok, false)
   assert.equal(a.cli('settings').links.length, 1)

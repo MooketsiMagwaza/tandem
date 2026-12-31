@@ -249,7 +249,7 @@ async function scenario() {
   a.net('settings')
   verify((await a.take('failed')).reason === 'denied', 'phone cannot manage PC grants')
   hub.send({ type: 'forget', device_id: b.device_id })
-  await a.roster(2)
+  await a.take('roster', (m) => m.peers.length === 2 && m.peers.some((p) => p.id === guest.id))
   await a.take('result')
   a.net('send', { to: b.me.id, text: note })
   verify(!(await a.take('result')).ok, 'removed phone no longer addressable')
