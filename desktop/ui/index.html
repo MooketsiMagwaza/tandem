@@ -50,6 +50,7 @@
                 <canvas id="qr"></canvas><strong id="code"></strong>
                 <p id="expiry"></p>
                 <button class="chip" id="pair">Get a code</button>
+                <button class="chip" id="pair-first-limited">Messages only</button>
               </section>
             </article>
             <article id="laptop">
@@ -84,7 +85,8 @@
             </div>
             <div class="net-box">
               <h3>Device network</h3>
-              <p>Exchange links and messages with phones and PCs on one host. Everyone in the network can see your device name.</p>
+              <p>Exchange links and messages with phones and PCs on one host. Only the host and devices it links to you can see your name.</p>
+              <p id="net-vpn" role="status" hidden></p>
               <div id="net-options">
                 <div class="net-actions">
                   <button class="chip" id="net-open">Use this PC</button>
@@ -92,6 +94,15 @@
                   <button class="chip" id="net-invite">Invite a PC</button>
                 </div>
                 <div id="net-code" hidden><strong></strong><p></p><button class="chip">Cancel invite</button></div>
+                <button class="chip" id="net-phone">Invite a phone · Messages only</button>
+                <div id="net-access" hidden>
+                  <h3>Device access</h3>
+                  <p>Choose a device, then select who can see it and exchange messages. Each link works both ways.</p>
+                  <label for="net-device">Enrolled device</label>
+                  <select id="net-device"></select>
+                  <p id="net-scope"></p>
+                  <div id="net-links"></div>
+                </div>
                 <div id="net-grants"></div>
                 <div id="net-saved"></div>
                 <details>
@@ -196,6 +207,7 @@
             <div data-part="phone" hidden>
               <div class="wide">
                 <h3>PC and phone links</h3>
+                <p id="host-vpn" hidden></p>
                 <button class="chip" id="net-settings">Device network</button>
               </div>
               <div>
@@ -203,6 +215,7 @@
                 <div id="devices"></div>
                 <div class="chips">
                   <button class="chip" id="pairb">Pair a phone</button>
+                  <button class="chip" id="pair-limited">Messages only</button>
                 </div>
               </div>
               <div>

@@ -60,13 +60,39 @@ export function phoneLink(state, demo, send, go) {
     thread,
     ring = false
   const disabled = new Set(JSON.parse(localStorage.disabled ?? '[]'))
+  const phoneNames = { messages: 'Text messages', files: 'Files' }
+  function explain(k) {
+    const name = phoneNames[k] ?? features[k][0]
+    if (disabled.has(k)) return 'On this PC, open Look → Phone and enable ' + features[k][0] + '.'
+    if (!demo && !state.online) return 'Start the Tandem service on this PC, then reconnect.'
+    if (!demo && !state.phone?.online)
+      return state.devices?.some(d => d.kind === 'phone')
+        ? 'Open Tandem on the paired phone and check Tailscale on both devices.'
+        : 'Pair a phone under Look → Phone. Messages-only devices use Connect → Devices.'
+    const path = 'On Android, open Tandem → Look → What this phone shares → ' + name + '.'
+    if (caps[k] === 'unsupported') return 'This phone does not support ' + name + '.'
+    if (caps[k] === 'off') return path + ' Turn sharing on there.'
+    if (caps[k] === 'needs_permission') {
+      const permission = {
+        messages: 'SMS',
+        calls: 'Phone and Call logs',
+        photos: 'Photos and videos',
+      }[k]
+      return path + (permission
+        ? ' Tap Allow. If Android no longer asks, open App info → Permissions → ' + permission + '.'
+        : ' Tap Allow and grant Tandem notification access.')
+    }
+    return 'Waiting for the phone to report access. Open Tandem on the phone or reconnect it.'
+  }
   function reason(k) {
     if (disabled.has(k)) return 'Off in Look'
-    if (!demo && (!state.online || !state.phone?.online)) return 'Phone offline'
+    if (!demo && !state.online) return 'Service offline'
+    if (!demo && !state.phone?.online)
+      return state.devices?.some(d => d.kind === 'phone') ? 'Phone offline' : 'Full phone pairing needed'
     return (
       {
         on: '',
-        needs_permission: 'Allow on your phone',
+        needs_permission: 'Permission needed on Android',
         off: 'Off on your phone',
         unsupported: 'Unsupported',
       }[caps[k]] ?? 'Waiting for phone permissions'
@@ -83,6 +109,13 @@ export function phoneLink(state, demo, send, go) {
         })
       return Promise.resolve(data)
     }
+    const requestedPhone = phone
+    const feature = {
+      threads: 'messages', messages: 'messages', send_message: 'messages',
+      call_log: 'calls', call: 'calls', dial: 'calls',
+      photos: 'photos', photo: 'photos', notification_action: 'notifications',
+      notification_dismiss: 'notifications', chat_text: 'files', offer_file: 'files',
+    }[action] ?? action
     return new Promise((resolve, reject) => {
       if (!send('phone_do', { req, action, ...(phone && { device_id: phone }), ...args })) return reject(Error('Phone offline'))
       const timer = setTimeout(() => {
@@ -92,7 +125,11 @@ export function phoneLink(state, demo, send, go) {
       pending.set(req, (m) => {
         clearTimeout(timer)
         pending.delete(req)
-        m.ok ? resolve(m.data) : reject(Error(m.message ?? 'Request failed'))
+        if (!m.ok && m.code === 'needs_permission' && requestedPhone === phone && features[feature] && !reason(feature)) {
+          caps = { ...caps, [feature]: 'needs_permission' }
+          refresh()
+          reject(Error(reason(feature)))
+        } else m.ok ? resolve(m.data) : reject(Error(m.message ?? 'Request failed'))
       })
     })
   }
@@ -370,20 +407,29 @@ export function phoneLink(state, demo, send, go) {
     for (const b of $('#channels').children) b.setAttribute('aria-pressed', b.dataset.key === page)
     document.dispatchEvent(new CustomEvent('part', { detail: page }))
     // Coming back to a page keeps what it showed until the new rows are here.
-    const again = list.dataset.page === page && list.children.length > 0
+    const again = list.dataset.page === page && !list.dataset.access && list.children.length > 0 &&
+      (page !== 'photos' || list.dataset.selection === (caps.photos_selected ?? ''))
     if (!again) list.replaceChildren()
     list.dataset.page = page
-    if (reason(page)) {
+    const blocked = reason(page)
+    list.dataset.access = blocked
+    list.dataset.selection = caps.photos_selected ?? ''
+    if (blocked) {
+      thread = null
+      drawn.delete(list)
       list.replaceChildren(
         card(
-          el('strong', reason(page)),
-          el('p', features[page].join(': ')),
-          button('Settings', () => {
+          el('strong', features[page][0] + ' · ' + blocked),
+          el('p', explain(page)),
+          button('Phone settings on this PC', () => {
             go('look')
             document.dispatchEvent(new CustomEvent('part', { detail: 'phone' }))
           }),
         ),
       )
+      list.firstElementChild.classList.add('access-note')
+      list.firstElementChild.setAttribute('role', 'status')
+      $('#feed').scrollTop = 0
       return
     }
     if (page === 'notifications') {
@@ -426,7 +472,10 @@ export function phoneLink(state, demo, send, go) {
         return
       }
       queueMicrotask(expand)
-      if (!rows.length) list.append(card(el('p', 'No ' + page + ' yet')))
+      if (page === 'photos' && caps.photos_selected === 'on')
+        list.append(card(el('strong', 'Selected photos only'), el('p',
+          'To change the selection, open Android Settings → Apps → Tandem → Permissions → Photos and videos.')))
+      else if (!rows.length) list.append(card(el('p', 'No ' + page + ' yet')))
       const grid = el('div', '', 'gallery')
       if (page === 'photos') list.append(grid)
       for (const r of rows) {
@@ -559,12 +608,28 @@ export function phoneLink(state, demo, send, go) {
     b.dataset.tab = b.dataset.key = key
     $('#channels').append(b)
   }
-  function refresh() {
+  function refresh(opening = false) {
     for (const [i, k] of Object.keys(features).entries()) {
-      $('#features').children[i].querySelector('small').textContent = reason(k) || features[k][1]
+      const why = reason(k)
+      const detail = $('#features').children[i].querySelector('small')
+      detail.textContent = why || (k === 'photos' && caps.photos_selected === 'on' ? 'Selected photos only' : features[k][1])
+      detail.title = why ? explain(k) : ''
+      const channel = $('#channels [data-key=' + k + ']')
+      if (channel) {
+        channel.toggleAttribute('data-blocked', !!why && !demo && !!state.phone?.online && (disabled.has(k) || !!caps[k]))
+        channel.title = why ? why + '. ' + explain(k) : ''
+        channel.setAttribute('aria-label', channel.textContent + (why ? ', ' + why : ''))
+      }
     }
     home()
     page2.draw()
+    // A permission may arrive after the tab opened, or disappear mid-request.
+    // Repaint only on scope changes so ordinary phone updates preserve drafts.
+    const visible = !opening && $('#link').classList.contains('on') && list.dataset.page === page
+    const changed = visible && (list.dataset.access !== reason(page) ||
+      (page === 'photos' && list.dataset.selection !== (caps.photos_selected ?? '')))
+    if (changed) show()
+    else if (visible && page === 'notifications' && !reason(page) && !list.contains(document.activeElement)) notices(list, 200)
     if (pcbox) {
       pcbox.hidden = !pcMedia
       const now = JSON.stringify([pcMedia && [pcMedia.title, pcMedia.artist, pcMedia.playing, pcMedia.art?.hash, pcMedia.playing ? Math.round((pcMedia.at - pcMedia.position_ms) / 3000) : pcMedia.position_ms], state.online])
@@ -577,7 +642,7 @@ export function phoneLink(state, demo, send, go) {
     // A song that simply plays on is no change; one that was moved starts at another moment.
     const song = (m) => m && [m.app, m.title, m.artist, m.playing, m.art?.hash, m.duration_ms, m.playing ? Math.round((m.at - m.position_ms) / 3000) : m.position_ms]
     const next = JSON.stringify([call, song(media), { ...controls, at: 0 }, ring, demo, state.online, state.phone?.online, state.demo, caps, [...disabled]])
-    if (next === shape && quick.children.length) return page === 'notifications' && list.dataset.page === page && $('#link').classList.contains('on') && !list.contains(document.activeElement) ? notices(list, 200) : undefined
+    if (next === shape && quick.children.length) return
     // Never take a slider away from under the pointer. The next update catches up.
     if (quick.querySelector('input:active')) return
     shape = next
@@ -657,17 +722,13 @@ export function phoneLink(state, demo, send, go) {
     if (mix.children.length) quick.append(mix)
     quick.append(tiles)
     $('#ringholder').hidden = true
-    if (
-      $('#link').classList.contains('on') &&
-      (reason(page) || (page === 'notifications' && !list.contains(document.activeElement)))
-    )
-      show()
   }
   const waiting = retryQueue()
   /** Presses a button of whatever this laptop plays. */
   const laptop = (action, args) => send('laptop_do', { req: crypto.randomUUID(), action, ...args })
   const page2 = filesPage({
     reason: () => reason('files'),
+    explain: () => explain('files'),
     phone: () => state.phone?.phone ?? (sim ? { model: 'Demo phone' } : null),
     upload,
     cancel(id) {
@@ -783,7 +844,7 @@ export function phoneLink(state, demo, send, go) {
         b.setAttribute('aria-pressed', b.dataset.key === (e.detail === 'link' ? page : e.detail))
     }
     if (e.detail === 'link') {
-      refresh()
+      refresh(true)
       show()
     } else version++
   })
@@ -853,19 +914,26 @@ export function phoneLink(state, demo, send, go) {
     const other = m.type === 'phone' && m.device_id && phone && m.device_id !== phone
     if (m.type === 'phone' && m.device_id) phone = m.device_id
     if (other || m.type === 'offline' || (m.type === 'phone' && !m.online)) page2.clear(other)
-    if (other) caps = {}
+    if (other || m.type === 'offline' || (m.type === 'phone' && !m.online)) {
+      caps = {}
+      pictures.clear()
+    }
     if (m.type === 'phone' && (!m.online || other)) {
+      delete list.dataset.access
       thread = media = call = null
       controls = {}
       list.replaceChildren()
       version++
     }
-    if (m.type === 'capabilities') caps = m.features
-    else if (m.type === 'media' && m.source === 'laptop') pcMedia = m.media
+    if (m.type === 'capabilities') {
+      caps = m.features ?? {}
+      if (caps.photos !== 'on' || caps.photos_selected === 'on') pictures.clear()
+    } else if (m.type === 'media' && m.source === 'laptop') pcMedia = m.media
     else if (m.type === 'call') call = m.call
     else if (m.type === 'media' && m.source === 'phone') media = m.media
     else if (m.type === 'controls' && m.source === 'phone') controls = m
     else if (m.type === 'offline') {
+      delete list.dataset.access
       caps = {}
       media = call = thread = null
       controls = {}
@@ -885,7 +953,7 @@ export function phoneLink(state, demo, send, go) {
         // Another phone or conversation may have come up while this one was fetched. What was typed is not for them.
         if (draft && phone === whose && thread?.id === open && list.querySelector('textarea')) list.querySelector('textarea').value = draft
       })
-    } else if (m.type !== 'phone') return
+    } else if (!['phone', 'devices', 'welcome'].includes(m.type)) return
     refresh()
   }
   if (sim) sim.events.slice(0, 3).forEach(update)
