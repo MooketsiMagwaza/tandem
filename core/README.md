@@ -17,6 +17,10 @@ target/release/tandemd run
 
 The integration suite launches the binary on an ephemeral loopback port with temporary state. It drives real WebSockets, HTTP pairing and a command hook.
 
+## Linux servers
+
+See [Headless](../docs/guide/headless.md). Use `cargo build --release --locked --no-default-features` to omit the tray and session bus libraries. Run the test suite with the same flag. The regular build also supports `run --headless`. Auto never queries logind in this mode and keeps approvals local until explicitly enabled.
+
 ## Configuration
 
 The default listener port is 8737. The service binds loopback and discovers Tailscale addresses every five seconds. For a private temporary run use
@@ -80,3 +84,7 @@ Offer a file before transferring bytes. Generate a fresh random transfer_id per 
 With no clients, system sampling follows the 30-second history cadence. A procs subscription starts the two-second process sampler. It refreshes PSS at most once a minute and uses RSS for processes without an available PSS. Agent totals describe identifiable assistant messages in the bounded transcript tail. Generic activity labels keep transcript content out of logs and history. Notifications, call data, messages, clipboard data and pending requests stay in memory.
 
 The integration tests need dbus-daemon. They scope the runtime directory, HOME, downloads, PATH, socket and settings to test locations. Run the suite with Cargo build jobs capped at three.
+
+## Device network
+
+Use [network commands](../docs/guide/commands.md) to invite and revoke Linux PCs. The [device network](../docs/guide/network.md) works in both desktop and headless builds. From this folder, run `cargo build --locked && node ../tools/check-network.mjs target/debug/tandemd` for a two-host integration test.

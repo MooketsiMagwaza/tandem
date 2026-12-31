@@ -9,6 +9,7 @@ Tandem can read notifications, approve commands and open a shell. This page says
 | You, logged in on the laptop | Everything |
 | A paired phone | See readings and sessions, send files and use the features you left on. Reading conversations is on, replying is off, and both are set on the laptop |
 | A paired phone allowed a terminal | Anything your laptop user can do |
+| A PC invited to the device network | See participating device names and send targeted messages and links while connected |
 | Others on your Tailscale network | Reach the port and ask whether it is alive. Anything more needs a token |
 | Everyone else | Not reach it. The service listens on loopback and Tailscale addresses only |
 
@@ -36,6 +37,12 @@ Tandem can read notifications, approve commands and open a shell. This page says
 ## Messages between devices
 
 The conversation uses the Files permission. Text goes directly to the paired device through the laptop service. It never enters the SMS inbox or the clipboard. Each side keeps up to 60 messages in memory and clears them on disconnect. A checklist is text with a box at the start of each line. Ticking a box changes it on that screen only. Attached files follow the usual download rules.
+
+## Device network permissions
+
+Use a [PC invitation](guide/network.md) only with people you trust to see the names of devices in the network. It cannot authorize phone controls, file access, approvals or a terminal. A phone must already be paired with the host, which gives the regular phone permissions above. Network participation is off by default.
+
+Each connection to the host is protected by Tailscale. **The host can read relayed messages.** Messages stay in memory, with up to 40 displayed per client. The service stores guest credential hashes and one optional outbound host address and token in private `network.json`. Protect that file like `local.token`. Removing the PC at the host revokes the grant even if the guest kept a copy.
 
 ## The connection on the website
 

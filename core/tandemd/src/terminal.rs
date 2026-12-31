@@ -131,13 +131,16 @@ impl State {
                 return Some(error("bad_request"));
             }
             self.emit(Event::Desktop(self.device_list()));
-            let name = self.devices[index].name.clone();
-            tell(
-                "Terminal requested",
-                format!(
-                    "{name} asks to use a terminal on this laptop. Open Look in Tandem to decide."
-                ),
-            );
+            #[cfg(feature = "desktop")]
+            if !self.headless {
+                let name = self.devices[index].name.clone();
+                tell(
+                    "Terminal requested",
+                    format!(
+                        "{name} asks to use a terminal on this laptop. Open Look in Tandem to decide."
+                    ),
+                );
+            }
         }
         Some(self.terminal(device))
     }
@@ -401,6 +404,7 @@ fn command(want: &Wanted) -> (pty_process::Command, bool) {
         persistent,
     )
 }
+#[cfg(feature = "desktop")]
 fn tell(summary: &'static str, body: String) {
     tokio::spawn(timeout(Duration::from_secs(4), async move {
         let bus = zbus::Connection::session().await.ok()?;
@@ -566,6 +570,10 @@ async fn session(
     if !verified(&public, &device, &nonce, &signature) {
         return Err("not_allowed");
     }
+    // Reserve the name until tmux has registered it. Two simultaneous starts must
+    // never choose the same free name and attach to one another's shells.
+    static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let opening = OPENING.lock().await;
     let want = wanted(session, start, folder).await?;
     let key = rand::random::<u64>();
     let listed = {
@@ -586,17 +594,34 @@ async fn session(
         );
         s.emit(Event::Desktop(s.terminals()));
         note("Terminal opened");
-        let name = s.name(&device).unwrap_or_else(|| "A phone".into());
-        tell(
-            "Terminal open",
-            format!("{name} is using a terminal on this laptop."),
-        );
+        #[cfg(feature = "desktop")]
+        if !s.headless {
+            let name = s.name(&device).unwrap_or_else(|| "A phone".into());
+            tell(
+                "Terminal open",
+                format!("{name} is using a terminal on this laptop."),
+            );
+        }
         Listed(shared.clone(), key)
     };
     let (pty, pts) = pty_process::open().map_err(|_| "failed")?;
     pty.resize(size(cols, rows)).map_err(|_| "failed")?;
     let (cmd, persistent) = command(&want);
     let mut child = cmd.spawn(pts).map_err(|_| "failed")?;
+    if persistent {
+        // Spawning the client does not mean the tmux server has created the session yet.
+        timeout(Duration::from_secs(4), async {
+            loop {
+                if sessions().await.iter().any(|row| row["id"] == want.session) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .map_err(|_| "failed")?;
+    }
+    drop(opening);
     let (mut output, mut input) = pty.into_split();
     say(
         tx,

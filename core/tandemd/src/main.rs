@@ -7,12 +7,16 @@ mod demo;
 mod files;
 mod history;
 mod hooks;
+mod host;
 mod link;
 mod metrics;
+mod network;
+#[cfg(feature = "desktop")]
 mod popup;
 mod process;
 mod server;
 mod state;
+#[cfg(feature = "desktop")]
 mod system;
 mod talk;
 mod terminal;

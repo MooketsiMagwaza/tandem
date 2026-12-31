@@ -13,6 +13,7 @@ pub fn fail(req: &Value, code: &str) -> Value {
 }
 #[derive(Default)]
 pub struct Link {
+    #[cfg(feature = "desktop")]
     pub last_clip: Option<[u8; 32]>,
     pub caps: HashMap<String, Value>,
     pub pending: HashMap<String, (String, u64, Value, Instant)>,
@@ -67,7 +68,7 @@ impl State {
             }
         }
     }
-    pub fn route(&mut self, key: u64, id: &str, mut v: Value, shared: Shared) -> Option<Value> {
+    pub fn route(&mut self, key: u64, id: &str, mut v: Value, _shared: Shared) -> Option<Value> {
         let local = id == "local";
         let req = v["req"].clone();
         let denied = || Some(error("not_allowed"));
@@ -246,7 +247,12 @@ impl State {
                         Err(code) => fail(&req, code),
                     });
                 }
+                if self.headless {
+                    return Some(fail(&req, "not_allowed"));
+                }
+                #[cfg(feature = "desktop")]
                 tokio::spawn(async move {
+                    let shared = _shared;
                     let result = tokio::time::timeout(
                         Duration::from_secs(15),
                         crate::system::execute(&v, shared.clone()),

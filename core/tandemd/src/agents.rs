@@ -162,7 +162,7 @@ pub async fn poll() -> Option<Vec<Agent>> {
         .unwrap_or_default();
     answered |= !codex.is_empty();
     // Without Claude there is nobody left to ask, and an empty list is the answer.
-    answered |= !crate::system::executable("claude") && !bases.iter().any(|b| b.is_dir());
+    answered |= !crate::host::executable("claude") && !bases.iter().any(|b| b.is_dir());
     all.extend(codex);
     answered.then_some(all)
 }
@@ -216,6 +216,7 @@ fn session_hints() {
     assert!(!hints(b"LockedHint=no\nIdleHint=no"));
     assert!(!hints(b"garbage"));
 }
+#[cfg(feature = "desktop")]
 pub async fn locked() -> bool {
     let session = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
     output(
