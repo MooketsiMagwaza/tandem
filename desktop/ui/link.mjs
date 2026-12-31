@@ -222,7 +222,8 @@ export function phoneLink(state, demo, send, go) {
     const notes = [...(sim?.notes ?? state.phone?.notifications ?? [])]
       .sort((a, b) => b.at - a.at)
       .slice(0, max)
-    const now = JSON.stringify([notes, opened, reason('notifications'), max, Math.floor(Date.now() / 60000)])
+    const canDismiss = demo || caps.dismiss === 'on'
+    const now = JSON.stringify([notes, opened, canDismiss, reason('notifications'), max, Math.floor(Date.now() / 60000)])
     if (drawn.get(box) === now && box.children.length) return
     drawn.set(box, now)
     flip(box, () => {
@@ -231,10 +232,18 @@ export function phoneLink(state, demo, send, go) {
         box.append(el('p', reason('notifications') || 'No notifications'))
         return
       }
-      if (max > 3) {
-        const clear = button('Clear all', async () => {
+      if (max > 3 && !canDismiss)
+        box.append(el('p', 'Notifications stay on the phone. To clear them here, enable dismissal in Tandem → Look on Android.'))
+      if (max > 3 && canDismiss) {
+        const target = phone
+        const clear = button('Clear on phone', async () => {
+          if (clear.textContent !== 'Confirm clear') {
+            clear.textContent = 'Confirm clear'
+            return
+          }
           for (const n of notes.filter((n) => n.dismissable)) {
-            if (await run('notification_dismiss', { id: n.id }))
+            if (phone !== target || (!demo && caps.dismiss !== 'on')) break
+            if (await run('notification_dismiss', { id: n.id, explicit: true }))
               box.querySelectorAll('.notice').forEach((r) => {
                 if (r.dataset.id === String(n.id)) r.remove()
               })
@@ -296,9 +305,11 @@ export function phoneLink(state, demo, send, go) {
               row.click()
             }
           }
-          if (n.dismissable) {
+          if (canDismiss && n.dismissable) {
+            const target = phone
             const dismiss = async () => {
-              if (await run('notification_dismiss', { id: n.id })) {
+              if (phone !== target || (!demo && caps.dismiss !== 'on')) return
+              if (await run('notification_dismiss', { id: n.id, explicit: true })) {
                 const a = an(row, [{ translate: '0 0' }, { translate: '110% 0', opacity: 0 }])
                 const done = () => {
                   row.remove()
@@ -308,7 +319,7 @@ export function phoneLink(state, demo, send, go) {
                 else done()
               }
             }
-            row.append(round('close', 'Dismiss', dismiss))
+            row.append(round('close', 'Dismiss on phone', dismiss))
             let x
             row.onpointerdown = (e) => {
               if (!e.target.closest('button,input')) x = e.clientX

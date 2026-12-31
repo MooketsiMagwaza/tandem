@@ -394,6 +394,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 fun Context.buzz(ms: Long) {
+    if (!app.look.getBoolean("haptics",false)) return
     sys<Vibrator>().vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
 }
 

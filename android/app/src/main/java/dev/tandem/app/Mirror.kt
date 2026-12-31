@@ -169,9 +169,17 @@ class Mirror : NotificationListenerService() {
             put("dismissable",sbn.isClearable)
         }
     }
+    fun dismiss(key: String) {
+        val all = current()
+        val note = all.firstOrNull { it.key==key } ?: throw Refused("not_found")
+        if (!note.isClearable || !wanted(note,all)) throw Refused("not_allowed")
+        cancelNotification(key)
+    }
     /** Presses one of a notification's own buttons, with an answer where it takes one. */
     fun act(key: String,id: String,reply: String?) {
-        val sbn = current().firstOrNull { it.key==key } ?: throw Refused("not_found")
+        val all = current()
+        val sbn = all.firstOrNull { it.key==key } ?: throw Refused("not_found")
+        if (!wanted(sbn,all)) throw Refused("not_allowed")
         val action = sbn.notification.actions.orEmpty().filterIndexed { i,a -> clip(actionId(i,a.title?.toString().orEmpty()),200)==id }
             .firstOrNull() ?: throw Refused("not_found")
         // The app asked for the phone to be unlocked first. A laptop is no way around that.
