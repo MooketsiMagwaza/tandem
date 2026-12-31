@@ -98,3 +98,13 @@ test('two devices that can’t reach each other are told why', async () => {
   await l.until(`${text('#ended h2')}==='They couldn’t find each other'`, 30000)
   assert.match(await l.run(text('#ended .why')), /same Wi-Fi/)
 })
+test('falling back to paste after a failed preview releases the camera', async () => {
+  const p = await browser.page(site.url + 'connect/')
+  await p.run(`(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>window.eye=document.createElement('canvas').captureStream(1)
+    document.querySelector('#camera').play=async()=>{throw Error('Playback blocked')}
+  })()`)
+  await p.run(click('#with-camera'))
+  await p.until(`window.eye && document.querySelector('#paste').open`)
+  assert.equal(await p.run(`window.eye.getTracks().every(t=>t.readyState==='ended') && document.querySelector('#camera').srcObject===null`), true)
+})

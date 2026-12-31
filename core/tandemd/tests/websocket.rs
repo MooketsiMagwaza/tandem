@@ -84,7 +84,9 @@ fn down() {
     let out = hook(dir.path(), port).wait_with_output().unwrap();
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty())
 }
+#[cfg(feature = "desktop")]
 struct Player;
+#[cfg(feature = "desktop")]
 #[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
     async fn pause(&self) {}
@@ -117,6 +119,7 @@ async fn protocol() {
         .unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    #[cfg(feature = "desktop")]
     let mut bus = Server(
         Command::new("dbus-daemon")
             .env("XDG_RUNTIME_DIR", temp.path())
@@ -126,10 +129,15 @@ async fn protocol() {
             .spawn()
             .unwrap(),
     );
+    #[cfg(feature = "desktop")]
     let mut address = String::new();
+    #[cfg(not(feature = "desktop"))]
+    let address = "";
+    #[cfg(feature = "desktop")]
     BufReader::new(bus.0.stdout.take().unwrap())
         .read_line(&mut address)
         .unwrap();
+    #[cfg(feature = "desktop")]
     let _fake = zbus::connection::Builder::address(address.trim())
         .name("org.mpris.MediaPlayer2.Test")
         .serve_at("/org/mpris/MediaPlayer2", Player)
@@ -169,6 +177,7 @@ async fn protocol() {
     .await;
     let hi = read(&mut desk, "welcome").await;
     assert_eq!(hi["demo"], false);
+    assert_eq!(hi["headless"], !cfg!(feature = "desktop"));
     assert_eq!(hi["laptop"]["version"], env!("CARGO_PKG_VERSION"));
     read(&mut desk, "agents").await;
     send(
@@ -232,6 +241,13 @@ async fn protocol() {
     let mut phone = connect_async(&endpoint).await.unwrap().0;
     send(&mut phone,json!({"type":"hello","client":"phone","token":pair["token"],"protocol":1,"can_approve":true})).await;
     read(&mut phone, "welcome").await;
+    let caps = read(&mut phone, "capabilities").await;
+    assert_eq!(caps["features"]["files"], "on");
+    if !cfg!(feature = "desktop") {
+        for feature in ["lock", "media", "volume", "clipboard"] {
+            assert_eq!(caps["features"][feature], "unsupported");
+        }
+    }
     send(&mut phone, json!({"type":"devices"})).await;
     assert_eq!(read(&mut phone, "error").await["code"], "not_allowed");
     send(
@@ -347,7 +363,11 @@ async fn protocol() {
     }
     for op in ["play", "pause", "next", "previous", "seek"] {
         send(&mut phone,json!({"type":"laptop_do","req":"fake-player","action":"media","do":op,"position_ms":5})).await;
-        assert_eq!(read(&mut phone, "result").await["ok"], true, "{op}");
+        assert_eq!(
+            read(&mut phone, "result").await["ok"],
+            cfg!(feature = "desktop"),
+            "{op}"
+        );
     }
     send(
         &mut phone,
@@ -356,11 +376,18 @@ async fn protocol() {
     .await;
     assert_eq!(read(&mut phone, "result").await["ok"], false);
     send(&mut phone,json!({"type":"laptop_do","req":"i","action":"clipboard","image":{"hash":hash,"mime":"image/png","size":bytes.len()}})).await;
-    assert_eq!(read(&mut phone, "result").await["ok"], true);
+    assert_eq!(
+        read(&mut phone, "result").await["ok"],
+        cfg!(feature = "desktop")
+    );
     for action in ["lock", "volume", "media", "clipboard", "offer_file"] {
         send(&mut phone,json!({"type":"laptop_do","req":"l","action":action,"level":40,"do":"pause","text":"fixture","size":6,"transfer_id":"incoming-example","name":"../test.dat"})).await;
         let res = read(&mut phone, "result").await;
-        assert_eq!(res["ok"], true, "{action}");
+        assert_eq!(
+            res["ok"],
+            cfg!(feature = "desktop") || action == "offer_file",
+            "{action}"
+        );
     }
     let request = |range: &str, data: &str| {
         let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -448,6 +475,35 @@ async fn protocol() {
         assert!(String::from_utf8_lossy(&text).contains(says));
         assert_eq!(read(&mut desk, "transfer").await["state"], state);
     }
+    // With no body to download the phone can report success before it acknowledges the offer.
+    fs::write(&file, b"").unwrap();
+    let mut sender = Command::new(BIN)
+        .env("XDG_STATE_HOME", temp.path())
+        .env("TANDEM_PORT", port.to_string())
+        .arg("send")
+        .arg(&file)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let asked = read(&mut phone, "phone_do").await;
+    assert_eq!(asked["size"], 0);
+    send(&mut phone,json!({"type":"transfer","id":asked["transfer_id"],"name":"report.txt","sent":0,"size":0,"state":"done","direction":"outgoing"})).await;
+    send(
+        &mut phone,
+        json!({"type":"result","req":asked["req"],"ok":true,"data":{"receipt":true}}),
+    )
+    .await;
+    let until = std::time::Instant::now() + Duration::from_secs(4);
+    while sender.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > until {
+            let _ = sender.kill();
+            panic!("Missed early receipt");
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let out = sender.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"Saved on the phone\n");
     // An empty file is there as soon as it is offered, and the window hears of it.
     send(&mut phone,json!({"type":"laptop_do","req":"e","action":"offer_file","size":0,"transfer_id":"nothing-in-it","name":"empty.txt"})).await;
     assert_eq!(read(&mut phone, "result").await["ok"], true);

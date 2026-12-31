@@ -20,3 +20,7 @@ Without the window, `tandemd pair` prints the same code in a terminal.
 On the laptop, go to **Look → Phone** and press **Remove** next to it. Its pairing stops working at once, also when the phone is away. `tandemd devices` lists the phones, and `tandemd forget` with an id removes one.
 
 A second phone pairs in the same way. The laptop shows one at a time, and what you send goes to that one.
+
+## Add another device
+
+Repeat **Pair a phone** for each trusted phone. To exchange links between phones, join the [device network](network.md) on both. For another Linux PC, use **Connect → Devices → Invite a PC**. Phone pairing codes and PC invitations are separate.

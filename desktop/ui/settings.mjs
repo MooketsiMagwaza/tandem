@@ -30,6 +30,7 @@ export function settings(state, demo, send, look, home) {
     app: 'App',
   }
   function part(name) {
+    if (!Object.hasOwn(parts, name)) return
     for (const e of $$('#look [data-part]')) e.hidden = e.dataset.part !== name
     for (const b of $('#parts').children) b.setAttribute('aria-selected', b.dataset.to === name)
     $('#look').scrollTop = 0
@@ -81,12 +82,15 @@ export function settings(state, demo, send, look, home) {
   $('dialog button').onclick = () => $('dialog').close()
   $('.inapp').hidden = !demo
   let canvasOK = false
-  let pairing = false,
+  let beforePair = new Set(), pairing = false,
     lastDevices
   function pair() {
     if (!state.online) return say('Service offline')
     $('#home').classList.add('pairing')
-    if (!state.pairing) send('pair_start')
+    if (!state.pairing) {
+      beforePair = new Set(state.devices?.map((d) => d.id))
+      send('pair_start')
+    }
     home('home')
     $('#home').scrollTop = 0
   }
@@ -233,7 +237,7 @@ export function settings(state, demo, send, look, home) {
     if (type === 'devices' && !devices.some((d) => d.kind === 'phone')) state.phone = null
     const phone = state.phone
     const paired = demo || devices.some((d) => d.kind === 'phone') || state.devices == null
-    if (type === 'devices' && paired && pairing && state.pairing) {
+    if (type === 'devices' && paired && state.pairing && devices.some((d) => d.kind === 'phone' && !beforePair.has(d.id))) {
       send('pair_cancel')
       state.pairing = null
     }

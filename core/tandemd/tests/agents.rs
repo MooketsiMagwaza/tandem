@@ -193,6 +193,7 @@ async fn agents() {
     );
 
     // copying to the phone is off until it is turned on, and the choice is kept
+    #[cfg(feature = "desktop")]
     for auto in [true, false] {
         send(&mut desk, json!({"type":"set_clipboard","auto":auto})).await;
         let v = until(&mut desk, "clipboard", |v| v["type"] == "clipboard").await;

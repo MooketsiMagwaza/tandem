@@ -204,3 +204,11 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
         return feed
     }
 }
+
+internal fun demoNetwork(): DeviceNetwork {
+    val net = DeviceNetwork { false }
+    net.receive(parse("""{"event":"roster","me":{"name":"Pixel","kind":"phone","id":"HM72"},"peers":[{"name":"OnePlus","kind":"phone","id":"NW28"},{"name":"Studio","kind":"pc","id":"VC19"}]}""")!!)
+    net.choose(net.peers.first())
+    net.receive(parse("""{"event":"message","from":{"name":"OnePlus","kind":"phone","id":"NW28"},"text":"Here’s the guide for the server.\nhttps://example.org/setup"}""")!!)
+    return net
+}

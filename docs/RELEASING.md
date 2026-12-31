@@ -56,6 +56,8 @@ The same builds, without GitHub:
 (cd desktop/src-tauri && cargo build --release --locked)
 mkdir -p dist
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
+(cd core && cargo build --release --locked --no-default-features)
+packaging/server.sh dist                               # Linux server archive
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
 (cd android && ./gradlew :app:assembleRelease)         # -Puniversal for one that also runs on the emulator
 apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk    # must name your key, not "Android Debug"

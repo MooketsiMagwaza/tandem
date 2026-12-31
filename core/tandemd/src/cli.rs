@@ -22,7 +22,7 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Starts the service. The desktop app does this for you.
+    /// Starts the service in the foreground.
     Run {
         /// Invented data only, for a look around.
         #[arg(long)]
@@ -30,6 +30,9 @@ enum Command {
         /// Never listens on Tailscale, so no phone can connect.
         #[arg(long)]
         loopback_only: bool,
+        /// Skip the graphical session and login detection. Keep Tailscale and pairing.
+        #[arg(long, default_value_t = !cfg!(feature = "desktop"))]
+        headless: bool,
     },
     /// One line for a status bar such as Waybar, updated as things change.
     Bar {
@@ -40,6 +43,12 @@ enum Command {
     Send { file: PathBuf },
     /// Shows a code for pairing a phone.
     Pair,
+    /// Manage network-only PC guests on this host.
+    Network {
+        #[arg(value_parser=["invite","settings","cancel","forget"])]
+        action: String,
+        device_id: Option<String>,
+    },
     /// Lists paired phones.
     Devices,
     /// Removes a paired phone.
@@ -49,6 +58,16 @@ enum Command {
         #[arg(value_parser=["list","allow","off"])]
         action: String,
         code_or_device: Option<String>,
+    },
+    /// Route approvals to connected reviewers (on), keep them local (off) or use login detection.
+    Away {
+        #[arg(value_parser=["auto","on","off"])]
+        mode: String,
+    },
+    /// Control agent access for paired phones.
+    Sharing {
+        #[arg(value_parser=["off","read","reply"])]
+        agents: String,
     },
     /// Says whether the service is running.
     Status,
@@ -63,6 +82,9 @@ enum Command {
     Service {
         #[arg(value_parser=["print"])]
         action: String,
+        /// Start without graphical services.
+        #[arg(long, default_value_t = !cfg!(feature = "desktop"))]
+        headless: bool,
     },
 }
 #[derive(ValueEnum, Clone, Copy)]
@@ -145,6 +167,16 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
                 "result",
             )
         }
+        Command::Network { action, device_id } => {
+            ensure!(
+                action != "forget" || device_id.is_some(),
+                "Specify the PC id from network settings"
+            );
+            (
+                json!({"type":"network","action":action,"id":device_id}),
+                "network",
+            )
+        }
         Command::Pair => (json!({"type":"pair_start"}), "pairing"),
         Command::Devices => (json!({"type":"devices"}), "devices"),
         Command::Forget { device_id } => {
@@ -157,6 +189,8 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             pick = Some((action, code_or_device.unwrap_or_default()));
             (json!({"type":"devices"}), "devices")
         }
+        Command::Away { mode } => (json!({"type":"set_away","mode":mode}), "away"),
+        Command::Sharing { agents } => (json!({"type":"set_sharing","agents":agents}), "sharing"),
         Command::Status => (Value::Null, "welcome"),
         _ => unreachable!(),
     };
@@ -165,13 +199,35 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             .send(Message::Text(request.to_string().into()))
             .await?
     }
+    // An empty file can be saved before the answer to its offer reaches us.
+    let mut early_receipt = None;
+    // Every connection gets a sharing snapshot before the server processes our request.
+    let mut snapshot = expected == "sharing";
     while let Some(frame) = socket.next().await {
         let Message::Text(t) = frame? else { continue };
         let v: Value = serde_json::from_str(&t)?;
         if v["type"] == "error" {
             bail!("Service rejected request ({})", v["code"])
         }
+        if expected == "result" {
+            if v["id"] == request["transfer_id"]
+                && matches!(v["type"].as_str(), Some("transfer" | "transfer_cancel"))
+            {
+                early_receipt = Some(v);
+                continue;
+            }
+            if v["req"] != request["req"] {
+                continue;
+            }
+        }
         if v["type"] != expected {
+            continue;
+        }
+        if expected == "network" && v["data"]["event"] == "changed" {
+            continue;
+        }
+        if snapshot {
+            snapshot = false;
             continue;
         }
         if let Some((action, key)) = pick.take() {
@@ -181,7 +237,10 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
                     println!(
                         "{}  {}  {}  {}",
                         d["id"].as_str().unwrap_or_default(),
-                        d["name"].as_str().unwrap_or_default(),
+                        d["name"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .replace(char::is_control, " "),
                         d["terminal"].as_str().unwrap_or_default(),
                         d["check"].as_str().unwrap_or_default()
                     );
@@ -203,18 +262,23 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
             continue;
         }
         match expected {
-            "phone" => println!("{}", crate::system::bar(&v)),
+            "phone" => println!("{}", crate::host::bar(&v)),
             "result" => {
                 ensure!(v["ok"] == true, "File offer rejected");
                 if v["data"]["receipt"] != true {
                     println!("Phone accepted the offer")
                 } else {
                     let id = request["transfer_id"].as_str().unwrap_or_default();
-                    saved(&mut socket, id).await?;
+                    saved(&mut socket, id, early_receipt).await?;
                     println!("Saved on the phone")
                 }
             }
             "pairing" => {
+                if v["tailscale"] == false {
+                    eprintln!(
+                        "No Tailscale address found. Connect Tailscale and run tandemd pair again for a remote phone."
+                    );
+                }
                 let qr = qrcode::QrCode::new(v["uri"].as_str().context("No pairing URI")?)?;
                 println!(
                     "{}\n{}  {}:{}\nExpires in 10 minutes",
@@ -241,16 +305,21 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
 async fn saved(
     socket: &mut (impl StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin),
     id: &str,
+    mut early: Option<Value>,
 ) -> Result<()> {
     let mut last = tokio::time::Instant::now();
     loop {
-        let wait = last + Duration::from_secs(660);
-        let frame = tokio::time::timeout_at(wait, socket.next())
-            .await
-            .context("The phone stopped answering")?
-            .context("Connection closed")??;
-        let Message::Text(t) = frame else { continue };
-        let v: Value = serde_json::from_str(&t)?;
+        let v: Value = if let Some(first) = early.take() {
+            first
+        } else {
+            let wait = last + Duration::from_secs(660);
+            let frame = tokio::time::timeout_at(wait, socket.next())
+                .await
+                .context("The phone stopped answering")?
+                .context("Connection closed")??;
+            let Message::Text(t) = frame else { continue };
+            serde_json::from_str(&t)?
+        };
         if v["id"] != id {
             continue;
         }
@@ -296,20 +365,21 @@ pub async fn run() -> Result<()> {
         Command::Run {
             demo,
             loopback_only,
-        } => server::run(dir?, args.port, demo, loopback_only).await?,
+            headless,
+        } => server::run(dir?, args.port, demo, loopback_only, headless).await?,
         Command::Hooks { action } => match action {
             Action::Print => println!("{}", serde_json::to_string_pretty(&hooks::print())?),
             _ => hooks::update(&hooks::settings()?, matches!(action, Action::Install))?,
         },
-        Command::Service { .. } => println!(
+        Command::Service { headless, .. } => println!(
             // The unit starts this very program, wherever it was installed. systemd reads % as its own.
             "[Unit]
-Description=Tandem laptop service
+Description=Tandem {} service
 After=network.target
 
 [Service]
 Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=\"{}\" run --port {}
+ExecStart=\"{}\" run{} --port {}
 # Terminals run in tmux, which must survive a restart of this service.
 KillMode=process
 Restart=on-failure
@@ -318,7 +388,9 @@ UMask=0077
 
 [Install]
 WantedBy=default.target",
+            if headless { "headless" } else { "laptop" },
             env::current_exe()?.display().to_string().replace('%', "%%"),
+            if headless { " --headless" } else { "" },
             args.port
         ),
         cmd @ Command::Send { .. } => query(&dir?, args.port, cmd).await?,

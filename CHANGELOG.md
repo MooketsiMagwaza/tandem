@@ -6,8 +6,16 @@ Tandem pairs a Linux laptop with an Android phone over Tailscale. Scan the QR co
 
 This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.2, which were [never published by themselves](docs/decisions/10-first-release-is-0.3.md).
 
+### Linux servers
+
+- Run `tandemd run --headless` without a desktop, or build without the desktop dependencies. Set approval routing and agent access from SSH.
+- Wait for tmux to register a new session before telling the phone it is open.
+- Handle a file receipt that arrives before the offer acknowledgement, including empty files. Android now checks that the download was published before reporting success.
+
 ### Between devices
 
+- Open Connect for notifications, SMS, calls, photos, messages and files. Pair another PC or join two phones to a [device network](docs/guide/network.md) for live links and notes.
+- Clear file rows on a phone change, close the pairing code after adding a second phone and release the browser camera when preview fails.
 - Open the conversation beside the terminal shortcut. Send text without changing either clipboard. Tap + for files, pictures and checklists. Messages clear when you disconnect.
 - Retry a delayed connection using the saved pairing, however often the network is slow. Only removing the phone on the laptop ends a pairing. If the laptop turns the phone down for another reason, the phone says so instead of “offline”, keeps trying, and Stay connected stays on.
 

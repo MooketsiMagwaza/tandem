@@ -1,0 +1,210 @@
+/* One switcher stays with every Connect view, including the full-height conversation. */
+#phone #channels {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 0;
+  order: -2;
+  grid-column: 1 / -1;
+}
+#channels .chip,
+#network .chip {
+  font-size: 14px;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+  background: var(--c);
+  color: var(--ink);
+}
+#phone #channels .chip[aria-pressed='true'],
+#network :is(.chip[aria-pressed='true'], form .chip, #net-open) {
+  background: var(--field);
+  color: var(--fink);
+}
+#channels .fresh::after,
+nav .unread::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--acc);
+  border-radius: 50%;
+  margin-left: 6px;
+}
+#network .net-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+#network :is(.net-hero, .net-box, article, form, #net-code) {
+  background: var(--c);
+  border-radius: 28px;
+  padding: 22px;
+}
+#network .net-hero {
+  background: var(--field);
+  color: var(--fink);
+}
+#network h2 {
+  font-size: clamp(32px, 5vw, 56px);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+#network h3 {
+  font-size: 22px;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+#network p {
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 8px 0 0;
+  color: var(--dim);
+}
+#network .net-hero p {
+  color: inherit;
+}
+#network .net-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+#network :is(#net-options .chip, #net-code, #net-join) {
+  background: var(--c2);
+}
+#network summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 14px 0;
+}
+#network :is(input, textarea) {
+  display: block;
+  border: 0;
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  border-radius: 18px;
+  background: var(--g);
+  padding: 14px;
+  margin: 8px 0 14px;
+  resize: vertical;
+}
+#network :is(article, details) {
+  margin: 12px 0;
+  user-select: text;
+}
+#network article p {
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+#network article b {
+  font-size: 14px;
+  color: var(--dim);
+}
+#network :is(#net-code, #net-text) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+#network [hidden] {
+  display: none;
+}
+#network button:disabled {
+  opacity: 0.55;
+}
+#phone #link.on {
+  grid-template-rows: auto 1fr;
+  row-gap: 4px;
+}
+@media (min-width: 900px) and (min-height: 461px) {
+  #link.on #feed {
+    max-height: calc(100dvh - 104px);
+  }
+  #link #feed .chat {
+    height: calc(100dvh - 110px);
+  }
+}
+@media (max-width: 759px) {
+  #phone #network {
+    padding-inline: 12px;
+  }
+  #network .net-layout {
+    grid-template-columns: 100%;
+  }
+  #phone #link #channels {
+    padding-inline: 12px;
+  }
+  #channels .chip {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+}
+#phone:has(#badge:not([hidden])) #channels {
+  padding-top: 24px;
+}
+#phone #network .net-hero {
+  background: var(--field);
+  color: var(--fink);
+}
+#network article,
+#network article p {
+  -webkit-user-select: text;
+  user-select: text;
+}
+#phone #network #net-options #net-open,
+#phone #network #net-join .chip {
+  background: var(--field);
+  color: var(--fink);
+}
+@media (max-width: 599px), (max-height: 460px) {
+  #phone #link.on {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #link #dock {
+    order: 1;
+  }
+  #link #feed {
+    flex: none;
+    max-height: none;
+    position: static;
+  }
+  #link #dock .hero {
+    display: none;
+  }
+}
+@media (max-height: 400px) {
+  #phone #channels {
+    gap: 3px;
+    padding-block: 3px;
+  }
+  #phone #channels .chip {
+    padding: 4px 7px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  #phone #files.on {
+    overflow: auto;
+  }
+  #phone #files .thread {
+    min-height: 70px;
+  }
+}
+@media (max-width: 380px) {
+  #phone #channels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #phone #channels .chip {
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+}

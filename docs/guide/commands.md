@@ -4,8 +4,16 @@
 
 | Command | What it does |
 |---|---|
+| `tandemd run --headless` | [Run on a Linux server](headless.md) without desktop services |
+| `tandemd service print --headless` | Print a headless systemd user unit |
+| `tandemd away on` | Forward approval requests. Use `off` to keep them local or `auto` for graphical session detection |
+| `tandemd sharing read` | Show agents. Use `off` to hide or `reply` to allow replies |
 | `tandemd status` | Says whether the service is running |
 | `tandemd pair` | Shows a code for pairing a phone |
+| `tandemd network invite` | Create a one-time [PC invitation](network.md) |
+| `tandemd network cancel` | Cancel the active PC code |
+| `tandemd network settings` | List PC grants and the saved host |
+| `tandemd network forget <id>` | Remove a guest PC and disconnect it |
 | `tandemd devices` | Lists paired phones |
 | `tandemd forget <id>` | Removes a paired phone |
 | `tandemd send <file>` | Sends a file and waits until the phone has saved it |

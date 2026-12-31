@@ -1,23 +1,10 @@
+use crate::host::{bar, caps};
 use crate::state::{Event, Shared};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::Stdio;
 use tokio::process::Command;
 use zbus::{Connection, OwnedVariant, Proxy};
-pub fn executable(name: &str) -> bool {
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .any(|p| p.join(name).is_file())
-}
-pub fn caps(dir: &std::path::Path, demo: bool) -> Value {
-    let status = |ok: bool| if ok { "on" } else { "unsupported" };
-    let mut data = json!({"type":"capabilities","features":{"clipboard":status(executable("wl-copy")&&executable("wl-paste")&&std::env::var_os("WAYLAND_DISPLAY").is_some()),"lock":status(executable("loginctl")),"media":status(std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()),"volume":status(executable("wpctl")),"files":"on"}});
-    for (feature, status) in data["features"].as_object_mut().unwrap() {
-        if demo || dir.join(format!("{feature}.off")).exists() {
-            *status = json!("off")
-        }
-    }
-    data
-}
 async fn player(c: &Connection) -> Option<Proxy<'_>> {
     let bus = zbus::fdo::DBusProxy::new(c).await.ok()?;
     let name = bus
@@ -212,15 +199,6 @@ pub async fn execute(v: &Value, s: Shared) -> Result<Value, &'static str> {
     }
     Ok(Value::Null)
 }
-pub fn bar(phone: &Value) -> Value {
-    let level = phone["phone"]["battery"]["level"]
-        .as_f64()
-        .map(|v| format!("{v:.0}%"))
-        .unwrap_or_else(|| "—".into());
-    let online = phone["online"] == true;
-    let status = if online { "Connected" } else { "Disconnected" };
-    json!({"text":if online{level.as_str()}else{"—"},"tooltip":format!("{status} · {level} · {}",phone["phone"]["network"].as_str().unwrap_or("—")),"class":if online{"online"}else{"offline"},"charging":phone["phone"]["battery"]["charging"],"network":phone["phone"]["network"],"online":online})
-}
 pub fn open() {
     if let Ok(mut child) = std::process::Command::new("tandem-desktop").spawn() {
         std::thread::spawn(move || {
@@ -390,7 +368,7 @@ pub async fn start(shared: Shared) {
         tokio::select! {
                _=tick.tick()=>{
                if shared.lock().unwrap().connections.is_empty(){continue}
-               let flags={let s=shared.lock().unwrap();caps(&s.dir,s.demo)};
+               let flags={let s=shared.lock().unwrap();caps(&s.dir,s.demo,s.headless)};
         if previous!=flags{shared.lock().unwrap().emit(Event::Laptop(flags.clone()));previous=flags.clone();}
         let data=if flags["features"]["media"]=="on"{media(&shared).await}else{None};
                let volume=if flags["features"]["volume"]=="on"{crate::agents::output("wpctl",&["get-volume","@DEFAULT_AUDIO_SINK@"],2).await.and_then(|b|String::from_utf8(b).ok()?.split_whitespace().nth(1)?.parse::<f64>().ok()).map(|n|(n*100.).round().min(100.))}else{None};

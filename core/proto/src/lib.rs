@@ -7,6 +7,9 @@ pub const PORT: u16 = 8737;
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Client {
+    Network {
+        action: String,
+    },
     Hello {
         token: String,
         protocol: u8,
@@ -407,6 +410,9 @@ pub struct Run {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Server {
+    Network {
+        data: Value,
+    },
     ChatText {
         device_id: String,
         req: String,
@@ -484,6 +490,8 @@ pub enum Server {
         laptop: Laptop,
         away: Away,
         demo: bool,
+        #[serde(default)]
+        headless: bool,
     },
     Stats {
         stats: Stats,

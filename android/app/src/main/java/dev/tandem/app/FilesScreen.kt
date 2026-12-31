@@ -53,6 +53,7 @@ fun Transfer.note(): String {
     val app = appState.current
     val p = palette.current
     val activity = androidx.activity.compose.LocalActivity.current as? MainActivity
+    var devices by remember { mutableStateOf(false) }
     val files = app.link.files
     var attach by remember { mutableStateOf(false) }
     var checklist by remember { mutableStateOf(false) }
@@ -65,15 +66,27 @@ fun Transfer.note(): String {
     var words by remember(app.host) { mutableStateOf("") }
     app.revision
     val ready = app.feed.online && (app.demo || app.link.on("files"))
+    if (devices) {
+        androidx.activity.compose.BackHandler { devices=false }
+        NetworkPanel { devices=false }
+        return
+    }
+    fun launchPhoneApp(intent: Intent) {
+        if (app.demo) return app.say("Available outside the demo")
+        runCatching { requireNotNull(activity).startActivity(intent) }.onFailure { app.say("No app available") }
+    }
     Column(Modifier.fillMaxSize().background(p.bg).imePadding()) {
+    Row(fill.padding(start=16.dp,end=16.dp,top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        T("Messages",30,p.ink,600,Modifier.weight(1f),ls=-0.035f)
+        Chip("Done") { close() }
+    }
+    Row(fill.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Chip("Devices") { devices=true }
+        Chip("SMS") { launchPhoneApp(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MESSAGING)) }
+        Chip("Calls") { launchPhoneApp(Intent(Intent.ACTION_DIAL)) }
+    }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=28.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(fill.padding(top=18.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                T("Messages",34,p.ink,600,Modifier.weight(1f),ls=-0.035f)
-                Chip("Done") { close() }
-            }
-        }
         item {
             Row(fill.panel(if (ready) p.field else p.card,32).padding(horizontal=18.dp,vertical=16.dp),Arrangement.spacedBy(16.dp),Alignment.CenterVertically) {
                 val ink = if (ready) p.fink else p.ink

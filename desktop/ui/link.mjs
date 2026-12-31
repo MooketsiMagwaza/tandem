@@ -28,7 +28,7 @@ const words = (name, about) => {
 }
 const features = {
   notifications: ['Notifications', 'Alerts and replies'],
-  messages: ['Texts', 'Read and send SMS'],
+  messages: ['SMS', 'Read and send SMS'],
   calls: ['Calls', 'Answer or decline'],
   photos: ['Photos', 'Recent pictures'],
   clipboard: ['Clipboard', 'Copied text and images'],
@@ -367,7 +367,7 @@ export function phoneLink(state, demo, send, go) {
         easing: 'cubic-bezier(.2,.9,.25,1)',
       })
     }
-    for (const b of $('#switches').children) b.setAttribute('aria-pressed', b.dataset.key === page)
+    for (const b of $('#channels').children) b.setAttribute('aria-pressed', b.dataset.key === page)
     document.dispatchEvent(new CustomEvent('part', { detail: page }))
     // Coming back to a page keeps what it showed until the new rows are here.
     const again = list.dataset.page === page && list.children.length > 0
@@ -378,7 +378,10 @@ export function phoneLink(state, demo, send, go) {
         card(
           el('strong', reason(page)),
           el('p', features[page].join(': ')),
-          button('Settings', () => go('look')),
+          button('Settings', () => {
+            go('look')
+            document.dispatchEvent(new CustomEvent('part', { detail: 'phone' }))
+          }),
         ),
       )
       return
@@ -410,7 +413,7 @@ export function phoneLink(state, demo, send, go) {
           },
           () => id === version,
         )
-        if (innerWidth < 760 && id === version) {
+        if (thread && innerWidth < 760 && id === version) {
           const screen = $('#link')
           screen.scrollTop += $('#feed').getBoundingClientRect().top - screen.getBoundingClientRect().top
         }
@@ -528,14 +531,15 @@ export function phoneLink(state, demo, send, go) {
     }
   }
   for (const k of Object.keys(features)) {
-    if ($('#switches').children.length < 4) {
+    if ($('#channels').children.length < 4) {
       const b = button(features[k][0], () => {
         thread = null
         page = k
-        show(b)
+        if (!$('#link').classList.contains('on')) go('link')
+        else show(b)
       })
       b.dataset.key = k
-      $('#switches').append(b)
+      $('#channels').append(b)
     }
     const check = el('input', '')
     check.type = 'checkbox'
@@ -549,6 +553,11 @@ export function phoneLink(state, demo, send, go) {
     const label = el('label', '', 'device')
     label.append(words(...features[k]), check)
     $('#features').append(label)
+  }
+  for (const [key, label] of [['files', 'Messages'], ['network', 'Devices']]) {
+    const b = button(label, () => go(key))
+    b.dataset.tab = b.dataset.key = key
+    $('#channels').append(b)
   }
   function refresh() {
     for (const [i, k] of Object.keys(features).entries()) {
@@ -682,7 +691,7 @@ export function phoneLink(state, demo, send, go) {
   function board(m) {
     const now = { ...known.get(m.id), ...m }
     known.set(m.id, now)
-    if (now.name) page2.show(now)
+    if (now.name && (!now.device_id || !phone || now.device_id === phone)) page2.show(now)
   }
   async function upload(file) {
     if (file.size > 4294967296) return say(file.name + ' is larger than 4 GB')
@@ -694,7 +703,7 @@ export function phoneLink(state, demo, send, go) {
       offered = false,
       receipt = false
     stops.set(id, () => (stopped = true))
-    board({ id, name: file.name, size: file.size, sent: 0, state: 'active', direction: 'outgoing', local: true })
+    board({ id, device_id: phone, name: file.name, size: file.size, sent: 0, state: 'active', direction: 'outgoing', local: true })
     async function resume() {
       if (active || stopped) return
       active = true
@@ -766,9 +775,16 @@ export function phoneLink(state, demo, send, go) {
     go('files')
   }
   document.addEventListener('page', (e) => {
+    if (['link', 'files', 'network'].includes(e.detail)) {
+      const root = $('#' + e.detail)
+      root.prepend($('#channels'))
+      root.scrollTop = 0
+      for (const b of $('#channels').children)
+        b.setAttribute('aria-pressed', b.dataset.key === (e.detail === 'link' ? page : e.detail))
+    }
     if (e.detail === 'link') {
       refresh()
-      if (page !== 'notifications' || !list.children.length) show()
+      show()
     } else version++
   })
   document.addEventListener('alerts', home)
@@ -808,7 +824,7 @@ export function phoneLink(state, demo, send, go) {
     // While this window is still sending, only the end of it is news. A small file can be saved before the last answer is in.
     const over = ['done', 'failed'].includes(m.state)
     if (reason('files') || !m.id || (known.get(m.id)?.local && !over)) return
-    board({ id: m.id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code, phone: named(m.device_id) })
+    board({ id: m.id, device_id: m.device_id, local: false, name: m.name, size: m.size, sent: m.sent, state: m.state, direction: m.direction, saved: m.saved, code: m.code, phone: named(m.device_id) })
   }
   function update(m) {
     if (m.type === 'chat_text') {

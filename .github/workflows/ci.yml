@@ -16,6 +16,19 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Private lab harness
+        run: |
+          node --check ../tools/lab/scenario.mjs
+          python3 -B ../tools/lab/test_lab.py -v
+      - name: Server without desktop dependencies
+        run: |
+          cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings
+          cargo test --locked --workspace --no-default-features
+          cargo build --locked --no-default-features
+          node ../tools/check-server.mjs target/debug/tandemd
+          node ../tools/check-network.mjs target/debug/tandemd
       # The other device may not be updated yet. This is the last published client, built from its own source, asking today's service for everything it knew.
       - name: An older client on this service
         run: ../tools/old-client.sh adb52a68b

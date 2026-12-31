@@ -34,7 +34,8 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
 
 ## Service → client
-- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
+- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false,"headless":false}`
+  The optional `headless` flag defaults to false. When true, desktop clipboard, lock, media and volume are unsupported. Auto keeps requests local. File offers, terminals and pairing keep the same protocol.
 - `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
 - `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
 - `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
@@ -135,3 +136,21 @@ Desktop pages load blobs through a Tauri command, so the token never enters a UR
 ### Limits
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
 Notification, message, call and clipboard contents are never logged or saved by the service.
+
+## Device network
+
+This optional v1 extension uses a `network` envelope on the authenticated WebSocket. Clients opt in by sending `{"type":"network","action":"open"}`. Leave with action `leave`. A response has `type: network` and a `data` object with an `event` field.
+
+| Action | Fields and result |
+|---|---|
+| `open` | Join the local host. `roster` carries `me` and `peers`, each with a random connection `id`, a display `name` and `kind` of `pc` or `phone`. Roster updates replace the entire list. |
+| `send` | `to` is the active recipient id. `text` must contain 1–4096 UTF-8 bytes and some non-whitespace. The host constructs `message` with authenticated `from` and `text`. `result.ok` confirms acceptance into the bounded queue. Send one at a time. |
+| `leave` | Stop participation. Receive `left` and clear local messages. Disconnect has the same effect. |
+| `settings` | Local desktop only. `settings` lists `pcs` with grant ids, names and online flags, and the optional `saved` address. A `changed` event prompts a refresh. |
+| `invite`, `cancel` | Local desktop only. Generate or invalidate a single-use PC code. `invite` includes `code`, `address` and `expires` in Unix milliseconds. |
+| `join` | Local desktop only. Supply a numeric Tailscale `address` with port and a `code`, or omit both to reuse a saved grant. Replaces membership for this window. |
+| `forget` | Local desktop only. Revoke the PC with grant `id`, or delete the outbound credential if omitted. |
+
+A `failed` event reports a failed connection or operation. No fallback to the selected phone occurs. A host permits up to 32 participants. An opted-in phone keeps its existing phone permissions separate from this channel.
+
+PC services connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.

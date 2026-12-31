@@ -14,7 +14,7 @@ after(async () => {
 const own = (p) => p.asked.filter((u) => !u.startsWith(site.url) && !/^(data|blob|about):/.test(u))
 test('the pages fit every width and ask nobody else for anything', async () => {
   // All at once: each is a page of its own in the same browser.
-  await Promise.all(['', 'demo/', 'connect/', 'docs/install/', 'docs/protocol/', 'docs/decisions/'].map(async (where) => {
+  await Promise.all(['', 'demo/', 'connect/', 'docs/install/', 'docs/headless/', 'docs/network/', 'docs/protocol/', 'docs/decisions/'].map(async (where) => {
     const p = await browser.page(site.url + where)
     for (const width of [320, 390, 768, 1280, 1920]) {
       await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -61,9 +61,9 @@ test('the three tasks in the window tick themselves off', async () => {
 })
 test('Messages in the window is one conversation with one Send', async () => {
   const p = await browser.page(site.url + 'app/index.html?demo', { width: 405, height: 680 })
-  await p.until(`!!document.querySelector('nav [data-tab=files]')`)
+  await p.until(`!!document.querySelector('#channels [data-tab=files]')`)
   await p.run(`(()=>{
-    document.querySelector('nav [data-tab=files]').click()
+    document.querySelector('#channels [data-tab=files]').click()
     window.box=document.querySelector('#files textarea'),window.go=document.querySelector('#files .go')
     window.type=t=>{box.value=t;box.dispatchEvent(new Event('input'))}
     window.enter=o=>box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...o}))
@@ -91,16 +91,16 @@ test('Messages in the window is one conversation with one Send', async () => {
 })
 test('what the phone sends lands in the conversation, and a draft survives a lost connection', async () => {
   const p = await browser.page(site.url + 'app/index.html?demo')
-  await p.until(`!!document.querySelector('nav [data-tab=files]')`)
+  await p.until(`!!document.querySelector('#channels [data-tab=files]')`)
   const got = await p.run(`(async()=>{
     const { filesPage } = await import('./files.mjs'), $ = (q) => document.querySelector(q)
     let off = ''
     const page = filesPage({ reason: () => off, phone: () => ({ model: 'Pixel' }), text: async () => false, upload() {}, cancel() {}, clipboard() {}, open() {} }),
-      dot = () => $('nav [data-tab=files]').classList.contains('fresh'), out = {}
+      dot = () => $('#channels [data-tab=files]').classList.contains('fresh'), out = {}
     page.message('Hello', false)
     page.show({ id: 'a', name: 'Coast.png', size: 10, sent: 10, state: 'done', direction: 'incoming' })
     out.dot = dot()
-    $('nav [data-tab=files]').click()
+    $('#channels [data-tab=files]').click()
     out.read = dot()
     out.mine = document.querySelectorAll('#files .mine, #files .outgoing').length
     out.said = $('#files .move small').textContent
@@ -114,10 +114,10 @@ test('what the phone sends lands in the conversation, and a draft survives a los
     page.clear(false)
     out.offline = [$('#files .who').textContent, $('#files .go').disabled, box.value, document.querySelectorAll('#files .bubble').length, document.querySelectorAll('#files .move').length]
     page.clear(true)
-    out.other = box.value
+    out.other = [box.value, document.querySelectorAll('#files .move').length]
     return out
   })()`)
-  assert.deepEqual(got, { dot: true, read: false, mine: 0, said: 'From phone, 10 B', kept: 'Not sent', offline: ['Pixel, phone offline', true, 'Not sent', 0, 1], other: '' })
+  assert.deepEqual(got, { dot: true, read: false, mine: 0, said: 'From phone, 10 B', kept: 'Not sent', offline: ['Pixel, phone offline', true, 'Not sent', 0, 1], other: ['', 0] })
   assert.deepEqual(p.faults, [])
 })
 test('widgets in the window move, grow and arrive by hand', async () => {
@@ -180,16 +180,26 @@ test('Day shows the phone first and the laptop when asked', async () => {
   assert.doesNotMatch(laptop, /Storage/)
   assert.deepEqual(p.faults, [])
 })
-test('the menu at the side leads straight to each page, also from an open agent', async () => {
+test('one Connect panel switches between phone tools and devices, also from an open agent', async () => {
   const p = await browser.page(site.url + 'app/index.html?demo', { width: 1240, height: 680 })
   await p.until(`!!document.querySelector('nav [data-tab=home][aria-current]')`)
   await p.run(`window.where=()=>[document.querySelector('.screen.on').id,...[...document.querySelectorAll('nav button[aria-current]')].filter(b=>b.offsetHeight).map(b=>b.title)].join()`)
   assert.equal(await p.run('where()'), 'home,Home')
-  for (const [part, name] of [['messages', 'Texts'], ['photos', 'Photos'], ['notifications', 'Notifications']]) {
-    await p.run(`document.querySelector('nav [data-part=${part}]').click()`)
-    assert.equal(await p.run('where()'), 'link,' + name)
+  await p.run(`document.querySelector('nav [data-tab=link]').click()`)
+  for (const part of ['messages', 'calls', 'photos', 'notifications']) {
+    await p.run(`document.querySelector('#channels [data-key=${part}]').click()`)
+    assert.equal(await p.run('where()'), 'link,Connect')
     await p.until(`document.querySelector('#list').dataset.page==='${part}'&&document.querySelector('#list').children.length>0`)
   }
+  for (const tab of ['files', 'network']) {
+    await p.run(`document.querySelector('#channels [data-key=${tab}]').click()`)
+    assert.equal(await p.run('where()'), tab + ',Connect')
+    assert.equal(await p.run(`document.querySelector('#channels [aria-pressed=true]').dataset.key`), tab)
+  }
+  await p.run(`document.querySelector('#net-text').value='personal';document.querySelector('#net-roster button:last-child').click()`)
+  assert.equal(await p.run(`document.querySelector('#net-text').value`), '')
+  await p.run(`document.querySelector('nav [data-tab=look]').click()`)
+  assert.equal(await p.run(`document.querySelectorAll('#look [data-part]:not([hidden])').length`), 1)
   await p.run(`document.querySelector('nav [data-tab=agents]').click();document.querySelector('#aglist .ag').click()`)
   assert.equal(await p.run(`document.querySelector('#detail').classList.contains('on')`), true)
   await p.run(`document.querySelector('nav [data-tab=day]').click()`)
@@ -256,4 +266,51 @@ test('the search finds a heading and goes there', async () => {
   await p.until(`document.querySelector('#search li a')?.href.endsWith('/docs/commands/#in-waybar')`)
   await p.run(`(() => { const i = document.querySelector('#search input'); i.value = 'zzzz'; i.dispatchEvent(new Event('input')) })()`)
   assert.match(await p.run(`document.querySelector('#search p').textContent`), /Nothing found/)
+})
+test('a second phone closes its one-time code, and device notes stay with the selected recipient', async () => {
+  const p = await browser.page('about:blank', { width: 1100, height: 750 })
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    window.sent=[]
+    window.WebSocket=class {
+      constructor() {
+        this.readyState=1
+        window.incoming=m=>this.onmessage({data:JSON.stringify(m)})
+        queueMicrotask(()=>this.onopen())
+      }
+      send(data){sent.push(JSON.parse(data))}
+    }
+    window.q=s=>document.querySelector(s)
+    window.net=data=>incoming({type:'network',data})
+  ` })
+  await p.send('Page.navigate', {url:site.url+'app/index.html#token=mock'})
+  await p.until("window.sent?.[0]?.type==='hello'")
+  await p.run(`(()=>{
+    incoming({type:'welcome',protocol:1,laptop:{name:'Lab'},away:{mode:'off'}})
+    window.devices=[{kind:'phone',id:'a',name:'One',online:true}]
+    incoming({type:'devices',devices})
+    q('#pairb').click()
+    incoming({type:'pairing',code:'ABCD',expires_at:Date.now()+60000,uri:'tandem://pair',tailscale:true})
+    incoming({type:'devices',devices})
+  })()`)
+  assert.equal(await p.run("q('#code').textContent"),'ABCD')
+  await p.run("incoming({type:'devices',devices:[...devices,{kind:'phone',id:'b',name:'Two'}]})")
+  assert.equal(await p.run("q('#code').textContent"),'')
+  await p.run(`q('#net-settings').click();q('#net-open').click()`)
+  assert.equal(await p.run('sent.at(-1).action'),'open')
+  await p.run(`(()=>{
+    window.roster={event:'roster',me:{id:'mine'},peers:[{name:'One',kind:'phone',id:'a123'},{name:'One',kind:'pc',id:'b123'}]}
+    net(roster)
+    q('#net-roster button:last-child').click()
+    q('#net-text').value='https://example.org'
+    q('#net-compose').requestSubmit()
+  })()`)
+  assert.deepEqual(await p.run('sent.at(-1)'),{type:'network',action:'send',to:'b123',text:'https://example.org'})
+  await p.run("net({event:'result',ok:true}); net({event:'message',from:roster.peers[0],text:'<img src=x>'})")
+  assert.equal(await p.run("q('#net-notes').children.length"),2)
+  assert.equal(await p.run("!!q('#net-notes img')"),false)
+  await p.run("q('#net-text').value='draft';net({...roster,peers:roster.peers.slice(0,1)})")
+  assert.deepEqual(await p.run("[q('#net-compose').hidden,q('#net-text').value]"),[true,''])
+  await p.run("q('#net-leave').click()")
+  assert.equal(await p.run("q('#net-notes').children.length"),0)
+  assert.deepEqual(p.faults, [])
 })

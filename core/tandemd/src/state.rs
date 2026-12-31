@@ -17,6 +17,7 @@ use tokio::sync::{Notify, broadcast};
 
 #[derive(Clone)]
 pub enum Event {
+    #[cfg(feature = "desktop")]
     Laptop(Value),
     Direct(u64, Value),
     Desktop(Value),
@@ -36,11 +37,13 @@ pub struct SharedPhone {
     pub seen: Option<i64>,
 }
 pub struct State {
+    pub network: crate::network::Network,
     pub link: crate::link::Link,
     pub watchers: usize,
     pub dir: PathBuf,
     pub port: u16,
     pub demo: bool,
+    pub headless: bool,
     pub local: [u8; 32],
     pub devices: Vec<Device>,
     pub pairing: Option<Code>,
@@ -119,7 +122,7 @@ impl State {
         json!({"type":"away","mode":self.mode,"active":self.active()})
     }
     pub fn welcome(&self) -> Value {
-        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo})
+        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo,"headless":self.headless})
     }
     pub fn online(&self, id: &str) -> bool {
         self.connections.contains_key(id)
@@ -228,7 +231,7 @@ impl State {
     }
     /// Whether what is copied here goes to the phone by itself. Off until somebody turns it on.
     pub fn clipboard(&self) -> Value {
-        json!({"type":"clipboard","auto":self.dir.join("clipboard.auto").exists()})
+        json!({"type":"clipboard","auto":!self.headless && self.dir.join("clipboard.auto").exists()})
     }
     /// Written down now and then, so that a crash or an empty battery does not lose it.
     fn note_seen(&mut self, id: &str) {
@@ -440,6 +443,7 @@ impl State {
                 // Its connection is no longer counted once it ends, so nothing else would clear what it said.
                 self.connections.remove(&device_id);
                 self.left(&device_id);
+                self.network.revoke(&device_id);
                 self.emit(Event::Revoke(device_id));
                 self.emit(Event::Phone);
                 return self.handle(id, can, Devices);
@@ -476,6 +480,9 @@ impl State {
                 self.emit(Event::Agents)
             }
             SetClipboard { auto } => {
+                if self.headless {
+                    return denied();
+                }
                 let path = self.dir.join("clipboard.auto");
                 let done = if auto {
                     auth::save(&path, b"").is_ok()

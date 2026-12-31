@@ -12,7 +12,7 @@ nav {
   height: var(--bar);
   padding: 5px;
   border-radius: 99px;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
 }
 nav button {
   display: flex;
@@ -31,7 +31,7 @@ nav svg {
   top: 5px;
   bottom: 5px;
   left: 5px;
-  width: calc((100% - 10px) / 7);
+  width: calc((100% - 10px) / 6);
   border-radius: 99px;
   /* No overshoot: at either end it would leave the bar and be cut off. */
   transition:
