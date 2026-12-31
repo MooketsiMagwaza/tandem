@@ -134,10 +134,10 @@ Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSock
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
 ### The Line (proposed)
-Not built. Why: [decision 9](../docs/decisions/09-the-line.md).
+[Decision 9](../docs/decisions/09-the-line.md) describes a proposal for 0.4. Current clients still clear conversations on disconnect.
 
-Item: `{"id","at","from","kind":"text|link|file","text","file":{"name","size","mime"}|null,"to":{"<device_id>":{"state","code"}}}`. The sender makes the `id`, 128 random bits. `from` and the keys of `to` are device ids, or `laptop`;
-the service sets `from` from the connection. Text is at most 16000 bytes.
+An item has the shape `{"id","at","from","kind":"text|link|file","text","file":{"name","size","mime"}|null,"to":{"<device_id>":{"state","code"}}}`. The sender makes the `id`, 128 random bits. `from` and the keys of `to` are device ids, or `laptop`;
+the service sets `from` from the connection, sets `at` in UTC milliseconds, and assigns the initial states. Text and link URLs are at most 16000 UTF-8 bytes. A file has null text. Other kinds have null file metadata.
 
 | State, for each device | Means |
 |---|---|
@@ -150,11 +150,16 @@ the service sets `from` from the connection. Text is at most 16000 bytes.
 - `{"type":"line_put","item"}` → `{"type":"line_ok","id","seq"}`. A sender repeats it until it is answered. An `id` the service knows changes nothing and gets the same answer, so an item arrives once.
 - `{"type":"line_since","seq"}` → `{"type":"line","items":[..],"deleted":[ids],"seq","more"}`. Every change gets the next `seq`, and a device keeps the last it has stored. It asks on connect, and gets the same message for each change after that.
   With `"reset":true` it drops its copy first: it was away for longer than deletions are remembered.
-- `{"type":"line_got","ids"}`, once stored, moves text and links to `delivered`. A file goes by `offer_file` with the item's `id` as `transfer_id`, and its receipt moves it to `saved` or `failed`.
-- `{"type":"line_delete","ids"}` from any device removes the content from the service at once. The id alone is remembered for 30 days, so a device that was away removes its copy too. Items that are too old go the same way, by the laptop's clock.
+- `{"type":"line_got","ids"}`, once stored, moves text and links to `delivered`. File offers use a separate transfer id per recipient and carry the item id in `line_id`. A saved or failed receipt updates only that recipient. If the sender no longer has the file, the state becomes `failed` with code `lost`.
+- `{"type":"line_delete","ids"}` from the sender or a recipient removes the content from the service at once. The id alone is remembered for 30 days, so a device that was away removes its copy too. Items that are too old go the same way, by the laptop's clock.
 
-At most 1000 items and 5 MB of text; the oldest go first. A forgotten phone leaves every `to`, and its app deletes its copy. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
+At most 1000 items and 5 MB of text; the oldest go first. A forgotten phone leaves every `to`. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
 `chat_text` works as before and nothing is kept.
+
+Only the sender and intended recipients can read or delete an item. Acknowledgements from other devices have no effect. A repeated id must match the original sender and content.
+Deletion wins over retries. A phone offline for 30 days must discard stale pending sends before a full sync. A forgotten phone loses access immediately.
+Its offline copy can only be erased when the app learns of revocation or its retention timer expires. File bytes follow the existing transfer rules and are never queued in the Line.
+The desktop caches the list in memory only. Each page must fit the existing frame limit.
 
 ### Limits
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.

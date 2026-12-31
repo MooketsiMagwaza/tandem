@@ -69,12 +69,13 @@ usage records are dropped where they are read.
 
 ## Proposed for 0.4
 
-Nothing here is built, and the table above is what is true today. [The Line](decisions/09-the-line.md) would add two rows to it:
+The current build has no Line history. [The Line](decisions/09-the-line.md) would add these records.
 
 | Kept | Where | How long |
 |---|---|---|
-| Texts, links and names of files you send between your devices | Laptop, `line.jsonl`, readable by your user only. Phone, encrypted with a Keystore key | 7 days, or what you choose, or until you delete them |
-| Ids of what was deleted, without content | Laptop | 30 days |
+| Sent text, links, file metadata, device ids, timestamps and receipts | Service state directory in `line.jsonl` (0600), phone app storage encrypted with a Keystore key | 7 days by default, optionally 1 day, 30 days or until deletion. A 1000 item or 5 MB text limit evicts the oldest first |
+| Deletion ids and sync sequence numbers | Service state directory | 30 days |
+| Unsent items | Phone app storage encrypted with a Keystore key | Until accepted, deleted or expired, at most 30 days |
 
 Copied text, notifications and SMS would not join by themselves, and none of it would be logged.
 
