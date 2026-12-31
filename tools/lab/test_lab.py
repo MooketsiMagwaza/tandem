@@ -41,6 +41,25 @@ class ProbeReceiver(BaseHTTPRequestHandler):
 
 
 class LabTests(unittest.TestCase):
+    def test_install_retries_package_service_only(self):
+        phone = Phone(None, "test-avd")
+        broken = RuntimeError("cmd: Failure calling service package: Broken pipe (32)")
+        with (
+            patch.object(phone, "call", side_effect=[broken, "Success"]) as install,
+            patch("phones.time.sleep") as sleep,
+        ):
+            phone.install("test.apk")
+            self.assertEqual(install.call_count, 2)
+            sleep.assert_called_once()
+        with patch.object(phone, "call", side_effect=RuntimeError("INSTALL_FAILED_INVALID_APK")) as install:
+            with self.assertRaisesRegex(RuntimeError, "INVALID_APK"):
+                phone.install("test.apk")
+            install.assert_called_once()
+        with patch.object(phone, "call", side_effect=broken) as install, patch("phones.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Broken pipe"):
+                phone.install("test.apk")
+            self.assertEqual(install.call_count, 3)
+
     def test_slow_android_system_ui(self):
         phone = Phone(None, "test-avd")
         stalled = [("System UI isn't responding", 1, 2), ("Wait", 3, 4)]

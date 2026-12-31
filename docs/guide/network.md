@@ -40,6 +40,10 @@ Select the other phone, write a message and tap **Send**. Touch and hold receive
 
 Start [the server](headless.md). Use `tandemd setup` to enroll devices and link the two device numbers. You can also use `tandemd pair --network-only` for phones. Run `tandemd network invite` once per guest PC, then enter the returned address and code on that PC. If the address is null, connect the host to Tailscale and try again. Two guests can talk through the host without a desktop session on it.
 
+## Check a connection
+
+Run `tandemd devices` on the host to check whether a fully paired phone is connected. Run `tandemd doctor` to check the host’s VPN listener and who joined the optional device network. A phone can be connected to Tandem and still show **Away from network**. To exchange notes with peers, open **Devices → Join network** on the phone and check that the host linked both devices.
+
 ## Privacy and leaving
 
 - Only devices that join appear in the live list. The host relays messages and can read them. Only linked peers and the participating host see names and short identifiers. A guest invitation grants access only to this list and targeted text.
