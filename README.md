@@ -75,11 +75,28 @@ Type `/voice` and press Enter in a Tandem terminal to dictate on Android. Check 
 - **Move things across.** Files both ways, with speed and time left. The clipboard too, by itself only if you turn that on.
 - **Control it.** Music, volume, photos, and find my phone.
 
+## Connect PCs and phones
+
+Open **Connect** for notifications, SMS, calls, photos, messages and files. Choose **Devices** to send a link or message to another Linux PC or Android phone. Invite a PC with a one-time code, or pair two phones with the same host. A [headless server](docs/guide/headless.md) can host the network. [Set up device links](docs/guide/network.md).
+
+| Connect on Linux | Devices on Android |
+|---|---|
+| <img src="docs/images/desktop-devices.png" width="700" alt="Choosing a phone or PC in Connect"> | <img src="docs/images/phone-devices.png" width="210" alt="Sending a link from one phone to another"> |
+
+<details>
+<summary>See SMS, calls and file transfers</summary>
+
+| SMS on Linux | Phone calls on Linux | Messages on Android |
+|---|---|---|
+| ![SMS conversation](docs/images/desktop-sms.png) | ![Call history and phone controls](docs/images/desktop-calls.png) | <img src="docs/images/phone-files.png" width="180" alt="Messages with device, SMS and call shortcuts"> |
+
+</details>
+
 ## Set it out your way
 
 | Phone | Moving widgets | Laptop |
 |---|---|---|
-| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="Editing Home: a widget with its corner, and its sizes below"> | <img src="docs/images/desktop-phone.png" width="520" alt="The phone on the laptop: battery, music, volume and notifications"><br><br><img src="docs/images/desktop-day.png" width="520" alt="The phone's battery over 24 hours, on the laptop"> |
+| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="Editing Home: a widget with its corner, and its sizes below"> | <img src="docs/images/desktop-phone.png" width="520" alt="Connect with music, volume and notifications"><br><br><img src="docs/images/desktop-day.png" width="520" alt="The phone's battery over 24 hours, on the laptop"> |
 
 Widgets to add, move and resize, six colours, three dot shapes, and motion from still to lively. Every picture shows the built-in demo. Nothing in them is real data.
 
@@ -88,7 +105,7 @@ Widgets to add, move and resize, six colours, three dot shapes, and motion from 
 ```mermaid
 flowchart LR
   subgraph Laptop
-    D[Desktop app<br>Tauri, plain HTML and JS] <-->|WebSocket on loopback| S[tandemd<br>Rust service]
+    D[Desktop app<br>Tauri, plain HTML and JS] <-->|WebSocket on loopback| S[tandemd<br>Rust service or headless server]
     C[Claude Code] -->|hooks, transcripts| S
     X[Codex] <-->|session files, queue| S
     P["/proc, /sys, D-Bus"] --> S
@@ -103,6 +120,8 @@ flowchart LR
 and speak [one small protocol](protocol/PROTOCOL.md). [Architecture](docs/ARCHITECTURE.md) has the details.
 
 ## Install
+
+**Linux server over SSH** · [Install Tandem Headless](docs/guide/headless.md) for pairing, approvals, file transfers and terminals without a desktop. Build the service with `--no-default-features` or run the regular binary with `tandemd run --headless`.
 
 The first public build is in testing. To try it now, build both apps from source. You need Linux with systemd, stable Rust, the development packages of GTK 3 and
 WebKitGTK 4.1, and Tailscale on both devices.
@@ -158,6 +177,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`protocol/`](protocol) | What they say to each other | JSON over a WebSocket |
 | [`video/`](video) | The film at the top | Remotion, three.js |
 | [`site/`](site) | The website | Astro |
+| [`tools/lab/`](tools/lab) | Private VM test network with three Linux guests and up to two Android emulators | QEMU/KVM, WireGuard, Wireshark |
 
 ## Known limitations
 
@@ -166,7 +186,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 - A Claude session in a plain terminal window can be read but not written to. Start it from the phone, or inside tmux, to reply.
 - The six most recent Codex sessions are listed, not all of them.
 - Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
-- Tested on one phone, a Galaxy S23, plus an emulator.
+- Physical phone testing has covered a Galaxy S23. The [VM suite](tools/lab/README.md) also checks two Android 16 emulators on separate VPN gateways.
 
 ## Contributing
 
