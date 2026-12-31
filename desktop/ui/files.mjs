@@ -67,7 +67,7 @@ export function filesPage(does) {
     empty()
     if (end) thread.scrollTop = thread.scrollHeight
     // Whoever is on another page still sees that something came.
-    if (!mine && !root.classList.contains('on')) $('nav [data-tab=files]')?.classList.add('fresh')
+    if (!mine && !root.classList.contains('on')) $('#channels [data-tab=files]')?.classList.add('fresh')
   }
   // Attachments and a longer text take room from the conversation. Its end stays in view.
   let end = true,
@@ -86,7 +86,7 @@ export function filesPage(does) {
   }
   document.addEventListener('page', (e) => {
     if (e.detail !== 'files') return
-    $('nav [data-tab=files]')?.classList.remove('fresh')
+    $('#channels [data-tab=files]')?.classList.remove('fresh')
     thread.scrollTop = thread.scrollHeight
   })
   function message(text, mine) {
@@ -110,6 +110,9 @@ export function filesPage(does) {
     thread.querySelectorAll('.bubble').forEach((e) => e.remove())
     empty()
     if (!other) return draw()
+    for (const row of rows.values()) row.box.remove()
+    rows.clear()
+    empty()
     q('textarea').value = ''
     fit()
     q('.picks').hidden = true
@@ -221,7 +224,7 @@ export function filesPage(does) {
     }
     // Whoever is on another page still sees that something is moving.
     const busy = [...rows.values()].some((v) => !v.over)
-    $('nav [data-tab=files]')?.classList.toggle('busy', busy)
+    $('#channels [data-tab=files]')?.classList.toggle('busy', busy)
   }
   empty()
   draw()

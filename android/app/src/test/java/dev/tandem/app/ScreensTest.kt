@@ -38,6 +38,9 @@ class ScreensTest {
         }
         FilesScreen {}
     }
+    @Test fun devices() = render(0,"devices","1") {
+        NetworkPanel {}
+    }
     @Test fun sessions() = render(0,"sessions","1") { Sessions(Modifier.fillMaxSize(),androidx.activity.compose.LocalActivity.current as MainActivity) }
     @Test fun agents() = render(1,"agents")
     @Test fun agent() = render(1,"agent","1") { Detail(it) {} }

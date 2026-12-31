@@ -22,20 +22,22 @@ const places = [
   ['android/app/src/main/java/dev/tandem/app/Demo.kt', /("version",")([^"]+)/],
   ['desktop/tools/mock-server.mjs', /(\n +version: ')([^']+)/],
   ['desktop/tools/mock-server.mjs', /(name: 'Workshop', version: ')([^']+)/],
-  ['packaging/arch/PKGBUILD', /^(pkgver=)(.+)/m, (v) => v.replaceAll('-', '_')],
+  ['packaging/arch/PKGBUILD', /^(pkgver=)(.+)/m, (v) => v.includes('-') ? v.replace('-', '_') : v + '_stable'],
   ['README.md', /(img\.shields\.io\/badge\/version-)([^?]+)/, (v) => `${v.replaceAll('-', '--')}_${name(v)}-ff4b2b`],
   ['README.md', /(alt="Version )([^"]+)/, (v) => `${v} ${name(v)}`],
 ]
 function parse(version) {
   const m = version.match(/^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/)
-  if (!m) throw Error(`${version} is not a version like 0.3.0 or 0.3.0-rc.1`)
+  if (!m || m.slice(1).some((part) => /^0\d/.test(part))) throw Error(`${version} is not a version like 0.3.0 or 0.3.0-rc.1`)
   const [major, minor, patch, candidate] = m.slice(1).map((n) => (n == null ? undefined : +n))
   if (minor > 99 || patch > 99 || candidate === 0 || candidate > 98) throw Error(`${version} does not fit in Android's number`)
   return { major, minor, patch, candidate }
 }
 export function code(version) {
   const { major, minor, patch, candidate = 99 } = parse(version)
-  return String(major * 1000000 + minor * 10000 + patch * 100 + candidate)
+  const value = major * 1000000 + minor * 10000 + patch * 100 + candidate
+  if (!Number.isSafeInteger(value) || value > 2100000000) throw Error(`${version} exceeds Android's version code limit`)
+  return String(value)
 }
 export function name(version) {
   const { major, minor } = parse(version)
@@ -46,9 +48,15 @@ export function name(version) {
 const title = (v) => `${v} ${name(v)}${parse(v).candidate ? ', a candidate' : ''}`
 /** The newest entry of the changelog: its version, its date if it has one, and its text. */
 export function entry() {
-  const all = read('CHANGELOG.md'),
-    m = all.match(/^## ((\d\S*) .*?) \((unreleased|\d{4}-\d\d-\d\d)\)\n([\s\S]*?)(?=^## |(?![\s\S]))/m)
-  if (!m) throw Error('The changelog has no entry like "## 0.3.0 Cadence (unreleased)"')
+  const first = read('CHANGELOG.md').split(/^## /m, 3)[1]
+  const m = first?.match(/^((\d\S*) .*?) \((unreleased|\d{4}-\d\d-\d\d)\)\n([\s\S]*)$/)
+  if (!m) throw Error('The first changelog entry must look like "## 0.3.0 Cadence (unreleased)"')
+  if (m[3] !== 'unreleased') {
+    const date = new Date(m[3] + 'T00:00:00Z')
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== m[3])
+      throw Error('Invalid changelog date ' + m[3])
+    if (!m[4].trim()) throw Error('A dated release needs changelog notes')
+  }
   return { title: m[1], version: m[2], date: m[3] === 'unreleased' ? null : m[3], text: m[4].trim() }
 }
 export function check() {
@@ -77,7 +85,7 @@ export function set(version, publish = false) {
     date = new Date().toLocaleDateString('sv'),
     heading = `## ${title(version)} (${publish ? date : 'unreleased'})`
   if (top.date && top.version === version) throw Error(`${version} already has a date, ${top.date}`)
-  if (top.date && publish) throw Error(`The changelog says nothing about ${version} yet`)
+  if (publish && (top.date || top.version !== version || !top.text)) throw Error(`The changelog says nothing about ${version} yet`)
   // An entry with a date is history. What comes after it gets one of its own.
   edit('CHANGELOG.md', (t) => t.replace(/^## .*$/m, (old) => (top.date ? `${heading}\n\n${old}` : heading)))
   // Nothing is written until everything above has worked.
@@ -87,7 +95,7 @@ export function set(version, publish = false) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
   try {
     const [version, flag] = process.argv.slice(2)
-    if (flag && flag !== '--publish') throw Error('The only option is --publish')
+    if (process.argv.length > 4 || (flag && flag !== '--publish')) throw Error('The only option is --publish')
     console.log(version ? set(version, !!flag) : check())
   } catch (e) {
     console.error(e.message)

@@ -16,6 +16,7 @@ One process, one shared `State` behind a lock that is never held across an await
 | `approval`, `hooks` | Holding a permission request until somebody decides |
 | `history` | A reading every 30 seconds, seven days, trimmed about once a day |
 | `files`, `link`, `system` | Files, requests between phone and laptop, music, clipboard, lock |
+| `network` | Opt-in roster, targeted messages and network-only PC grants. Guest sockets never enter the phone command dispatcher. [Network guide](guide/network.md) |
 | `terminal` | A shell for a phone that was allowed one |
 
 **On demand.** The process list costs something to build, so it is made only while a client is looking at it. The phone asks for one

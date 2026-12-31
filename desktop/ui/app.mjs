@@ -1,3 +1,4 @@
+import { deviceNetwork } from './network.mjs'
 import { phoneLink } from './link.mjs'
 import { $, $$, clamp, rnd, reduce, ic, I, T, L, an, flip, say, fit, dot, orb } from './common.mjs'
 import {
@@ -281,11 +282,10 @@ $('#look').addEventListener('click', (e) => {
 
 /* tabs */
 const wide = matchMedia('(min-width:760px)')
-/** The phone's own pages. */
-const parts = { notifications: 'Notifications', messages: 'Texts', calls: 'Calls', photos: 'Photos' }
+const topPage = (page) => ['network', 'files'].includes(page) ? 'link' : page
 const tabs = ['home', 'day', 'link', 'files', 'agents', 'processes', 'look'],
   tn = {
-    link: 'Phone',
+    link: 'Connect',
     files: 'Messages',
     home: 'Home',
     agents: 'Agents',
@@ -295,30 +295,21 @@ const tabs = ['home', 'day', 'link', 'files', 'agents', 'processes', 'look'],
   }
 $('nav').insertAdjacentHTML(
   'beforeend',
-  tabs
+  tabs.filter((k) => k !== 'files')
     .map((k) => {
       const b = `<button data-tab="${k}" title="${tn[k]}">${ic(I[k])}${tn[k]}</button>`,
         group = (id, name) => `<p class="group" id="${id}"><b>${name}</b><span></span></p>`
-      // The bar at the bottom has one button for the phone. The menu at the side leads straight to its parts.
-      if (k === 'link')
-        return group('side-phone', 'Phone') + b + Object.entries(parts).map(([p, n]) => `<button data-part="${p}" title="${n}">${ic(I[p])}${n}</button>`).join('')
+      if (k === 'link') return group('side-phone', 'Phone') + b
       return (k === 'agents' ? group('side-laptop', 'Laptop') : '') + b
     })
     .join(''),
 )
 /** Whether the menu stands at the side. The style sheet decides with the same numbers. */
 const side = matchMedia('(min-width:600px) and (min-height:461px)')
-let part = 'notifications'
-/** Marks where you are, in either menu. */
 function current() {
   for (const e of $$('nav button'))
-    e.dataset.tab === tab || (tab === 'link' && e.dataset.part === part) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current')
+    e.dataset.tab === topPage(tab) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current')
 }
-document.addEventListener('part', (e) => {
-  part = e.detail
-  current()
-  place()
-})
 /** What the menu says about each device, and how much waits behind a page. */
 function overview() {
   const count = (sel, n) => {
@@ -337,13 +328,13 @@ function overview() {
   say('#side-phone', mobile.S.model ?? 'Phone', !paired ? '' : here ? batt(mobile.S.batt) : 'Offline')
   say('#side-laptop', 'Laptop', demo || state.online ? batt(S.batt) : '')
   count('[data-tab=agents]', A.filter((a) => a.s === 'needs').length)
-  count('[data-part=notifications]', link.notes())
+  count('[data-tab=link]', link.notes())
 }
 function place(snap = false) {
   const pill = $('#pill')
   if (snap) pill.style.transition = 'none'
   const at = side.matches && $$('nav button[aria-current]').find((b) => b.offsetHeight)
-  pill.style.transform = at ? `translateY(${at.offsetTop}px)` : `translateX(${tabs.indexOf(tab) * 100}%)`
+  pill.style.transform = at ? `translateY(${at.offsetTop}px)` : `translateX(${tabs.filter((k) => k !== 'files').indexOf(topPage(tab)) * 100}%)`
   if (snap) {
     pill.getBoundingClientRect()
     pill.style.transition = ''
@@ -395,8 +386,7 @@ $('nav').addEventListener('click', (e) => {
   if (b) {
     navigator.vibrate?.(8)
     if (det.classList.contains('on')) shut(true)
-    if (b.dataset.part) link.open(b.dataset.part)
-    else go(b.dataset.tab)
+    go(b.dataset.tab)
   }
 })
 /* agent detail */
@@ -733,6 +723,8 @@ function sample({ S, M, H }, s, phone = false) {
   }
 }
 function update(m) {
+  if (['welcome', 'offline', 'network'].includes(m.type)) network(m)
+  if (m.type === 'network') return
   if (window.__TAURI__ && (m.type === 'welcome' || m.type === 'offline'))
     window.__TAURI__.core.invoke('service_tray', {
       available: m.type === 'welcome' && m.tray === true,
@@ -828,6 +820,7 @@ function update(m) {
 const send = demo ? () => false : connect(state, update)
 const controls = settings(state, demo, send, look, go)
 const link = phoneLink(state, demo, send, go)
+const network = deviceNetwork(demo, send, go)
 const pace = rates(state, demo, send),
   talk = conversation(demo, send, sim?.talks)
 if (demo) state.devices = [{ id: 'demo', name: 'Pixel 8', kind: 'phone', online: true, terminal: 'on' }]
@@ -982,7 +975,7 @@ $('#phone').addEventListener('touchend', (e) => {
   if (!swipe) return
   const x = e.changedTouches[0].clientX - swipe[0],
     y = e.changedTouches[0].clientY - swipe[1],
-    to = tabs[tabs.indexOf(tab) - Math.sign(x)]
+    to = tabs[tabs.indexOf(tab === 'network' ? 'link' : tab) - Math.sign(x)]
   swipe = null
   if (to && Math.abs(x) > 60 && Math.abs(x) > 1.35 * Math.abs(y)) go(to)
 }, { passive: true })

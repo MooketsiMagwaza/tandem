@@ -1,0 +1,11 @@
+#!/bin/bash
+# The outer process never configures an interface. No host namespace fallback.
+set -eu
+cd "$(dirname "$0")/../.."
+umask 077
+mkdir -p build/lab
+export LC_ALL=C
+export LAB_TOOLS="${LAB_TOOLS:-$PWD/build/lab/deps/root/usr}"
+export PATH="$LAB_TOOLS/bin:$PATH"
+exec unshare --user --map-root-user --net --pid --fork --kill-child=KILL --mount-proc \
+    python3 -B -u tools/lab/lab.py "$@"

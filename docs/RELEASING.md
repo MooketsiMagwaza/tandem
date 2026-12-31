@@ -21,7 +21,7 @@ git merge --no-ff develop -m "Merge develop into main: what changed"
 ## Publish a version
 
 1. Do the list in [Testing](TESTING.md#before-a-release), and the [work orders](WORK_ORDERS.md) for this version.
-2. On a branch: `node tools/version.mjs 0.3.0-rc.1 --publish`. It sets the number everywhere and gives the changelog entry today's date.
+2. Run `node tools/version.mjs` and check the top changelog entry. To change the candidate number, run `node tools/version.mjs VERSION` first and write the release notes. When the version is ready, run `node tools/version.mjs 0.3.0-rc.1 --publish` with the checked number on a release branch. It dates the existing entry. A missing entry or empty notes will stop publication.
 3. Commit, merge into `develop`, push. The release is out once the checks and the builds have finished.
 4. Install both halves from the release page and pair them.
 
@@ -56,6 +56,8 @@ The same builds, without GitHub:
 (cd desktop/src-tauri && cargo build --release --locked)
 mkdir -p dist
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
+(cd core && cargo build --release --locked --no-default-features)
+packaging/server.sh dist                               # Linux server archive
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
 (cd android && ./gradlew :app:assembleRelease)         # -Puniversal for one that also runs on the emulator
 apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk    # must name your key, not "Android Debug"

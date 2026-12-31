@@ -74,7 +74,11 @@ A bell tells the other side something. Part of 0.3.
 
 ## 0.3 Cadence
 
-Cadence is how steadily you pedal. One laptop and two phones, before anything is kept for them.
+One Linux host can connect multiple PCs and phones.
+
+- [x] One Connect panel for notifications, SMS, calls, photos, messages and devices
+- [x] Live PC-to-PC and phone-to-phone notes and links through a shared host
+- [ ] Verify the [device network](docs/guide/network.md) across two physical phones and two PCs on Tailscale
 
 - [x] Everything sent names the phone it is for, and everything received says where it came from
 - [x] When each phone was last up to date

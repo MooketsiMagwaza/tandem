@@ -99,7 +99,12 @@ import androidx.compose.foundation.text.KeyboardOptions
                 Chip("An agent asks for approval") { event("ask") }
                 Chip("Exit demo") { app.forget() }
             }
-        } else Connection()
+        } else {
+            Section("Device network")
+            Option("Share this phone’s name","network") { app.network.open(it) }
+            T("Exchange messages and links with phones and PCs on the same host. Open Messages → Devices.",14,p.dim)
+            Connection()
+        }
     }
 }
 @Composable private fun Option(name: String,key: String,initial: Boolean=false,after: (Boolean)->Unit={}) {

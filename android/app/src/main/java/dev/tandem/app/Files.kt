@@ -164,24 +164,34 @@ class Files(private val app: Tandem,private val link: PhoneLink) {
         val job = link.scope.launch(Dispatchers.IO,CoroutineStart.LAZY) {
             val type = mime?.takeIf { it.contains('/') && it!="application/octet-stream" }
                 ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.',"").lowercase()) ?: "application/octet-stream"
-            val uri = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME,name)
-                put(MediaStore.Downloads.MIME_TYPE,type)
-                put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Tandem")
-                put(MediaStore.Downloads.IS_PENDING,1)
-            })
+            var uri: Uri? = null
             var ok = false
-            var full = uri==null
+            var full = false
             try {
-                if (uri!=null) ok = app.contentResolver.openFileDescriptor(uri,"rw")?.use { fd ->
-                    FileOutputStream(fd.fileDescriptor).use { fetch(id,name,size,it) }
-                }==true
-                if (ok) app.contentResolver.update(uri!!,ContentValues().apply { put(MediaStore.Downloads.IS_PENDING,0) },null,null)
-            } catch (_: Unsaved) { full = true; ok = false } catch (_: IOException) { ok = false } finally {
+                val resolver = app.contentResolver
+                uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME,name)
+                    put(MediaStore.Downloads.MIME_TYPE,type)
+                    put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/Tandem")
+                    put(MediaStore.Downloads.IS_PENDING,1)
+                })
+                if (uri==null) full = true
+                else {
+                    val saved = resolver.openFileDescriptor(uri,"rw")?.use { fd ->
+                        FileOutputStream(fd.fileDescriptor).use { fetch(id,name,size,it) }
+                    }==true
+                    // An empty file also needs a published row before we can promise it was saved.
+                    ok = saved && resolver.update(uri,ContentValues().apply { put(MediaStore.Downloads.IS_PENDING,0) },null,null)==1
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Unsaved) { full = true }
+            catch (_: IOException) { ok = false }
+            catch (_: RuntimeException) { ok = false } // A provider may reject the row or disappear.
+            finally {
                 moves.remove(id)
                 row(id) { it.copy(state=if (ok) "done" else if (isActive) "failed" else "cancelled",uri=uri.takeIf { ok },sent=if (ok) size else it.sent) }
                 // Half a file is of no use to anyone.
-                if (!ok && uri!=null) app.contentResolver.delete(uri,null,null)
+                if (!ok && uri!=null) try { app.contentResolver.delete(uri,null,null) } catch (_: RuntimeException) { /* Still report the failure. */ }
                 if (isActive) note(id,name,if (ok) "Saved to Download/Tandem" else if (full) "Could not save it. Is the phone full?" else "Could not receive it",null,false) else manager.cancel(id,4)
                 if (isActive) report(id,name,size,ok,full)
             }

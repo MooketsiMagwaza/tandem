@@ -31,6 +31,8 @@ release itself. So 0.3.0-rc.1 is 30001 and 0.3.0 is 30099.
 
 `node tools/version.mjs` says the number and checks every place that carries it. `node tools/version.mjs 0.4.0-rc.1` sets it.
 
+The Arch package keeps the existing `_rc.1` suffix for a candidate and uses `_stable` for the final build. This makes pacman offer the upgrade even when both builds have the same major, minor and patch numbers. Debian uses `~rc.1` for candidates. The apps and release tags use the normal semantic version.
+
 ## When it moves
 
 The number moves on `develop` as soon as the first new feature after a release is merged, not on the day of the next release. So a build always says what it is on the way to.
