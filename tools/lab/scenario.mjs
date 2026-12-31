@@ -122,6 +122,21 @@ async function scenario() {
   const hub = await connect(18001, tokens[0])
   if (action === 'vpn') return { vpn: (await connect(18002, tokens[1])).welcome.vpn }
   if (action === 'code' || action === 'guest_code') return { code: await hub.code() }
+  if (action === 'notifications') {
+    hub.send({ type: 'subscribe', topics: ['phone'] })
+    const caps = await hub.take('capabilities', (m) => m.features.notifications === 'on')
+    verify(caps.features.dismiss === 'off', 'notification access leaves phone dismissal off')
+    const fixture = (n) => n.title === 'TandemLab' && n.text === 'KeepInShade'
+    const snapshot = await hub.take('phone', (m) => m.notifications?.some(fixture))
+    const id = snapshot.notifications.find(fixture).id
+    for (const explicit of [false, true]) {
+      const req = explicit ? 'panel' : 'legacy'
+      hub.send({ type: 'phone_do', action: 'notification_dismiss', req, id, ...(explicit && { explicit }) })
+      const response = await hub.take('result', (m) => m.req === req)
+      verify(!response.ok && response.code === 'not_allowed', req + ' cannot dismiss without consent')
+    }
+    return { tests }
+  }
   if (action === 'mobile') {
     hub.net('open')
     const room = await hub.roster(count)
@@ -134,10 +149,16 @@ async function scenario() {
     verify(phones.length === 1 && phones[0].online, 'full phone joined')
     const caps = await hub.take('capabilities', (m) => m.device_id === phones[0].id)
     verify(caps.features.photos === 'needs_permission', 'desktop sees missing Android photo permission')
-    verify(caps.features.notifications === 'needs_permission', 'posting notifications does not grant notification access')
+    verify(
+      caps.features.notifications === 'needs_permission',
+      'posting notifications does not grant notification access',
+    )
     hub.send({ type: 'phone_do', action: 'photos', req: 'denied-photos', device_id: phones[0].id })
     const refused = await hub.take('result', (m) => m.req === 'denied-photos')
-    verify(!refused.ok && refused.code === 'needs_permission', 'denied access is distinct from an empty gallery')
+    verify(
+      !refused.ok && refused.code === 'needs_permission',
+      'denied access is distinct from an empty gallery',
+    )
     if (count === 2) {
       verify(pcs.length === 1 && pcs[0].kind === 'phone' && pcs[0].online, 'messages-only phone joined')
       hub.net('link', { id: phones[0].id, peer: pcs[0].id })

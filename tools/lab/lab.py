@@ -327,6 +327,16 @@ def main():
                 phones[1].message("WelcomeBack")
                 phones[0].find("WelcomeBack")
                 tests.append("Delivery after Android rejoins")
+            # Only this disposable AVD grants mirroring. No personal phone is attached.
+            first = phones[0]
+            first.shell("cmd notification allow_listener dev.tandem.app/.Mirror")
+            time.sleep(2)
+            first.shell("cmd notification post -t TandemLab tandem-preserve KeepInShade")
+            record(scenario("notifications"))
+            time.sleep(2)
+            if "tandem-preserve" not in first.shell("cmd notification list"):
+                raise RuntimeError("Mirrored notification disappeared from Android")
+            tests.append("Mirrored notification remained in the Android shade")
     inspect(report, TOOLS)
     tests.append("Wireshark verified all three Ethernet captures")
     artifacts = {"Headless": args.server, "Desktop": args.desktop}

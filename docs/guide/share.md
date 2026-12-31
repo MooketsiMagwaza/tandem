@@ -30,3 +30,13 @@ Open the tab to see why access is unavailable. A lock marks a sharing or permiss
 - **Unsupported** means the phone lacks the feature. A messages-only enrollment can use **Devices** and cannot grant these permissions.
 
 Return to Tandem on the phone. The laptop refreshes the open tab automatically when the phone reports the change.
+
+### Keep Android notifications on the phone
+
+Closing a Linux popup leaves the original on Android. To let the desktop clear a notification, turn on **Look → Allow dismissal from Connect** in the Android app. This is off by default. Clearing all requires confirmation. Replying or using another app’s own notification buttons can still change what that app shows.
+
+### Make Tandem quieter
+
+Open **Look → Alerts** on the phone. **Agent and laptop alerts** controls the whole list. **Alert sound and vibration** is off by default. Even when enabled, alerts stay silent while Tandem is open and sound at most once per minute. Android controls the final channel behavior. Turn on **Agent finished** or **Laptop unreachable** if you want those updates. Quiet hours suppress alerts during the chosen hours.
+
+**Show agents in the Now Bar** and **Vibrate on touch** are separate options and start off. A silent connection indicator remains while **Stay connected** runs. The explicit **Ring phone** command still rings.

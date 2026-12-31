@@ -110,7 +110,7 @@ requests. A *phone* request and `ring_phone` may carry the `device_id` they were
 What desktops get from a phone carries its `device_id` too: `result`, `capabilities`, `message`, `call`, `media`, `controls`, `transfer` and `transfer_cancel`. The service puts it there from the connection, so a phone cannot claim to be another. *laptop* requests come from phones and are carried out by the service.
 
 *phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
-- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
+- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id","explicit":true}`. The latter requires both `features.dismiss == "on"` and `notifications == "on"`. Default to off when missing. Only an explicit user action can request this. Closing or expiring a desktop popup never forwards a dismissal.
 - `threads` `{"before","limit"}` → `[{"id","name","address","photo":Blob|null,"snippet","at","unread"}]`; `messages` `{"thread_id","before","limit"}` → `[{"id","from_me","text","at","status":"sent|sending|failed|received"}]`; `send_message` `{"address","text"}`
 - `call_log` `{"before","limit"}` → `[{"name","number","kind":"in|out|missed","at","seconds"}]`; `call` `{"do":"answer|decline|silence|hang_up"}`; `dial` `{"number"}`
 - `photos` `{"before","limit"}` → `[{"id","at","width","height","thumb":Blob}]`; `photo` `{"id"}` → `{"blob":Blob,"name"}`
@@ -174,7 +174,7 @@ Notification, message, call and clipboard contents are never logged or saved by 
 
 ## Listener status
 
-`welcome.vpn` and subsequent local `vpn` events report `checking`, `local_only`, `missing`, `bind_failed` or `listening`. Listening means the host bound a socket on an active Tailscale address. Other devices can still be unreachable.
+`welcome.vpn` and subsequent local `vpn` events report `checking`, `local_only`, `missing`, `bind_failed` or `listening`. Listening means the host bound a socket on an active Tailscale address. Other devices can still be unreachable. A desktop opts in to unsolicited `vpn` and `network` events by sending a network request, usually `settings` after welcome.
 
 ## Device network
 

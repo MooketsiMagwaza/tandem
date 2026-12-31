@@ -88,7 +88,7 @@ The Linux encryption option includes headless servers. When a key is unavailable
 - A process running as you on the laptop is not kept out. It has your permissions already.
 - A build made without the release key is signed with a debug key. That is for your own phone, never for a download.
 - With notification access, the phone forwards notifications from every app unless you switch some off. Android hides some sensitive text by itself. Tandem
-  does not guess what else is private, so go through the list of apps.
+  does not guess what else is private, so go through the list of apps. Notification mirroring alone cannot clear the original on Android. **Allow dismissal from Connect** is off by default. With it enabled, a trusted desktop can clear mirrored notifications. A notification’s own reply, archive or mark-read actions can still change it.
 - No outside review has been done.
 
 ## Reporting a problem
