@@ -241,6 +241,7 @@ export function receive(state, m) {
     case 'delay':
     case 'thread':
     case 'said':
+    case 'network':
     case 'clipboard':
       break
     default:

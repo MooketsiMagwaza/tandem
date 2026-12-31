@@ -74,7 +74,7 @@ const sizes = [
   // Where the menu goes from the bottom to the side, and from icons to names.
   [600, 461], [900, 600], [1000, 520],
 ]
-const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
+const pages = ['home', 'link', 'files', 'network', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
 for (const page of pages) {
   const [t, part] = page.split(' ')
   await run(`document.querySelector('[data-tab=${t}]').click()`)

@@ -44,9 +44,7 @@ nav :is(.group, .foot, [data-part]) {
   nav button:not([aria-current]):hover {
     background: var(--c2);
   }
-  nav [data-tab='link'] {
-    display: none;
-  }
+
   nav [data-tab='look'] {
     margin-top: auto;
   }
@@ -91,8 +89,7 @@ nav :is(.group, .foot, [data-part]) {
   #phone #incoming {
     left: calc(50% + var(--side) / 2);
   }
-  /* The menu already leads to each part of the phone. */
-  #link #switches,
+
   #link #dock .hero {
     display: none;
   }
