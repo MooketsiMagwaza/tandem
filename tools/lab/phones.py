@@ -124,7 +124,7 @@ tag.id=default
         self.stack.callback(self.stop, em)
         phone = Phone(self, "emulator-" + port)
         start = time.monotonic()
-        while time.monotonic() - start < 300:
+        while time.monotonic() - start < 600:
             if em.poll() is not None:
                 break
             try:
@@ -142,9 +142,7 @@ tag.id=default
         phone.shell("input keyevent 82; settings put system screen_off_timeout 1800000")
         for key in ("animator_duration_scale", "window_animation_scale", "transition_animation_scale"):
             phone.shell(f"settings put global {key} 0")
-        result = phone.call("install", str(self.apk), timeout=150)
-        if "Success" not in result:
-            raise RuntimeError("APK install failed: " + result[:160])
+        phone.install(self.apk)
         phone.shell("pm grant dev.tandem.app android.permission.POST_NOTIFICATIONS")
         if n == 1:
             phone.shell("pm grant dev.tandem.app android.permission.CAMERA")
@@ -188,6 +186,22 @@ class Phone:
 
     def shell(self, cmd):
         return self.call("shell", cmd, timeout=40)
+
+    def install(self, apk):
+        # A busy AVD can report boot completion before Package Manager is stable.
+        for attempt in range(3):
+            try:
+                result = self.call("install", "-r", "--no-streaming", str(apk), timeout=180)
+            except RuntimeError as error:
+                if attempt == 2 or not any(s in str(error) for s in (
+                    "Broken pipe", "Can't find service: package", "Failure calling service package"
+                )):
+                    raise
+                time.sleep(5)
+                continue
+            if "Success" not in result:
+                raise RuntimeError("APK install failed: " + result[:160])
+            return
 
     def launch(self, messages=False):
         action = f"-a {APP}.FILES" if messages else ""

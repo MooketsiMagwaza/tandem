@@ -306,6 +306,9 @@ def main():
                 phones.append(phone)
                 print("Paired Android", n, "and joined device network")
             record(scenario("mobile", args.phones))
+            if phones[0].shell("stat -c %s /sdcard/Download/Tandem/empty.txt") != "0":
+                raise RuntimeError("Expected a zero-byte file in Android Downloads")
+            tests.append("Android Downloads contains the zero-byte file after the round trip")
             for i, phone in enumerate(phones, 1):
                 phone.find("LabReady")
                 tests.append(f"Android {i} displayed the PC message")

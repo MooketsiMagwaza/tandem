@@ -107,6 +107,11 @@ async function transfer(hub, phone, port, token) {
     parts.push(Buffer.from(await response.arrayBuffer()))
   }
   verify(Buffer.concat(parts).equals(bytes), '512 KiB resumable round trip, byte for byte')
+  // No HTTP body follows an empty offer. Keep the result for the Android guest after restart.
+  phone.send({ ...offer, req: 'empty', name: 'empty.txt', size: 0, transfer_id: 'lab-empty-upload' })
+  verify((await phone.take('result', (m) => m.req === 'empty')).ok, 'empty upload accepted')
+  const saved = await hub.take('transfer', (m) => m.id === 'lab-empty-upload')
+  verify(saved.state === 'done' && saved.size === 0, 'desktop sees an empty file without a PUT')
   phone.send({
     type: 'transfer',
     state: 'done',
@@ -147,6 +152,20 @@ async function scenario() {
     hub.net('settings')
     const { phones, pcs } = await hub.take('settings')
     verify(phones.length === 1 && phones[0].online, 'full phone joined')
+    hub.send({
+      type: 'phone_do',
+      device_id: phones[0].id,
+      action: 'offer_file',
+      req: 'empty-download',
+      name: 'empty.txt',
+      mime: 'text/plain',
+      size: 0,
+      transfer_id: 'lab-empty-download',
+      _local_file: '/home/tester/Downloads/Tandem/empty.txt',
+    })
+    verify((await hub.take('result', (m) => m.req === 'empty-download')).ok, 'Android accepted the empty file')
+    const receipt = await hub.take('transfer', (m) => m.id === 'lab-empty-download')
+    verify(receipt.state === 'done' && receipt.size === 0, 'Android confirmed saving the empty file')
     const caps = await hub.take('capabilities', (m) => m.device_id === phones[0].id)
     verify(caps.features.photos === 'needs_permission', 'desktop sees missing Android photo permission')
     verify(
