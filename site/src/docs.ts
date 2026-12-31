@@ -5,11 +5,13 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 const menu: [string, [string, string, string][]][] = [
   ['Start', [
     ['install', 'README.md', 'Install'],
+    ['headless', 'docs/guide/headless.md', 'Linux servers'],
     ['pair', 'docs/guide/pair.md', 'Pair your phone'],
   ]],
   ['Guides', [
     ['agents', 'docs/guide/agents.md', 'Answer your agents'],
     ['terminal', 'docs/guide/terminal.md', 'Open a terminal'],
+    ['network', 'docs/guide/network.md', 'Connect PCs and phones'],
     ['share', 'docs/guide/share.md', 'Files, messages, clipboard'],
   ]],
   ['Reference', [

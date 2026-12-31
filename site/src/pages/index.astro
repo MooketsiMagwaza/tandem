@@ -20,7 +20,7 @@ const parts = [
   { id: 'phone-on-laptop', theme: 'vermilion', name: 'The phone, on your laptop' },
   { id: 'more', theme: 'cobalt', name: 'What else it does' },
   { id: 'connect', theme: 'rose', name: 'Try it with your own devices' },
-  { id: 'private', theme: 'ember', name: 'Only your two devices' },
+  { id: 'private', theme: 'ember', name: 'Only the devices you choose' },
   { id: 'install', theme: 'bone', name: 'Install' },
 ]
 const part = (id: string) => {
@@ -46,7 +46,8 @@ cd tandem/packaging/arch && makepkg -si
 systemctl --user enable --now tandemd`
 const ways = [{ name: 'Arch', text: arch }, { name: 'Ubuntu 24.04', text: ubuntu }]
 const apk = file('-arm64.apk'),
-  deb = file('.deb')
+  deb = file('.deb'),
+  headless = file('-linux-x86_64.tar.gz')
 ---
 <Page themed={parts[0].theme} title="Tandem: your laptop and phone, working as a pair" description="Your Linux laptop on your Android phone, and your phone on your laptop. Answer a coding agent from wherever you are.">
   <canvas class="tide" id="tide" aria-hidden="true"></canvas>
@@ -92,9 +93,9 @@ const apk = file('-arm64.apk'),
     <div class="in">
       <div class="two">
         <h2>The phone, on your laptop</h2>
-        <p>Answer a message or a call without picking the phone up. Send files both ways, change the music, and ring the phone when it’s under a cushion.</p>
+        <p>Open Connect for notifications, SMS, calls, photos and files. In <a href={base + 'docs/network/'}>Devices</a>, send links and messages between PCs and phones on your own network.</p>
       </div>
-      <Image class="window" src={phone} alt="The phone’s battery, music, volume and notifications in the laptop window" widths={[720, 1240, 1860]} sizes="(max-width: 760px) 92vw, 1240px" />
+      <Image class="window" src={phone} alt="Connect with notifications and controls for the phone’s music and volume" widths={[720, 1240, 1860]} sizes="(max-width: 760px) 92vw, 1240px" />
     </div>
   </section>
 
@@ -121,7 +122,7 @@ const apk = file('-arm64.apk'),
 
   <section {...part('private')}>
     <div class="in">
-      <h2>Only your two devices</h2>
+      <h2>Only the devices you choose</h2>
       <dl>
         <div><dt>In between</dt><dd>No account and no server of ours. The devices meet on your own <a href="https://tailscale.com">Tailscale</a> network, which encrypts the link.</dd></div>
         <div><dt>Off until you turn it on</dt><dd>Opening a terminal, writing back to an agent, and copying the clipboard across by itself.</dd></div>
@@ -140,6 +141,7 @@ const apk = file('-arm64.apk'),
             <p>Both carry the number {release.tag.slice(1)}. You also need <a href="https://tailscale.com/download">Tailscale</a> on both devices.</p>
             <div class="row">
               {apk && <a class="btn" href={apk}>For Android</a>}
+              {headless && <a class="btn" href={headless}>Linux server (x86-64)</a>}
               {deb && <a class="btn" href={deb}>For Debian and Ubuntu</a>}
             </div>
             <p class="small">Arch and others <a href={base + 'docs/install/'}>build it with the steps in the README</a>. <a href={release.url}>What’s new, and checksums</a>.</p>
@@ -159,6 +161,7 @@ const apk = file('-arm64.apk'),
             <a class="btn" href={base + 'docs/install/'}>All the steps, with the phone</a>
           </>
         )}
+        <p><a href={base + 'docs/headless/'}>Run Tandem on a Linux server</a></p>
       </div>
       <Image class="window" src={desktop} alt="The laptop window with the laptop’s battery on the left and the phone’s on the right" widths={[720, 1240, 1860]} sizes="(max-width: 900px) 92vw, 700px" />
     </div>

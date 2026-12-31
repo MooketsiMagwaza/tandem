@@ -180,6 +180,8 @@ async function laptop(camera: boolean) {
       video.srcObject = stream
       await video.play()
     } catch {
+      stream?.getTracks().forEach((track) => track.stop())
+      video.srcObject = null
       stream = undefined
     }
   $('.eye').hidden = !stream
