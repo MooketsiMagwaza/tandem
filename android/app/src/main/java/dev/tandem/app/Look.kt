@@ -86,6 +86,7 @@ import androidx.compose.foundation.text.KeyboardOptions
                 }
             }
         }
+        Option("Vibrate on touch","haptics")
         Section("Privacy")
         Option("Block screenshots","block",true)
         T("Applies to paired laptop data. Pairing codes are always protected.",14,p.dim)
@@ -111,9 +112,10 @@ import androidx.compose.foundation.text.KeyboardOptions
     val app = appState.current
     val p = palette.current
     app.revision
-    val value = (if (key=="block") app.look else app.prefs).getBoolean(key,initial)
+    val local = key=="block" || key=="haptics"
+    val value = (if (local) app.look else app.prefs).getBoolean(key,initial)
     Row(fill.heightIn(min=48.dp).clickable {
-        if (key=="block") {
+        if (local) {
             app.look.edit().putBoolean(key,!value).apply()
             app.revision++
         } else app.toggle(key,!value)
@@ -147,6 +149,10 @@ import androidx.compose.foundation.text.KeyboardOptions
         app.feed.seen!=null -> "Last seen "+duration(clock.current-app.feed.seen!!)+" ago"
         else -> "Offline"
     },15,p.dim)
+    val vpn = app.connectionStatus()
+    T(vpn.label,15,p.dim)
+    if (!app.feed.online && !app.feed.removed && !app.feed.refused) T(vpn.hint,14,p.dim)
+    if (vpn!=VpnStatus.LOCAL) Chip("Open VPN") { app.openVpn() }
     val mine = remember { activity.version() }
     val theirs = app.feed.laptop.str("version")
     T("Phone $mine"+if (app.feed.online) ", laptop ${theirs ?: "unknown"}" else "",15,p.dim)
@@ -167,6 +173,10 @@ import androidx.compose.foundation.text.KeyboardOptions
             "unsupported" -> T("Not on this phone",14,p.dim)
         }
     }
+    if (access && prefs.getBoolean("share:notifications",true)) {
+        Option("Allow dismissal from Connect","dismiss") { app.link.refresh() }
+        T("Closing a laptop popup always leaves the original on this phone. Enable this to clear notifications from the Connect panel.",14,p.dim)
+    }
     if (access) { Space(8); Chip("Choose which apps") { picker = true } }
     else Restricted(activity)
     Section("Alerts")
@@ -174,7 +184,14 @@ import androidx.compose.foundation.text.KeyboardOptions
         activity.requestAlerts()
         settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
     }
-    alerts.forEach { Option(it,it,true) }
+    Option("Agent and laptop alerts","alerts_enabled",true)
+    T("Connection status stays visible while connected in the background.",14,p.dim)
+    if (prefs.getBoolean("alerts_enabled",true)) {
+        Option("Alert sound and vibration","audible")
+        T("Silent by default. If enabled, Android controls sound and vibration. Alerts stay silent while Tandem is open.",14,p.dim)
+        alerts.forEach { Option(it,it,defaultAlert(it)) }
+    }
+    Chip("Android notification settings") { settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
     Option("Quiet hours","quiet")
     if (prefs.getBoolean("quiet",false)) {
         Row(fill,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -191,7 +208,7 @@ import androidx.compose.foundation.text.KeyboardOptions
     }
     if (Build.VERSION.SDK_INT>=36) {
         Section("Now Bar")
-        Option("Show agents in the Now Bar","nowbar",true) { app.signals.refresh(true) }
+        Option("Show agents in the Now Bar","nowbar",false) { app.signals.refresh(true) }
         T("Whoever needs you comes first, then the newest one at work. Pin an agent in its details to keep it there.",14,p.dim)
         if (!nm.canPostPromotedNotifications()) {
             Space(8)
@@ -199,10 +216,8 @@ import androidx.compose.foundation.text.KeyboardOptions
         }
     }
     Space(20)
-    Chip("Forget laptop") { confirm=true }
-    if (confirm) AlertDialog(onDismissRequest={ confirm=false },containerColor=p.card,title={ T("Forget laptop?",20,w=600) },
-        text={ T("This deletes the pairing on this phone. Remove the device on your laptop too.") },
-        confirmButton={ Chip("Forget",true) { app.forget() } },dismissButton={ Chip("Cancel") { confirm=false } })
+    Chip("Unpair device") { confirm=true }
+    if (confirm) UnpairDialog { confirm=false }
     if (picker) {
         val packages = remember {
             val pm = app.packageManager
@@ -257,4 +272,13 @@ import androidx.compose.foundation.text.KeyboardOptions
         Space(10)
         T("You can change all of this in Look.",14,p.dim)
     }
+}
+
+@Composable internal fun UnpairDialog(cancel: ()->Unit) {
+    val app=appState.current
+    androidx.compose.material3.AlertDialog(onDismissRequest=cancel,containerColor=palette.current.card,
+        title={ T("Unpair this device?",20,w=600) },
+        text={ T("This removes the saved pairing here and cancels transfers. Remove the device on the host to revoke its access.") },
+        confirmButton={ Chip("Unpair",true) { cancel(); app.forget() } },
+        dismissButton={ Chip("Cancel") { cancel() } })
 }

@@ -43,6 +43,18 @@ async fn pair(
         .check(&input.code)?;
     let id = auth::secret();
     let token = auth::secret();
+    if s.pairing.as_ref().is_some_and(|code| code.network_only) {
+        s.network
+            .enroll(&id, &input.name, &token, true)
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        s.pairing = None;
+        s.emit(Event::Desktop(
+            json!({"type":"network","data":{"event":"changed","paired":true}}),
+        ));
+        return Ok(Json(
+            json!({"device_id":id,"token":token,"laptop_name":metrics::hostname(),"network_only":true}),
+        ));
+    }
     s.devices.push(auth::Device {
         id: id.clone(),
         name: input.name,
@@ -55,6 +67,9 @@ async fn pair(
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
     s.pairing = None;
+    s.emit(Event::Desktop(
+        json!({"type":"network","data":{"event":"changed"}}),
+    ));
     Ok(Json(
         json!({"device_id":id,"token":token,"laptop_name":metrics::hostname()}),
     ))
@@ -86,7 +101,7 @@ async fn send(ws: &mut WebSocket, v: Value) -> Option<()> {
         .ok()?
         .ok()
 }
-async fn close(ws: &mut WebSocket, code: u16) {
+pub(crate) async fn close(ws: &mut WebSocket, code: u16) {
     let _ = timeout(
         Duration::from_secs(1),
         ws.send(Message::Close(Some(CloseFrame {
@@ -188,6 +203,9 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     let mut look = Instant::now();
     let mut topics: Vec<String> = Vec::new();
     let mut network = crate::network::Session::default();
+    // A v1 desktop may reject unfamiliar event types. Opening or querying
+    // the optional network panel opts this socket in to its live updates.
+    let mut network_events = false;
     let mut watching = Watching(shared.clone(), false);
     let mut deadline = Instant::now() + Duration::from_secs(45);
     loop {
@@ -221,7 +239,10 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                   Message::Text(t) => {
                let value=serde_json::from_str::<Value>(&t).unwrap_or_default();
                if !crate::link::valid(&value){Some(if value["req"].is_null(){error("bad_request")}else{crate::link::fail(&value["req"],"too_large")})}else{match serde_json::from_str::<Client>(&t) {
-               Ok(Client::Network{..})=>network.handle(&shared,key,&id,value),
+               Ok(Client::Network{..})=>{
+                   network_events=true;
+                   network.handle(&shared,key,&id,value)
+               },
                Ok(Client::Unknown)=>None,
         Ok(Client::PhoneDo{..}|Client::LaptopDo{..}|Client::Capabilities{..}|Client::Result{..}|Client::Transfer{..}|Client::TransferCancel{..}|Client::Call{..}|Client::Media{..}|Client::Message{..}|Client::Controls{..})=>shared.lock().unwrap().route(key,&id,value,shared.clone()),
                                       Ok(Client::Subscribe{topics:new}) => {
@@ -314,7 +335,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                               };
                               let subscribed=|key:&str|topics.iter().any(|t|t==key);
                               let s=shared.lock().unwrap();
-                              match event {#[cfg(feature="desktop")] Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
+                              match event {#[cfg(feature="desktop")] Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local" && (network_events || !matches!(v["type"].as_str(),Some("network"|"vpn")))=>Some(v),
                                   Event::Device(to,v) if to==id => Some(v),
                                   Event::Revoke(key) if key==id => None,
                                   Event::Agents => Some(s.agents(id=="local")),
@@ -468,10 +489,11 @@ fn serve(listener: TcpListener, router: Router) -> tokio::task::JoinHandle<()> {
         }
     })
 }
-async fn interfaces(router: Router, port: u16) {
+async fn interfaces(router: Router, port: u16, shared: Shared) {
     let mut active = std::collections::HashMap::<IpAddr, tokio::task::JoinHandle<()>>::new();
     loop {
         let addresses = auth::tails();
+        let detected = !addresses.is_empty();
         active.retain(|ip, job| {
             if addresses.contains(ip) && !job.is_finished() {
                 true
@@ -485,6 +507,20 @@ async fn interfaces(router: Router, port: u16) {
                 && let Ok(l) = TcpListener::bind((ip, port)).await
             {
                 active.insert(ip, serve(l, router.clone()));
+            }
+        }
+        let vpn = if !active.is_empty() {
+            "listening"
+        } else if detected {
+            "bind_failed"
+        } else {
+            "missing"
+        };
+        {
+            let mut s = shared.lock().unwrap();
+            if s.vpn != vpn {
+                s.vpn = vpn;
+                s.emit(Event::Desktop(json!({"type":"vpn","vpn":vpn})));
             }
         }
         tokio::time::sleep(Duration::from_secs(5)).await;
@@ -537,6 +573,7 @@ pub async fn run(
     };
     let s = Arc::new(Mutex::new(State {
         port,
+        vpn: if loopback { "local_only" } else { "checking" },
         network: crate::network::Network::load(dir.join("network.json"), loopback)?,
         dir,
         local,
@@ -597,7 +634,7 @@ pub async fn run(
         if !demo && !headless {
             tokio::spawn(crate::system::start(s.clone()));
         }
-        tokio::spawn(interfaces(router.clone(), port));
+        tokio::spawn(interfaces(router.clone(), port, s.clone()));
     }
     if let Ok(ipv6) = TcpListener::bind(("::1", port)).await {
         serve(ipv6, router.clone());
@@ -730,7 +767,11 @@ struct Registration(Shared, u64);
 impl Drop for Registration {
     fn drop(&mut self) {
         let mut s = self.0.lock().unwrap();
-        s.network.leave(self.1);
+        if s.network.leave(self.1) {
+            s.emit(Event::Desktop(
+                json!({"type":"network","data":{"event":"changed"}}),
+            ));
+        }
         s.link.routes.remove(&self.1);
         s.link.pending.retain(|_, (_, dest, _, _)| *dest != self.1);
         s.expire_routes();

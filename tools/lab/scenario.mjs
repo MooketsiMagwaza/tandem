@@ -36,13 +36,14 @@ async function connect(port, token, client = 'desktop') {
   if (client === 'desktop' && action === 'core')
     verify(welcome.headless === (port !== 18002), 'daemon mode on ' + port)
   return {
+    welcome,
     send,
     net,
     take,
     queue,
     roster: (n) => take('roster', (m) => m.peers.length === n),
     async code() {
-      send({ type: 'pair_start' })
+      send({ type: action === 'guest_code' ? 'pair_guest' : 'pair_start' })
       return (await take('pairing')).code
     },
     async paired() {
@@ -119,7 +120,23 @@ async function transfer(hub, phone, port, token) {
 
 async function scenario() {
   const hub = await connect(18001, tokens[0])
-  if (action === 'code') return { code: await hub.code() }
+  if (action === 'vpn') return { vpn: (await connect(18002, tokens[1])).welcome.vpn }
+  if (action === 'code' || action === 'guest_code') return { code: await hub.code() }
+  if (action === 'notifications') {
+    hub.send({ type: 'subscribe', topics: ['phone'] })
+    const caps = await hub.take('capabilities', (m) => m.features.notifications === 'on')
+    verify(caps.features.dismiss === 'off', 'notification access leaves phone dismissal off')
+    const fixture = (n) => n.title === 'TandemLab' && n.text === 'KeepInShade'
+    const snapshot = await hub.take('phone', (m) => m.notifications?.some(fixture))
+    const id = snapshot.notifications.find(fixture).id
+    for (const explicit of [false, true]) {
+      const req = explicit ? 'panel' : 'legacy'
+      hub.send({ type: 'phone_do', action: 'notification_dismiss', req, id, ...(explicit && { explicit }) })
+      const response = await hub.take('result', (m) => m.req === req)
+      verify(!response.ok && response.code === 'not_allowed', req + ' cannot dismiss without consent')
+    }
+    return { tests }
+  }
   if (action === 'mobile') {
     hub.net('open')
     const room = await hub.roster(count)
@@ -127,7 +144,26 @@ async function scenario() {
       room.peers.every((p) => p.kind === 'phone'),
       'Android guests appear as phones',
     )
-    verify((await hub.paired()).filter((p) => p.online).length === count, 'every Android guest online')
+    hub.net('settings')
+    const { phones, pcs } = await hub.take('settings')
+    verify(phones.length === 1 && phones[0].online, 'full phone joined')
+    const caps = await hub.take('capabilities', (m) => m.device_id === phones[0].id)
+    verify(caps.features.photos === 'needs_permission', 'desktop sees missing Android photo permission')
+    verify(
+      caps.features.notifications === 'needs_permission',
+      'posting notifications does not grant notification access',
+    )
+    hub.send({ type: 'phone_do', action: 'photos', req: 'denied-photos', device_id: phones[0].id })
+    const refused = await hub.take('result', (m) => m.req === 'denied-photos')
+    verify(
+      !refused.ok && refused.code === 'needs_permission',
+      'denied access is distinct from an empty gallery',
+    )
+    if (count === 2) {
+      verify(pcs.length === 1 && pcs[0].kind === 'phone' && pcs[0].online, 'messages-only phone joined')
+      hub.net('link', { id: phones[0].id, peer: pcs[0].id })
+      verify((await hub.take('settings')).links.length === 1, 'linked Android phones')
+    }
     for (const [index, peer] of room.peers.entries()) {
       hub.net('send', { to: peer.id, text: 'LabReady' })
       verify((await hub.take('result')).ok, 'hub message accepted for phone ' + (index + 1))
@@ -178,10 +214,25 @@ async function scenario() {
     const client = await connect(port, token, 'phone')
     if (port === 18102) await transfer(hub, client, port, token)
     client.net('open')
-    const { me } = await client.roster(2 + phones.length)
+    const { me } = await client.roster(1)
     phones.push({ ...client, device_id, me })
   }
   const [a, b] = phones
+  a.net('send', { to: b.me.id, text: note })
+  verify(!(await a.take('result')).ok, 'unlinked devices cannot message by known address')
+  hub.net('settings')
+  const grant = (await hub.take('settings')).pcs[0].id
+  for (const [id, peer] of [
+    [a.device_id, b.device_id],
+    [a.device_id, grant],
+    [b.device_id, grant],
+  ]) {
+    hub.net('link', { id, peer })
+    await hub.take('settings')
+  }
+  await a.roster(3)
+  await b.roster(3)
+  await pc.roster(3)
   verify(a.me.name === b.me.name && a.me.id !== b.me.id, 'duplicate display names have distinct addresses')
   a.net('send', { to: b.me.id, text: note })
   const message = await b.take('message')
@@ -198,7 +249,7 @@ async function scenario() {
   a.net('settings')
   verify((await a.take('failed')).reason === 'denied', 'phone cannot manage PC grants')
   hub.send({ type: 'forget', device_id: b.device_id })
-  await a.roster(2)
+  await a.take('roster', (m) => m.peers.length === 2 && m.peers.some((p) => p.id === guest.id))
   await a.take('result')
   a.net('send', { to: b.me.id, text: note })
   verify(!(await a.take('result')).ok, 'removed phone no longer addressable')

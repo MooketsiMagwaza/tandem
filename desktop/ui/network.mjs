@@ -70,7 +70,41 @@ export function deviceNetwork(demo, send, go) {
     notes.prepend(row)
     if (notes.children.length > 40) notes.lastChild.remove()
   }
+  function access(data) {
+    const picker = $('#net-device')
+    const previous = picker.value
+    const rows = [...(data.phones ?? []).map((d) => ({ ...d, full: true })), ...data.pcs]
+    const title = (d) => [d.name, d.kind === 'phone' ? 'Phone' : 'PC', d.id.slice(0, 8)].join(' · ')
+    $('#net-access').hidden = !rows.length || !Array.isArray(data.links)
+    picker.replaceChildren(...rows.map((d) => new Option(title(d), d.id)))
+    if (rows.some((d) => d.id === previous)) picker.value = previous
+    picker.onchange = () => {
+      const current = rows.find((d) => d.id === picker.value)
+      const list = $('#net-links')
+      list.replaceChildren()
+      if (!current) return
+      $('#net-scope').textContent = current.full
+        ? 'Full pairing · Phone controls are separate from these links.'
+        : 'Messages only · No readings, files or remote controls.'
+      for (const peer of rows.filter((d) => d !== current)) {
+        const row = element('label', '')
+        const check = document.createElement('input')
+        check.type = 'checkbox'
+        check.checked = (data.links ?? []).some((pair) => pair.includes(current.id) && pair.includes(peer.id))
+        check.onchange = () => {
+          const on = check.checked
+          check.checked = !on
+          if (command(on ? 'link' : 'unlink', { id: current.id, peer: peer.id })) check.disabled = true
+        }
+        row.append(check, element('span', title(peer)))
+        list.append(row)
+      }
+      if (rows.length === 1) list.append(element('p', 'Enroll a second device to create a link.'))
+    }
+    picker.onchange()
+  }
   function settings(data) {
+    access(data)
     const saved = $('#net-saved'),
       grants = $('#net-grants')
     saved.replaceChildren()
@@ -88,7 +122,11 @@ export function deviceNetwork(demo, send, go) {
     for (const pc of data.pcs) {
       grants.append(
         element('p', pc.name + ' · ' + pc.id.slice(0, 4) + (pc.online ? ' · Online' : ' · Offline')),
-        button('Remove PC', () => command('forget', { id: pc.id })),
+        button(pc.kind === 'phone' ? 'Remove phone' : 'Remove PC', (e) => {
+          if (e.currentTarget.textContent !== 'Confirm removal')
+            e.currentTarget.textContent = 'Confirm removal'
+          else command('forget', { id: pc.id })
+        }),
       )
     }
   }
@@ -164,12 +202,13 @@ export function deviceNetwork(demo, send, go) {
         timer = setTimeout(hideCode, Math.max(0, data.expires - Date.now()))
         break
       case 'failed':
-        if (data.reason !== 'save') clear()
+        if (!['save', 'device'].includes(data.reason)) clear()
         issue(
           {
             busy: 'Already open in another window or the network is full.',
             address: 'Enter the other PC’s Tailscale IP and port.',
             save: 'Could not save the network settings.',
+            device: 'Choose two enrolled devices.',
           }[data.reason] ?? 'Could not stay connected. Check the host, code or saved pairing.',
         )
         command('settings')

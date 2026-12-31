@@ -188,7 +188,13 @@ export function receive(state, m) {
   switch (m?.type) {
     case 'welcome':
       if (m.protocol !== 1) return false
-      Object.assign(state, { online: true, lost: null, laptop: m.laptop, away: m.away, demo: m.demo === true })
+      Object.assign(state, { online: true, vpn: m.vpn ?? null, lost: null, laptop: m.laptop, away: m.away, demo: m.demo === true })
+      break
+    case 'vpn':
+      state.vpn = m.vpn
+      break
+    case 'pair_cancelled':
+      state.pairing = null
       break
     case 'agents':
       state.agents = m.agents
@@ -223,6 +229,7 @@ export function receive(state, m) {
     case 'offline':
       Object.assign(state, {
         online: false,
+        vpn: null,
         lost: state.lost ?? Date.now(),
         pairing: null,
         terminals: [],

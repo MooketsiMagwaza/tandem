@@ -17,9 +17,20 @@ Use **Connect** in the Linux window. One row takes you to notifications, SMS, ca
 
 Each code works once, expires after ten minutes and allows five attempts. Cancel it if it was exposed. A new invite replaces the previous one. To connect again, use **Reconnect** on the guest PC. It remembers one host. Joining a different host replaces that saved connection.
 
+## Choose who can see each device
+
+Update the host first. Open **Connect → Devices → Device access** on the host and pick an enrolled device. Check the phones and PCs that should see it and exchange messages with it. A link works in both directions. Clear the checkbox to stop new messages immediately. A device with no links sees only the host when the host joins.
+
+The host saves these choices across restarts. Existing enrollments start with no links after the upgrade. Removing a device also removes its links. A replacement with the same name needs new links. Use the enrollment IDs in settings to tell devices apart. The shorter codes in the conversation change on reconnect.
+
 ## Phone to phone
 
-[Pair each Android phone](pair.md) separately with the **same** Linux host. Only pair phones you trust with the usual phone permissions. On each phone, tap the speech bubble beside the terminal button, then **Devices → Join network**. You can also turn it on under **Look → Device network**.
+Enroll each Android phone separately with the **same** Linux host, then link the two phones under **Device access**. You can mix the two access levels.
+
+- For notes and links, select **Invite a phone · Messages only**. Scan the code with Tandem. The phone opens Devices directly and joins while the app is visible. It has no access to readings, files, approvals or terminal sessions.
+- For a trusted phone that also needs host access, [pair it normally](pair.md). Tap the speech bubble beside the terminal button, then **Devices → Join network**. You can also turn it on under **Look → Device network**. Unlinking a peer leaves the phone’s separate host permissions in place.
+
+To change a phone’s access level, remove it at the host, unpair on the phone and enroll it again.
 
 The **SMS** and **Calls** shortcuts in Android Messages open your usual messaging app and dialer. They never send or dial automatically.
 
@@ -27,11 +38,11 @@ Select the other phone, write a message and tap **Send**. Touch and hold receive
 
 ## Use a headless host
 
-Start [the server](headless.md). Pair phones with `tandemd pair`. Run `tandemd network invite` once per guest PC, then enter the returned address and code on that PC. If the address is null, connect the host to Tailscale and try again. Two guests can talk through the host without a desktop session on it.
+Start [the server](headless.md). Use `tandemd setup` to enroll devices and link the two device numbers. You can also use `tandemd pair --network-only` for phones. Run `tandemd network invite` once per guest PC, then enter the returned address and code on that PC. If the address is null, connect the host to Tailscale and try again. Two guests can talk through the host without a desktop session on it.
 
 ## Privacy and leaving
 
-- Only devices that join appear in the live list. The host relays messages and can read them. Other participants see names and short identifiers. A PC invite grants access only to this list and targeted text.
+- Only devices that join appear in the live list. The host relays messages and can read them. Only linked peers and the participating host see names and short identifiers. A guest invitation grants access only to this list and targeted text.
 - **Leave** hides this PC. **Leave network** on Android also turns off joining when the phone reconnects. Close the connection to clear the in-memory conversation. No offline mailbox is kept. A send confirmation means the host queued the message for the chosen connection. It does not confirm the recipient read it.
-- On the host, **Remove PC** revokes a guest immediately. On the guest, **Forget host** deletes its saved connection. Leaving by itself keeps that pairing. Use **Look → Phone → Remove** to revoke an entire phone pairing.
+- On the host, **Remove PC** or **Remove phone** revokes a guest immediately. On the guest, **Forget host** deletes its saved connection. Leaving by itself keeps that pairing. Use **Look → Phone → Remove** to revoke an entire phone pairing.
 - The limit is 32 simultaneous participants and 4,096 UTF-8 bytes per message. Links are displayed as text. Select a fresh recipient if a device reconnects. Devices joined to different hosts cannot see one another.

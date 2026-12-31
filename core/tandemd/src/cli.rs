@@ -41,22 +41,43 @@ enum Command {
     },
     /// Sends a file to the paired phone.
     Send { file: PathBuf },
-    /// Shows a code for pairing a phone.
-    Pair,
-    /// Manage network-only PC guests on this host.
+    /// Open the interactive device and sharing menu.
+    Setup,
+    /// Show the host, VPN listener and enrolled devices without exposing credentials.
+    Doctor,
+    /// Print a one-use phone enrollment QR and a manual code.
+    Pair {
+        /// Only share device messages. No host readings, files or controls.
+        #[arg(long)]
+        network_only: bool,
+        /// Draw a wide QR with ASCII characters for light terminals.
+        #[arg(long)]
+        ascii: bool,
+    },
+    /// Invalidate the outstanding phone code.
+    CancelPair,
+    /// Enroll guests and link two devices by their IDs from network settings.
     Network {
-        #[arg(value_parser=["invite","settings","cancel","forget"])]
+        #[arg(value_parser=["invite","settings","cancel","forget","link","unlink"])]
         action: String,
+        // Base64url identifiers can start with a hyphen.
+        #[arg(allow_hyphen_values = true)]
         device_id: Option<String>,
+        #[arg(allow_hyphen_values = true)]
+        peer_id: Option<String>,
     },
     /// Lists paired phones.
     Devices,
     /// Removes a paired phone.
-    Forget { device_id: String },
+    Forget {
+        #[arg(allow_hyphen_values = true)]
+        device_id: String,
+    },
     /// Who may open a terminal on this laptop. `allow` takes the code shown on the phone.
     Terminal {
         #[arg(value_parser=["list","allow","off"])]
         action: String,
+        #[arg(allow_hyphen_values = true)]
         code_or_device: Option<String>,
     },
     /// Route approvals to connected reviewers (on), keep them local (off) or use login detection.
@@ -155,6 +176,7 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
     let hello = json!({"type":"hello","protocol":1,"client":"desktop","token":token.trim()});
     socket.send(Message::Text(hello.to_string().into())).await?;
     let mut pick = None;
+    let ascii = matches!(cmd, Command::Pair { ascii: true, .. });
     let (request, expected) = match cmd {
         Command::Bar { .. } => (Value::Null, "phone"),
         Command::Send { file } => {
@@ -167,17 +189,26 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
                 "result",
             )
         }
-        Command::Network { action, device_id } => {
+        Command::Network {
+            action,
+            device_id,
+            peer_id,
+        } => {
+            let link = matches!(action.as_str(), "link" | "unlink");
             ensure!(
-                action != "forget" || device_id.is_some(),
-                "Specify the PC id from network settings"
+                device_id.is_some() == (link || action == "forget") && peer_id.is_some() == link,
+                "Use network settings for IDs. Link and unlink take two, forget takes one."
             );
             (
-                json!({"type":"network","action":action,"id":device_id}),
+                json!({"type":"network","action":action,"id":device_id,"peer":peer_id}),
                 "network",
             )
         }
-        Command::Pair => (json!({"type":"pair_start"}), "pairing"),
+        Command::Pair { network_only, .. } => (
+            json!({"type":if network_only{"pair_guest"}else{"pair_start"}}),
+            "pairing",
+        ),
+        Command::CancelPair => (json!({"type":"pair_cancel"}), "pair_cancelled"),
         Command::Devices => (json!({"type":"devices"}), "devices"),
         Command::Forget { device_id } => {
             (json!({"type":"forget","device_id":device_id}), "devices")
@@ -222,6 +253,9 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
         }
         if v["type"] != expected {
             continue;
+        }
+        if expected == "network" && v["data"]["event"] == "failed" {
+            bail!("Network request failed ({})", v["data"]["reason"]);
         }
         if expected == "network" && v["data"]["event"] == "changed" {
             continue;
@@ -280,12 +314,26 @@ async fn query(dir: &Path, port: u16, cmd: Command) -> Result<()> {
                     );
                 }
                 let qr = qrcode::QrCode::new(v["uri"].as_str().context("No pairing URI")?)?;
-                println!(
-                    "{}\n{}  {}:{}\nExpires in 10 minutes",
+                let image = if ascii {
+                    qr.render::<char>()
+                        .dark_color('#')
+                        .light_color(' ')
+                        .module_dimensions(2, 1)
+                        .build()
+                } else {
                     qr.render::<qrcode::render::unicode::Dense1x2>()
                         .dark_color(qrcode::render::unicode::Dense1x2::Light)
                         .light_color(qrcode::render::unicode::Dense1x2::Dark)
-                        .build(),
+                        .build()
+                };
+                println!(
+                    "Tandem / {}\n{}\n{}  {}:{}\nExpires in 10 minutes. Cancel with tandemd cancel-pair.",
+                    if v["network_only"] == true {
+                        "Messages only"
+                    } else {
+                        "Full phone pairing"
+                    },
+                    image,
                     v["code"].as_str().unwrap_or_default(),
                     v["host"].as_str().unwrap_or_default(),
                     port
@@ -362,6 +410,8 @@ pub async fn run() -> Result<()> {
         return Ok(());
     }
     match args.cmd {
+        Command::Setup => crate::setup::show(&dir?, args.port, true)?,
+        Command::Doctor => crate::setup::show(&dir?, args.port, false)?,
         Command::Run {
             demo,
             loopback_only,

@@ -724,7 +724,15 @@ function sample({ S, M, H }, s, phone = false) {
 }
 function update(m) {
   if (['welcome', 'offline', 'network'].includes(m.type)) network(m)
-  if (m.type === 'network') return
+  if (m.type === 'network') {
+    if (m.data?.paired && state.pairing?.network_only) {
+      state.pairing = null
+      controls('paired')
+      go('network')
+      say('Phone enrolled · Messages only')
+    }
+    return
+  }
   if (window.__TAURI__ && (m.type === 'welcome' || m.type === 'offline'))
     window.__TAURI__.core.invoke('service_tray', {
       available: m.type === 'welcome' && m.tray === true,

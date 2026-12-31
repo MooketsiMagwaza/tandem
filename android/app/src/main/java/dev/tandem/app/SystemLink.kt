@@ -8,6 +8,7 @@ import android.net.*
 import android.os.*
 import android.service.quicksettings.TileService
 import androidx.glance.appwidget.updateAll
+import androidx.core.app.NotificationCompat
 import java.util.Calendar
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -91,7 +92,21 @@ fun Obj?.elapsed(now: Long): String {
     val end = if (str("state") in listOf("done","failed")) long("updated_at") ?: return "—" else now
     return duration(end-start)
 }
+internal fun defaultAlert(key: String) = key!=alerts[1] && key!=alerts.last()
+
+/** Keep the events in the shade even if many arrive at once, but don't buzz for each one. */
+internal class AlertSounds {
+    private var last: Long? = null
+    fun allow(enabled: Boolean, visible: Boolean, now: Long): Boolean {
+        if (!enabled || visible || last?.let { now-it<60000 }==true) return false
+        last = now
+        return true
+    }
+}
+
 class Signals(private val app: Tandem) {
+    private val sounds = AlertSounds()
+    private var statusOnline: Boolean? = null
     private val manager = app.sys<NotificationManager>()
     private val prefs = app.prefs
     private val episodes = Episodes(prefs.getStringSet("episodes",null).orEmpty().toMutableSet())
@@ -117,23 +132,31 @@ class Signals(private val app: Tandem) {
             NotificationChannel("alerts","Alerts",NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel("files","Files",NotificationManager.IMPORTANCE_LOW),
             NotificationChannel("playing","Playing on laptop",NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel("agent","Now Bar and Live Updates",NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel("agent","Now Bar and Live Updates",NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null,null)
+                enableVibration(false)
+            }
         ))
     }
     private fun note(channel: String,title: String) = Notification.Builder(app,channel)
         .setContentTitle(title).setContentIntent(open).setSmallIcon(R.drawable.orb)
         .setVisibility(Notification.VISIBILITY_SECRET)
-    fun status() = note("link","Tandem").setOngoing(true)
+    fun status() = NotificationCompat.Builder(app,"link").setContentTitle("Tandem")
+        .setContentIntent(open).setSmallIcon(R.drawable.orb).setVisibility(NotificationCompat.VISIBILITY_SECRET)
+        .setSilent(true).setOnlyAlertOnce(true).setOngoing(true)
         .setContentText(if (app.feed.online) "Connected to laptop" else "Reconnecting to laptop").build()
     private fun alert(key: String, tag: String = key,agent: Obj? = null) {
-        if (!prefs.getBoolean(key,true) || !manager.areNotificationsEnabled()) return
+        if (!prefs.getBoolean("alerts_enabled",true) || !prefs.getBoolean(key,defaultAlert(key)) || !manager.areNotificationsEnabled()) return
         if (prefs.getBoolean("quiet",false) && quiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
                 prefs.getInt("from",22),prefs.getInt("to",7))) return
-        val note = note("alerts",key).setAutoCancel(true)
+        val audible = sounds.allow(prefs.getBoolean("audible",false), app.visible, SystemClock.elapsedRealtime())
+        val note = NotificationCompat.Builder(app,"alerts").setContentTitle(key).setContentIntent(open)
+            .setSmallIcon(R.drawable.orb).setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setAutoCancel(true).setOnlyAlertOnce(true).setSilent(!audible)
         if (agent!=null) {
             // The lock screen says only that something happened, not to whom.
             note.setContentTitle(agent.str("title") ?: key).setContentText(if (key==alerts[0]) agent.str("activity") ?: key else key)
-                .setContentIntent(opens(agent)).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(note("alerts",key).build())
+                .setContentIntent(opens(agent)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(note("alerts",key).build())
         }
         manager.notify(tag,2,note.build())
     }
@@ -144,7 +167,9 @@ class Signals(private val app: Tandem) {
             val id = a.str("id") ?: continue
             val state = a.str("state")
             if (episodes.edge("ask:$id",state=="needs",state!=null && state!="needs")) alert(alerts[0],id,a)
-            if (state!="needs") manager.cancel(id,2)
+            // Cancel a resolved request only once. A completion uses the same
+            // tag and must survive subsequent snapshots of the finished agent.
+            if (prior[id]?.str("state")=="needs" && state!=null && state!="needs") manager.cancel(id,2)
             val finished = state=="done" || state=="failed"
             if (episodes.edge("end:$id",finished,state!=null && !finished) && prior[id]!=null) alert(alerts[1],id,a)
         }
@@ -182,12 +207,15 @@ class Signals(private val app: Tandem) {
     }
     fun refresh(force: Boolean=false) {
         val feed = app.feed
-        if (app.service && manager.areNotificationsEnabled()) manager.notify(1,status())
+        if (app.service && manager.areNotificationsEnabled() && statusOnline!=feed.online) {
+            manager.notify(1,status())
+            statusOnline=feed.online
+        }
         val agent = featured(feed.agents.orEmpty(),prefs.getString("pin",null))
         val state = agent.str("state")
         val key = agent.str("id")+state
         if (Build.VERSION.SDK_INT>=36 && Build.VERSION.SDK_INT_FULL>=Build.VERSION_CODES_FULL.BAKLAVA_1 && agent!=null && feed.online &&
-            app.active && prefs.getBoolean("nowbar",true) && key!=dismissed && manager.areNotificationsEnabled()) {
+            app.active && prefs.getBoolean("nowbar",false) && key!=dismissed && manager.areNotificationsEnabled()) {
             val working = feed.agents.orEmpty().count { it.str("state")=="work" }
             val started = agent.long("started_at")
             val live = note("agent",agent.str("title") ?: "Agent").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(opens(agent))

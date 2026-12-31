@@ -7,7 +7,8 @@ Times are Unix ms. Percentages are 0-100 numbers. Bytes are integers. Anything u
 QR text: `tandem://pair?host=<ip-or-name>&port=8737&code=<code>&name=<laptop name>`, URL-encoded.
 Code: 12 characters from `ABCDEFGHJKMNPQRSTVWXYZ23456789`, shown as `XXXX-XXXX-XXXX`, one use, 10 minutes, voided after 5 wrong tries.
 `POST /v1/pair` `{"code","name","kind":"phone"}` → 200 `{"device_id","token","laptop_name"}`; 403 wrong or expired; 429 too many tries.
-Tokens: 256-bit random, base64url. The service stores only SHA-256 hashes, in `$XDG_STATE_HOME/tandem/devices.json` (0600).
+Local `pair_guest` reserves a messages-only phone code. The `pairing` event and successful POST response carry `network_only: true`. The host chooses the scope from the one-use code. This token works only at `/v1/network` and its hash is in `network.json`. A fresh `pair_start` or `pair_guest` replaces the previous phone code. `pair_cancel` returns `pair_cancelled`.
+Full phone tokens are 256-bit random, base64url. The service stores only SHA-256 hashes, in `$XDG_STATE_HOME/tandem/devices.json` (0600).
 The desktop uses `$XDG_STATE_HOME/tandem/local.token` (0600), valid over loopback only.
 `GET /v1/health` → `{"ok":true,"protocol":1}`, nothing more.
 
@@ -97,6 +98,8 @@ Phone: `{"at","name","model","android","version","battery":{"level","charging","
 Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
 
 ## Tandem features
+The optional `photos_selected` flag is `on` when Android allows only selected images and `off` otherwise. In that case `photos` stays `on` so older clients can still open the selection. A denial returns `needs_permission` and an accessible empty list returns success. Clients discard the previous phone’s permissions on disconnect or device change.
+
 The phone lists what it can do now, on connect and on change: `{"type":"capabilities","features":{"notifications":"on|off|needs_permission|unsupported","messages":..,"calls":..,"photos":..,"clipboard":..,"files":..,"media":..,"volume":..,"dnd":..}}`.
 The service sends the phone the laptop's own in the same form (`clipboard`, `files`, `media`, `volume`, `lock`). Clients hide or explain anything not `on`.
 
@@ -107,7 +110,7 @@ requests. A *phone* request and `ring_phone` may carry the `device_id` they were
 What desktops get from a phone carries its `device_id` too: `result`, `capabilities`, `message`, `call`, `media`, `controls`, `transfer` and `transfer_cancel`. The service puts it there from the connection, so a phone cannot claim to be another. *laptop* requests come from phones and are carried out by the service.
 
 *phone* requests (desktop → phone), `{"type":"phone_do","req","action",...}`:
-- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id"}`
+- `notification_action` `{"id","action_id","reply":string|null}`, `notification_dismiss` `{"id","explicit":true}`. The latter requires both `features.dismiss == "on"` and `notifications == "on"`. Default to off when missing. Only an explicit user action can request this. Closing or expiring a desktop popup never forwards a dismissal.
 - `threads` `{"before","limit"}` → `[{"id","name","address","photo":Blob|null,"snippet","at","unread"}]`; `messages` `{"thread_id","before","limit"}` → `[{"id","from_me","text","at","status":"sent|sending|failed|received"}]`; `send_message` `{"address","text"}`
 - `call_log` `{"before","limit"}` → `[{"name","number","kind":"in|out|missed","at","seconds"}]`; `call` `{"do":"answer|decline|silence|hang_up"}`; `dial` `{"number"}`
 - `photos` `{"before","limit"}` → `[{"id","at","width","height","thumb":Blob}]`; `photo` `{"id"}` → `{"blob":Blob,"name"}`
@@ -133,9 +136,45 @@ Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSock
   offer and one pair of devices, and expires after an hour in which nothing moved. An empty file is a file like any other, in every direction: it is saved when it is offered, and no piece follows. The size must match before the partial file is renamed into place.
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
+### The Line (planned for 0.4)
+[Decision 9](../docs/decisions/09-the-line.md) is accepted for a future release. Current clients still clear conversations on disconnect. Text and links come first. File fields and receipts below are reserved for 0.5.
+
+The `line` capability signals protocol support only. History starts off. The service must verify explicit opt-in by the host, sender and each recipient before accepting a persistent item. Missing or uncertain consent leaves only live messaging available. The client must explain when it cannot queue a send. Recheck consent before accepting queued items. Switching off clears local history and the queue, and requests deletion of shared copies on reconnect.
+
+Apply the shortest retention period across participating devices. Options are 1, 7 or 30 days, or until deletion. The initial choice after opt-in is 7 days. Earlier expiry always wins, including after a settings change. Cap pending sends at 30 days.
+
+An item has the shape `{"id","at","from","kind":"text|link|file","text","file":{"name","size","mime"}|null,"to":{"<device_id>":{"state","code"}}}`. The sender makes the `id`, 128 random bits. `from` and the keys of `to` are device ids, or `laptop`;
+the service sets `from` from the connection, sets `at` in UTC milliseconds, and assigns the initial states. Text and link URLs are at most 16000 UTF-8 bytes. A file has null text. Other kinds have null file metadata.
+
+| State, for each device | Means |
+|---|---|
+| `waiting` | The service has it. The device is away, or has not been sent it yet |
+| `sent` | On its way |
+| `delivered` | The device has stored it. The end for text and links |
+| `saved` | A file is saved there. The end for files |
+| `failed` | With a `code`, as for [files](#blobs-and-files). It can be tried again |
+
+- `{"type":"line_put","item"}` → `{"type":"line_ok","id","seq"}`. A sender repeats it until it is answered. An `id` the service knows changes nothing and gets the same answer, so an item arrives once.
+- `{"type":"line_since","seq"}` → `{"type":"line","items":[..],"deleted":[ids],"seq","more"}`. Every change gets the next `seq`, and a device keeps the last it has stored. It asks on connect, and gets the same message for each change after that.
+  With `"reset":true` it drops its copy first: it was away for longer than deletions are remembered.
+- `{"type":"line_got","ids"}`, once stored, moves text and links to `delivered`. File offers use a separate transfer id per recipient and carry the item id in `line_id`. A saved or failed receipt updates only that recipient. If the sender no longer has the file, the state becomes `failed` with code `lost`.
+- `{"type":"line_delete","ids"}` from the sender or a recipient removes the content from the service at once. The id alone is remembered for 30 days, so a device that was away removes its copy too. Items that are too old go the same way, by the laptop's clock.
+
+Keep at most 1,000 items and 5 MB of text. Evict the oldest first. A forgotten phone leaves every `to`. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
+`chat_text` works as before and nothing is kept.
+
+Only the sender and intended recipients can read or delete an item. Acknowledgements from other devices have no effect. A repeated id must match the original sender and content.
+Deletion wins over retries. A phone offline for 30 days must discard stale pending sends before a full sync. A forgotten phone loses access immediately.
+Its offline copy can only be erased when the app learns of revocation or its retention timer expires. File bytes follow the existing transfer rules and are never queued in the Line.
+The desktop caches the list in memory only. Each page must fit the existing frame limit.
+
 ### Limits
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
 Notification, message, call and clipboard contents are never logged or saved by the service.
+
+## Listener status
+
+`welcome.vpn` and subsequent local `vpn` events report `checking`, `local_only`, `missing`, `bind_failed` or `listening`. Listening means the host bound a socket on an active Tailscale address. Other devices can still be unreachable. A desktop opts in to unsolicited `vpn` and `network` events by sending a network request, usually `settings` after welcome.
 
 ## Device network
 
@@ -146,11 +185,12 @@ This optional v1 extension uses a `network` envelope on the authenticated WebSoc
 | `open` | Join the local host. `roster` carries `me` and `peers`, each with a random connection `id`, a display `name` and `kind` of `pc` or `phone`. Roster updates replace the entire list. |
 | `send` | `to` is the active recipient id. `text` must contain 1–4096 UTF-8 bytes and some non-whitespace. The host constructs `message` with authenticated `from` and `text`. `result.ok` confirms acceptance into the bounded queue. Send one at a time. |
 | `leave` | Stop participation. Receive `left` and clear local messages. Disconnect has the same effect. |
-| `settings` | Local desktop only. `settings` lists `pcs` with grant ids, names and online flags, and the optional `saved` address. A `changed` event prompts a refresh. |
+| `settings` | Local desktop only. `settings` lists `phones` (full pairings), `pcs` (all guest grants, including messages-only phones), `links` (enrollment ID pairs) and optional `saved` address. Rows have `id`, `kind`, `name` and `online` (joined). A `changed` event prompts a refresh. |
+| `link`, `unlink` | Local desktop only. Send distinct enrollment IDs `id` and `peer`. Both peers receive new rosters. The host checks the same bidirectional link on every delivery. Only the host is implicitly linked. Existing settings without links start empty. |
 | `invite`, `cancel` | Local desktop only. Generate or invalidate a single-use PC code. `invite` includes `code`, `address` and `expires` in Unix milliseconds. |
 | `join` | Local desktop only. Supply a numeric Tailscale `address` with port and a `code`, or omit both to reuse a saved grant. Replaces membership for this window. |
-| `forget` | Local desktop only. Revoke the PC with grant `id`, or delete the outbound credential if omitted. |
+| `forget` | Local desktop only. Revoke the guest with grant `id`, or delete the outbound credential if omitted. |
 
 A `failed` event reports a failed connection or operation. No fallback to the selected phone occurs. A host permits up to 32 participants. An opted-in phone keeps its existing phone permissions separate from this channel.
 
-PC services connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.
+PC services and messages-only phones connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. A messages-only phone always uses its token. The host assigns the stored device kind. Invalid credentials close with 4401 and live removal with 4403. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.

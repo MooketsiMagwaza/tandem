@@ -77,11 +77,24 @@ Type `/voice` and press Enter in a Tandem terminal to dictate on Android. Check 
 
 ## Connect PCs and phones
 
-Open **Connect** for notifications, SMS, calls, photos, messages and files. Choose **Devices** to send a link or message to another Linux PC or Android phone. Invite a PC with a one-time code, or pair two phones with the same host. A [headless server](docs/guide/headless.md) can host the network. [Set up device links](docs/guide/network.md).
+Open **Connect** for notifications, SMS, calls, photos, messages and files. Choose **Devices** to send a link or message to another Linux PC or Android phone. Invite a PC or phone with a one-time code. Choose **Messages only** for restricted phone access. Under **Device access**, link the devices that should see each other. Use `tandemd setup` over SSH for the same choices. A [headless server](docs/guide/headless.md) can host the network. [Set up device links](docs/guide/network.md).
 
 | Connect on Linux | Devices on Android |
 |---|---|
 | <img src="docs/images/desktop-devices.png" width="700" alt="Choosing a phone or PC in Connect"> | <img src="docs/images/phone-devices.png" width="210" alt="Sending a link from one phone to another"> |
+
+<details>
+<summary>See enrollment, device access and Android permissions</summary>
+
+| Choose which devices can exchange messages | Enroll a phone |
+|---|---|
+| <img src="docs/images/desktop-access.png" width="700" alt="Host settings linking a Pixel to a Galaxy phone"> | <img src="docs/images/phone-pairing.png" width="210" alt="Android enrollment with VPN status and Scan QR button"> |
+
+When a tab is locked, open it to see which [permission or sharing setting](docs/guide/share.md) is missing.
+
+<img src="docs/images/desktop-permissions.png" width="700" alt="The SMS tab shows where to allow access in Android settings">
+
+</details>
 
 <details>
 <summary>See SMS, calls and file transfers</summary>

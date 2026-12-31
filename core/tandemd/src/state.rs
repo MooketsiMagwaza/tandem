@@ -44,6 +44,7 @@ pub struct State {
     pub port: u16,
     pub demo: bool,
     pub headless: bool,
+    pub vpn: &'static str,
     pub local: [u8; 32],
     pub devices: Vec<Device>,
     pub pairing: Option<Code>,
@@ -122,7 +123,7 @@ impl State {
         json!({"type":"away","mode":self.mode,"active":self.active()})
     }
     pub fn welcome(&self) -> Value {
-        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo,"headless":self.headless})
+        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo,"headless":self.headless,"vpn":self.vpn})
     }
     pub fn online(&self, id: &str) -> bool {
         self.connections.contains_key(id)
@@ -412,8 +413,11 @@ impl State {
                     return Some(error("offline"));
                 }
             }
-            PairStart => {
-                let (code, msg) = Code::start(self.port);
+            PairStart | PairGuest => {
+                let limited = matches!(msg, PairGuest);
+                let (mut code, mut msg) = Code::start(self.port);
+                code.network_only = limited;
+                msg["network_only"] = json!(code.network_only);
                 self.pairing = Some(code);
                 return Some(msg);
             }
@@ -426,7 +430,10 @@ impl State {
                 self.terms.remove(&id.parse().ok()?);
                 return Some(self.terminals());
             }
-            PairCancel => self.pairing = None,
+            PairCancel => {
+                self.pairing = None;
+                return Some(json!({"type":"pair_cancelled"}));
+            }
             Devices => return Some(self.device_list()),
             Forget { device_id } => {
                 let Some(index) = self.devices.iter().position(|d| d.id == device_id) else {
@@ -444,6 +451,9 @@ impl State {
                 self.connections.remove(&device_id);
                 self.left(&device_id);
                 self.network.revoke(&device_id);
+                self.emit(Event::Desktop(
+                    json!({"type":"network","data":{"event":"changed"}}),
+                ));
                 self.emit(Event::Revoke(device_id));
                 self.emit(Event::Phone);
                 return self.handle(id, can, Devices);

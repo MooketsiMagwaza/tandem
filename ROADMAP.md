@@ -91,9 +91,13 @@ The part that carries what you put in. One list of everything you sent between y
 - [ ] Text and links, sent on one device and there on the others
 - [ ] Waiting, sent, delivered, saved or failed, for each device
 - [ ] What is sent while a device is away waits, and arrives once
-- [ ] Search, delete everywhere, and gone after 7 days unless you choose otherwise
-- [ ] Kept encrypted on the phone. On the laptop only your own user can read it. The security page says what is kept
+- [x] [Privacy design approved](docs/decisions/09-the-line.md)
+- [ ] Keep memory-only messaging as the default. Require opt-in for history and queues
+- [ ] Search, delete everywhere and apply per-device retention settings, initially 7 days after opt-in
+- [ ] Encrypt history on Android and offer encrypted storage on Linux, including headless servers
 - [ ] Copied text joins only when you send it yourself, because it can be a password
+
+End-to-end encryption is a separate future milestone. The host can read relayed messages.
 
 ## 0.5 Eyelet: photos, videos and files
 

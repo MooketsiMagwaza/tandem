@@ -7,9 +7,9 @@ Tandem can read notifications, approve commands and open a shell. This page says
 | Who | Can |
 |---|---|
 | You, logged in on the laptop | Everything |
-| A paired phone | See readings and sessions, send files and use the features you left on. Reading conversations is on, replying is off, and both are set on the laptop |
+| A fully paired phone | See readings and sessions, send files and use the features you left on. Reading conversations is on, replying is off, and both are set on the laptop |
 | A paired phone allowed a terminal | Anything your laptop user can do |
-| A PC invited to the device network | See participating device names and send targeted messages and links while connected |
+| A guest PC or messages-only phone | See the participating host and linked device names and send targeted messages and links while connected |
 | Others on your Tailscale network | Reach the port and ask whether it is alive. Anything more needs a token |
 | Everyone else | Not reach it. The service listens on loopback and Tailscale addresses only |
 
@@ -40,9 +40,9 @@ The conversation uses the Files permission. Text goes directly to the paired dev
 
 ## Device network permissions
 
-Use a [PC invitation](guide/network.md) only with people you trust to see the names of devices in the network. It cannot authorize phone controls, file access, approvals or a terminal. A phone must already be paired with the host, which gives the regular phone permissions above. Network participation is off by default.
+A [guest invitation](guide/network.md) for a PC or a messages-only phone cannot authorize phone controls, file access, approvals or a terminal. A fully paired phone can separately opt in to the network. A messages-only phone joins when opened unless it has left. The host sees all enrollments. Guests and phones see the participating host and only the peers the host explicitly links to them. The host checks both the roster and each delivery. Unlinking prevents further sends and leaves already received text in memory until disconnect.
 
-Each connection to the host is protected by Tailscale. **The host can read relayed messages.** Messages stay in memory, with up to 40 displayed per client. The service stores guest credential hashes and one optional outbound host address and token in private `network.json`. Protect that file like `local.token`. Removing the PC at the host revokes the grant even if the guest kept a copy.
+Each connection to the host is protected by Tailscale. **The host can read relayed messages.** Messages stay in memory, with up to 40 displayed per client. The service stores guest names, IDs, links, credential hashes and one optional outbound host address and token in private `network.json`. Protect that file like `local.token`. Removing the guest at the host revokes the grant even if the guest kept a copy.
 
 ## The connection on the website
 
@@ -67,6 +67,20 @@ The website can connect two browsers to show the idea. It has nothing to do with
 Session titles, commands, conversations, notifications, messages and clipboard contents are kept in memory only and are never logged. Email addresses in
 usage records are dropped where they are read.
 
+## Planned history for 0.4
+
+The current build has no Line history. [Decision 9](decisions/09-the-line.md) keeps memory-only messaging as the default on new and upgraded devices. Persistent messages and offline delivery require explicit consent from the host, sender and recipients.
+
+| Record | Storage after opt-in | Limit |
+|---|---|---|
+| Sent text, links, device ids, timestamps and receipts | Service state directory with user-only permissions and optional encryption, Android storage encrypted with a Keystore-backed key | Shortest participating limit, initially seven days. Evict the oldest first at 1,000 items or 5 MB of text |
+| Deletion ids and sync sequence numbers | Service state directory, without message content | 30 days |
+| Outgoing queue | Same protections as history | Until accepted, deleted or expired, at most 30 days |
+
+Switching back to memory only clears local history and pending sends and requests deletion of shared copies at the next connection. Offline devices apply deletions on sync and enforce their own expiry while away. A saved download remains on disk.
+
+The Linux encryption option includes headless servers. When a key is unavailable, storage stays locked and writes stop. The service can read messages during delivery. End-to-end encryption is future work. Clipboard contents, notifications, SMS and agent conversations stay outside automatic history. Message content never belongs in logs.
+
 ## Known limits
 
 - Somebody holding your unlocked phone can see what Tandem shows. Approving and the terminal still need your fingerprint or screen lock. Sending a message to an agent does
@@ -74,7 +88,7 @@ usage records are dropped where they are read.
 - A process running as you on the laptop is not kept out. It has your permissions already.
 - A build made without the release key is signed with a debug key. That is for your own phone, never for a download.
 - With notification access, the phone forwards notifications from every app unless you switch some off. Android hides some sensitive text by itself. Tandem
-  does not guess what else is private, so go through the list of apps.
+  does not guess what else is private, so go through the list of apps. Notification mirroring alone cannot clear the original on Android. **Allow dismissal from Connect** is off by default. With it enabled, a trusted desktop can clear mirrored notifications. A notification’s own reply, archive or mark-read actions can still change it.
 - No outside review has been done.
 
 ## Reporting a problem

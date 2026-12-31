@@ -84,17 +84,18 @@ export function settings(state, demo, send, look, home) {
   let canvasOK = false
   let beforePair = new Set(), pairing = false,
     lastDevices
-  function pair() {
+  function pair(limited = false) {
     if (!state.online) return say('Service offline')
     $('#home').classList.add('pairing')
     if (!state.pairing) {
       beforePair = new Set(state.devices?.map((d) => d.id))
-      send('pair_start')
+      send(limited ? 'pair_guest' : 'pair_start')
     }
     home('home')
     $('#home').scrollTop = 0
   }
-  $('#pairb').onclick = pair
+  $('#pairb').onclick = () => pair()
+  $('#pair-first-limited').onclick = $('#pair-limited').onclick = $('#net-phone').onclick = () => pair(true)
   $('#pair').onclick = () => {
     if (!state.pairing) return pair()
     if (send('pair_cancel')) {
@@ -114,11 +115,13 @@ export function settings(state, demo, send, look, home) {
     $('#pair').textContent = p ? 'Cancel' : 'Get a code'
     // Without Tailscale nothing can reach this laptop, so a code would only waste the person's time.
     const blocked = p?.tailscale === false
-    $('.pair h2').textContent = blocked ? 'Turn on Tailscale first' : 'Pair a phone'
+    $('#pair-first-limited').hidden = demo || !!p
+    $('#pair-first-limited').disabled = $('#pair-limited').disabled = $('#net-phone').disabled = demo || !state.online || !!p
+    $('.pair h2').textContent = blocked ? 'Turn on Tailscale first' : p?.network_only ? 'Messages only' : 'Pair a phone'
     $('.pair h2 + p').textContent = blocked
       ? 'Phone and laptop find each other through Tailscale. Turn it on here, then try again.'
       : p
-        ? 'Scan with Tandem or type the code'
+        ? p.network_only ? 'No readings, files or remote controls. Scan or enter the code.' : 'Full pairing · Scan with Tandem or type the code'
         : 'You will need Tandem on the phone, and Tailscale on both'
     $('#code').hidden = $('#expiry').hidden = blocked || !p
     if (blocked) $('#qr').hidden = true
@@ -172,6 +175,17 @@ export function settings(state, demo, send, look, home) {
       : state.online
         ? (state.laptop?.name ?? 'This laptop') + ' · Connected'
         : 'Service offline · tandemd run'
+    const vpn = {
+      listening: 'This PC is listening on Tailscale.',
+      missing: 'No active Tailscale address on this PC. Check tailscale status.',
+      bind_failed: 'Tailscale address detected. Tandem could not open its port.',
+      local_only: 'This service accepts local connections only.',
+      checking: 'Checking the Tailscale interface…',
+    }[state.vpn]
+    for (const id of ['#net-vpn', '#host-vpn']) {
+      $(id).hidden = demo || !state.online || !vpn
+      $(id).textContent = vpn || ''
+    }
     const seen = state.phone?.online && state.phone.phone
     const v = versions({ online: state.online, version: state.laptop?.version }, { online: !!seen, version: seen?.version })
     $('#versions').textContent = v.text
@@ -237,7 +251,7 @@ export function settings(state, demo, send, look, home) {
     if (type === 'devices' && !devices.some((d) => d.kind === 'phone')) state.phone = null
     const phone = state.phone
     const paired = demo || devices.some((d) => d.kind === 'phone') || state.devices == null
-    if (type === 'devices' && paired && state.pairing && devices.some((d) => d.kind === 'phone' && !beforePair.has(d.id))) {
+    if (type === 'devices' && paired && state.pairing && !state.pairing.network_only && devices.some((d) => d.kind === 'phone' && !beforePair.has(d.id))) {
       send('pair_cancel')
       state.pairing = null
     }
@@ -253,7 +267,7 @@ export function settings(state, demo, send, look, home) {
         ? ', live'
         : phone?.seen_at
           ? ', last seen ' + ago(phone.seen_at) + ' ago'
-          : ', offline')
+          : state.vpn === 'missing' ? ', offline · Check Tailscale here' : ', offline')
     $('#ring').disabled = !phone?.online || !state.online
     $('#ring').hidden = demo
     $('#ringholder').hidden = true
