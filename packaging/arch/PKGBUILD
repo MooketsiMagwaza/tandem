@@ -20,9 +20,20 @@ install=tandem.install
 source=('git+https://github.com/MooketsiMagwaza/tandem.git')
 sha256sums=(SKIP)
 
+# Arch compares the suffix after the patch number. Keep the existing _rc
+# packages upgradeable by sorting the final build after every candidate.
+_tandem_version() {
+    case "$1" in
+        *-rc.*) printf '%s' "${1/-/_}" ;;
+        *) printf '%s_stable' "$1" ;;
+    esac
+}
+
 pkgver() {
     cd tandem
-    printf '%s.r%s.g%s' "$(sed -n 's/^version *= *"\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1 | tr - _)" \
+    local version
+    version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1)
+    printf '%s.r%s.g%s' "$(_tandem_version "$version")" \
         "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 build() {
