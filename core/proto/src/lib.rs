@@ -65,6 +65,7 @@ pub enum Client {
         session: String,
     },
     PairStart,
+    PairGuest,
     PairCancel,
     Devices,
     Forget {

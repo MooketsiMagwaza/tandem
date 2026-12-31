@@ -81,7 +81,7 @@ hw.lcd.height=1320
 hw.ramSize=1024
 hw.keyboard=yes
 hw.gpu.enabled=yes
-hw.camera.back=none
+hw.camera.back=emulated
 hw.camera.front=none
 hw.gps=no
 hw.audioInput=no
@@ -146,8 +146,25 @@ tag.id=default
         if "Success" not in result:
             raise RuntimeError("APK install failed: " + result[:160])
         phone.shell("pm grant dev.tandem.app android.permission.POST_NOTIFICATIONS")
+        if n == 1:
+            phone.shell("pm grant dev.tandem.app android.permission.CAMERA")
         phone.launch()
         phone.find("Pairing code")
+        if n == 1:
+            phone.tap("Scan QR")
+            phone.find("Camera preview for a Tandem pairing code")
+            # Read accessible layout bounds only. The camera screen blocks screenshots.
+            raw = phone.call("exec-out", "uiautomator", "dump", "/dev/tty", timeout=25)
+            tree = ET.fromstring(raw[raw.index("<?xml"):raw.index("</hierarchy>") + 12])
+            box = tree.find(".//node[@content-desc='Camera preview for a Tandem pairing code']")
+            if box is None:
+                raise RuntimeError("Scanner closed unexpectedly")
+            left, top, right, bottom = map(int, re.findall(r"\d+", box.get("bounds")))
+            if abs(right - left - (bottom - top)) > 1 or not (0 < left < right < 540 and 0 < top < bottom < 1320):
+                raise RuntimeError(f"Scanner must be an inset square, got {box.get('bounds')}")
+            print("PASS inline Android scanner", box.get("bounds"))
+            phone.tap("Close")
+            phone.find("Pairing code")
         return phone
 
     @staticmethod
@@ -224,7 +241,7 @@ class Phone:
         # Use stdin, never put the short-lived code on the host process command line.
         self.call("shell", data=f"input text {text}\ninput keyevent KEYCODE_ESCAPE\n".encode())
 
-    def pair(self, code):
+    def pair(self, code, limited=False):
         self.tap("Tailscale IP or .ts.net name")
         self.type_text("127.0.0.1")
         self.tap("Pairing code")
@@ -232,9 +249,12 @@ class Phone:
         self.shell("input swipe 480 1000 480 250 280")
         self.tap("Pair")
         time.sleep(3)
-        self.launch(messages=True)
-        self.tap("Devices")
-        self.tap("Join network")
+        if limited:
+            self.find("Messages only", prefix=True)
+        else:
+            self.launch(messages=True)
+            self.tap("Devices")
+            self.tap("Join network")
         self.find("Connected")
 
     def message(self, text):

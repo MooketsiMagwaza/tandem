@@ -97,25 +97,34 @@ internal class DeviceNetwork(private val send: (Obj)->Boolean) {
     val p=palette.current
     val net=if (app.demo) remember { demoNetwork() } else app.network
     app.revision
-    val on=app.demo || app.prefs.getBoolean("network",false)
+    val on=app.demo || app.prefs.getBoolean("network",app.limited)
+    var confirming by remember { mutableStateOf(false) }
+    if (confirming) UnpairDialog { confirming=false }
     Column(Modifier.fillMaxSize().background(p.bg).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Row(fill,verticalAlignment=Alignment.CenterVertically) {
             T("Devices",32,p.ink,600,Modifier.weight(1f),ls=-0.035f)
-            Chip("Messages") { back() }
+            if (app.limited) Chip("Unpair") { confirming=true } else Chip("Messages") { back() }
+        }
+        if (app.limited) {
+            T("Messages only · "+app.prefs.getString("name","Host"),16,p.ink,600)
+            T("Only devices linked by the host appear here. No readings, files or controls.",14,p.dim)
         }
         Column(fill.panel(p.field,28).padding(20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             T(if (app.demo) "Demo network" else if (net.me!=null) "Connected" else "Device network",22,p.fink,600)
             T(net.me?.let { "This phone · "+it.id.take(4)+"   /   "+net.peers.size+" online" }
-                ?: "Share your name with other devices on this host to exchange messages and links.",15,p.fink)
+                ?: "Exchange messages and links with devices the host has linked to you.",15,p.fink)
         }
         if (!app.demo) Chip(if (on) "Leave network" else "Join network",on) {
             app.toggle("network",!on)
-            net.open(!on)
+            if (app.limited) app.reconcile() else net.open(!on)
         }
-        if (!app.feed.online) T("Waiting for your host",15,p.dim)
+        if (on && !app.feed.online) {
+            T(if (app.feed.removed) "Removed by host. Unpair to enroll again." else app.connectionStatus().hint,15,p.dim)
+            if (!app.feed.removed) Chip("Retry") { app.retryNow() }
+        }
         if (on && net.me!=null) {
-            if (net.peers.isEmpty()) T("Join from another phone or PC on the same host.",15,p.dim)
+            if (net.peers.isEmpty()) T("Ask the host to link your devices, then join on both.",15,p.dim)
             else T("Send to",15,p.dim,600)
             FlowRow(fill,horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 net.peers.forEach { peer ->

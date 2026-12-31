@@ -274,15 +274,21 @@ def main():
         guests[1].command("down", "DOWN")
         if health(18102) or not health(18103):
             raise RuntimeError("VPN isolation failed")
+        for _ in range(14):
+            if scenario("vpn")["vpn"] == "missing":
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("Desktop did not detect VPN going down")
         guests[1].command("up", "UP")
-        for _ in range(4):
-            if health(18102):
+        for _ in range(14):
+            if health(18102) and scenario("vpn")["vpn"] == "listening":
                 break
             time.sleep(0.5)
         else:
             raise RuntimeError("VPN did not recover")
         record(
-            {"tests": ["two independent VPN paths", "no direct fallback with VPN down", "VPN restored"]}
+            {"tests": ["two independent VPN paths", "no direct fallback with VPN down", "desktop detects VPN down and restored"]}
         )
         record(scenario("core"))
         tokens[0] = guests[0].command("restart", "READY ")
@@ -294,7 +300,9 @@ def main():
             phones = []
             for n in range(1, args.phones + 1):
                 phone = suite.boot(n)
-                phone.pair(scenario("code")["code"])
+                if n == 1:
+                    tests.append("Android scanner stays in an inset square and closes to the form")
+                phone.pair(scenario("guest_code" if n == 2 else "code")["code"], limited=n == 2)
                 phones.append(phone)
                 print("Paired Android", n, "and joined device network")
             record(scenario("mobile", args.phones))

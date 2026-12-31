@@ -109,7 +109,12 @@ fun restore(raw: String?,now: Long): Feed? {
         Arrangement.spacedBy(12.dp),Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
             T(feed.status(now,name).replaceFirstChar(Char::uppercase),15,p.ink,600,lines=2,h=1.3f)
-            T(if (feed.removed) "Forget it under Look, then pair again" else feed.seen?.let { "Last readings "+ago(now-it) } ?: if (stage==Stage.Offline) "Is it on, with Tailscale running on both?" else "This takes a moment",14,p.dim,lines=2,h=1.35f)
+            T(when {
+                feed.removed -> "Unpair in Look, then pair again"
+                feed.refused -> "Check this phone’s pairing on the host."
+                stage==Stage.Offline && !app.demo -> app.connectionStatus().hint
+                else -> feed.seen?.let { "Last readings "+ago(now-it) } ?: "This takes a moment"
+            },14,p.dim,lines=3,h=1.35f)
         }
         if (feed.removed) Unit
         else if (stage==Stage.Offline) Chip("Retry") { app.buzz(8); app.retryNow() }

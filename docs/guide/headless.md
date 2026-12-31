@@ -27,6 +27,12 @@ tandemd run --headless
 
 The server build defaults to headless mode even with plain `tandemd run`. A desktop build needs the flag. The same Android app works with both. The app calls the host the laptop.
 
+## Set up over SSH
+
+In a second session run `tandemd setup`. The menu shows the listening address status, enrollment scope and links for each device. Press **m** for a messages-only phone, **p** for a full pairing or **i** for a guest PC. Keep the terminal private until the code is used or cancelled. Press Enter to refresh. Press **l** and choose two device numbers to let them see each other. Use **u** to unlink or **x** to revoke an enrollment. Press **q** to leave the service running.
+
+Use `tandemd doctor` for a one-time summary without codes or tokens. Set `NO_COLOR=1` for plain output. A listening VPN interface only describes this host. Check the other device separately.
+
 ## Pair from a second SSH session
 
 ```sh
@@ -37,7 +43,9 @@ tandemd pair
 
 Check that `welcome.headless` is true. Scan the QR with the Android app, or enter the Tailscale address, port and one-use code. If no Tailscale address is available, connect Tailscale and generate another code. Keep the QR private. It expires in ten minutes. Check `tandemd devices` and revoke a device with `tandemd forget DEVICE_ID`.
 
-## Choose what the phone can do
+For a phone that only needs the device network, run `tandemd pair --network-only`. Add `--ascii` for a wide QR made of spaces and # characters on a light background. Widen the terminal if it wraps, or type the manual code. Use `tandemd cancel-pair` to invalidate a phone code. PC invitations have their own `tandemd network cancel` command.
+
+## Choose what a fully paired phone can do
 
 - Use `tandemd sharing off` to hide agent conversations and approvals. The initial setting is `read`. Choose `reply` only if the phone should send input to your agents.
 - Review `tandemd hooks print` before using `tandemd hooks install` for Claude Code. Put the binary on the agent's PATH. Run `tandemd away on` to forward requests even when you are logged in over SSH. Auto keeps prompts local on a headless machine. Use `tandemd away off` to stop forwarding. Explicit choices survive restarts.
@@ -64,4 +72,4 @@ Remove any hooks with `tandemd hooks remove` while the binary is still installed
 
 ## Host a device network
 
-Pair each phone separately. Run `tandemd network invite` for each PC. The Linux service can relay targeted messages and links without a desktop session. Follow the [device network guide](network.md) to join and remove guests.
+Pair each phone separately. Run `tandemd network invite` for each PC. Run `tandemd network settings` for enrollment IDs and `tandemd network link ID PEER_ID` to allow two devices to communicate. Replace `link` with `unlink` to withdraw access. Use `tandemd network forget ID` to revoke a messages-only guest. The Linux service can relay targeted messages and links without a desktop session. Follow the [device network guide](network.md) to join and remove guests.

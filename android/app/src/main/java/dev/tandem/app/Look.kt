@@ -147,6 +147,10 @@ import androidx.compose.foundation.text.KeyboardOptions
         app.feed.seen!=null -> "Last seen "+duration(clock.current-app.feed.seen!!)+" ago"
         else -> "Offline"
     },15,p.dim)
+    val vpn = app.connectionStatus()
+    T(vpn.label,15,p.dim)
+    if (!app.feed.online && !app.feed.removed && !app.feed.refused) T(vpn.hint,14,p.dim)
+    if (vpn!=VpnStatus.LOCAL) Chip("Open VPN") { app.openVpn() }
     val mine = remember { activity.version() }
     val theirs = app.feed.laptop.str("version")
     T("Phone $mine"+if (app.feed.online) ", laptop ${theirs ?: "unknown"}" else "",15,p.dim)
@@ -199,10 +203,8 @@ import androidx.compose.foundation.text.KeyboardOptions
         }
     }
     Space(20)
-    Chip("Forget laptop") { confirm=true }
-    if (confirm) AlertDialog(onDismissRequest={ confirm=false },containerColor=p.card,title={ T("Forget laptop?",20,w=600) },
-        text={ T("This deletes the pairing on this phone. Remove the device on your laptop too.") },
-        confirmButton={ Chip("Forget",true) { app.forget() } },dismissButton={ Chip("Cancel") { confirm=false } })
+    Chip("Unpair device") { confirm=true }
+    if (confirm) UnpairDialog { confirm=false }
     if (picker) {
         val packages = remember {
             val pm = app.packageManager
@@ -257,4 +259,13 @@ import androidx.compose.foundation.text.KeyboardOptions
         Space(10)
         T("You can change all of this in Look.",14,p.dim)
     }
+}
+
+@Composable internal fun UnpairDialog(cancel: ()->Unit) {
+    val app=appState.current
+    androidx.compose.material3.AlertDialog(onDismissRequest=cancel,containerColor=palette.current.card,
+        title={ T("Unpair this device?",20,w=600) },
+        text={ T("This removes the saved pairing here and cancels transfers. Remove the device on the host to revoke its access.") },
+        confirmButton={ Chip("Unpair",true) { cancel(); app.forget() } },
+        dismissButton={ Chip("Cancel") { cancel() } })
 }

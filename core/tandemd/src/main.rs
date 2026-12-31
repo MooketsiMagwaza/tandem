@@ -15,6 +15,7 @@ mod network;
 mod popup;
 mod process;
 mod server;
+mod setup;
 mod state;
 #[cfg(feature = "desktop")]
 mod system;

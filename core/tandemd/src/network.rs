@@ -1,4 +1,4 @@
-//! A network is a room on one daemon. PC guests have no route to the phone or
+//! A network is a room on one daemon. Messages-only guests have no route to the phone or
 //! desktop command dispatcher. Public addresses are random, per connection.
 use crate::{auth, metrics, state::Shared};
 use axum::{
@@ -12,13 +12,20 @@ use axum::{
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::SocketAddr,
+    path::PathBuf,
+    time::Duration,
+};
 use subtle::ConstantTimeEq;
 use tokio::{sync::mpsc, time::timeout};
 use tokio_tungstenite::tungstenite::{Message as Wire, protocol::WebSocketConfig};
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Grant {
+    #[serde(default)]
+    phone: bool,
     id: String,
     name: String,
     hash: [u8; 32],
@@ -28,8 +35,10 @@ struct Saved {
     address: SocketAddr,
     token: String,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Settings {
+    #[serde(default)]
+    links: BTreeSet<[String; 2]>,
     grants: Vec<Grant>,
     saved: Option<Saved>,
 }
@@ -69,6 +78,14 @@ fn pc() -> String {
     name(&metrics::hostname().unwrap_or_else(|| "PC".into()))
 }
 
+fn pair(a: &str, b: &str) -> [String; 2] {
+    if a < b {
+        [a.to_owned(), b.to_owned()]
+    } else {
+        [b.to_owned(), a.to_owned()]
+    }
+}
+
 struct Member {
     account: String,
     peer: Peer,
@@ -97,23 +114,61 @@ impl Network {
         })
     }
     fn save(&mut self, grants: Vec<Grant>, saved: Option<Saved>) -> anyhow::Result<()> {
-        let next = Settings { grants, saved };
+        let next = Settings {
+            grants,
+            saved,
+            links: self.settings.links.clone(),
+        };
+        self.persist(next)
+    }
+    fn persist(&mut self, next: Settings) -> anyhow::Result<()> {
         auth::save(&self.path, &serde_json::to_vec(&next)?)?;
         self.settings = next;
         Ok(())
     }
-    fn admin(&self) -> Value {
+    pub fn enroll(
+        &mut self,
+        id: &str,
+        label: &str,
+        token: &str,
+        phone: bool,
+    ) -> anyhow::Result<()> {
+        let label = name(label);
+        anyhow::ensure!(
+            !label.is_empty() && self.settings.grants.len() < 32,
+            "Enrollment unavailable"
+        );
+        let mut next = self.settings.clone();
+        next.grants.push(Grant {
+            phone,
+            id: id.into(),
+            name: label,
+            hash: auth::hash(token),
+        });
+        self.persist(next)
+    }
+    fn linked(&self, a: &str, b: &str) -> bool {
+        a == "local" || b == "local" || self.settings.links.contains(&pair(a, b))
+    }
+    fn admin(&self, phones: &[auth::Device]) -> Value {
         let grants: Vec<_> = self
             .settings
             .grants
             .iter()
             .map(|g| {
                 let online = self.members.values().any(|m| m.account == g.id);
-                json!({"id":g.id,"name":g.name,"online":online})
+                json!({"id":g.id,"name":g.name,"online":online,"kind":if g.phone {"phone"}else{"pc"}})
+            })
+            .collect();
+        let phones: Vec<_> = phones
+            .iter()
+            .map(|d| {
+                let online = self.members.values().any(|m| m.account == d.id);
+                json!({"id":d.id,"name":d.name,"kind":"phone","online":online})
             })
             .collect();
         frame(
-            json!({"event":"settings","pcs":grants,"saved":self.settings.saved.as_ref().map(|s|s.address)}),
+            json!({"event":"settings","pcs":grants,"phones":phones,"links":self.settings.links,"saved":self.settings.saved.as_ref().map(|s|s.address)}),
         )
     }
     fn publish(&self) {
@@ -121,7 +176,7 @@ impl Network {
             let peers = self
                 .members
                 .iter()
-                .filter(|(k, _)| *k != key)
+                .filter(|(k, p)| *k != key && self.linked(&m.account, &p.account))
                 .map(|(_, p)| p.peer.clone())
                 .collect();
             let _ = m.tx.try_send(Notice::Roster {
@@ -155,12 +210,17 @@ impl Network {
         self.publish();
         Some(rx)
     }
-    pub fn leave(&mut self, key: u64) {
-        if self.members.remove(&key).is_some() {
-            self.publish()
+    pub fn leave(&mut self, key: u64) -> bool {
+        if self.members.remove(&key).is_none() {
+            return false;
         }
+        self.publish();
+        true
     }
     pub fn revoke(&mut self, id: &str) {
+        // Deleted identities are never reassigned, even if cleanup cannot be persisted.
+        self.settings.links.retain(|p| p.iter().all(|v| v != id));
+        let _ = self.persist(self.settings.clone());
         self.members.retain(|_, m| m.account != id);
         self.publish();
     }
@@ -174,7 +234,11 @@ impl Network {
             };
             self.members
                 .values()
-                .find(|m| m.peer.id != me.peer.id && v["to"] == m.peer.id)
+                .find(|m| {
+                    m.peer.id != me.peer.id
+                        && v["to"] == m.peer.id
+                        && self.linked(&me.account, &m.account)
+                })
                 .is_some_and(|m| {
                     m.tx.try_send(Notice::Message {
                         from: me.peer.clone(),
@@ -193,7 +257,11 @@ impl Network {
                 .grants
                 .iter()
                 .find(|g| bool::from(g.hash.ct_eq(&hash)))?;
-            return Some((g.id.clone(), g.name.clone(), json!({"ok":true})));
+            return Some((
+                g.id.clone(),
+                g.name.clone(),
+                json!({"ok":true,"phone":g.phone}),
+            ));
         }
         let label = name(v["name"].as_str()?);
         if label.is_empty() || self.settings.grants.len() >= 32 {
@@ -203,13 +271,7 @@ impl Network {
         self.invite = None;
         let token = auth::secret();
         let id = auth::secret();
-        let mut grants = self.settings.grants.clone();
-        grants.push(Grant {
-            id: id.clone(),
-            name: label.clone(),
-            hash: auth::hash(&token),
-        });
-        self.save(grants, self.settings.saved.clone()).ok()?;
+        self.enroll(&id, &label, &token, false).ok()?;
         Some((id, label, json!({"ok":true,"token":token})))
     }
 }
@@ -249,11 +311,17 @@ impl Session {
         }
         let action = v["action"].as_str()?;
         let port = s.port;
-        let network = &mut s.network;
+        let state = &mut *s;
+        let phones = &state.devices;
+        let network = &mut state.network;
         match action {
             "leave" => {
                 self.stop();
-                network.leave(key);
+                if network.leave(key) {
+                    s.emit(crate::state::Event::Desktop(frame(
+                        json!({"event":"changed"}),
+                    )));
+                }
                 Some(frame(json!({"event":"left"})))
             }
             "open" => {
@@ -264,6 +332,9 @@ impl Session {
                         .enter(key, id.into(), label, if local { "pc" } else { "phone" })
                 {
                     self.rx = Some(rx);
+                    s.emit(crate::state::Event::Desktop(frame(
+                        json!({"event":"changed"}),
+                    )));
                     None
                 } else {
                     Some(fail("busy"))
@@ -281,10 +352,37 @@ impl Session {
                 .wrap(),
             ),
             _ if !local => Some(fail("denied")),
-            "settings" => Some(network.admin()),
+            "settings" => Some(network.admin(phones)),
+            "link" | "unlink" => {
+                let known = |id: &str| {
+                    phones.iter().any(|p| p.id == id)
+                        || network.settings.grants.iter().any(|g| g.id == id)
+                };
+                let (Some(a), Some(b)) = (v["id"].as_str(), v["peer"].as_str()) else {
+                    return Some(fail("device"));
+                };
+                if a == b || !known(a) || !known(b) {
+                    return Some(fail("device"));
+                }
+                let mut next = network.settings.clone();
+                if action == "link" {
+                    next.links.insert(pair(a, b));
+                } else {
+                    next.links.remove(&pair(a, b));
+                }
+                if network.persist(next).is_err() {
+                    return Some(fail("save"));
+                }
+                network.publish();
+                let settings = network.admin(phones);
+                s.emit(crate::state::Event::Desktop(frame(
+                    json!({"event":"changed"}),
+                )));
+                Some(settings)
+            }
             "cancel" => {
                 network.invite = None;
-                Some(network.admin())
+                Some(network.admin(phones))
             }
             "invite" => {
                 let (code, info) = auth::Code::start(port);
@@ -302,22 +400,31 @@ impl Session {
                 ))
             }
             "forget" => {
-                let mut grants = network.settings.grants.clone();
-                let mut saved = network.settings.saved.clone();
-                if let Some(id) = v["id"].as_str() {
-                    grants.retain(|g| g.id != id)
+                let mut next = network.settings.clone();
+                let guest = v["id"].as_str();
+                if let Some(id) = guest {
+                    if !next.grants.iter().any(|g| g.id == id) {
+                        return Some(fail("device"));
+                    }
+                    next.grants.retain(|g| g.id != id);
+                    next.links.retain(|pair| pair.iter().all(|v| v != id));
                 } else {
-                    saved = None
+                    next.saved = None
                 }
-                if network.save(grants, saved).is_err() {
+                if network.persist(next).is_err() {
                     return Some(fail("save"));
                 }
-                if let Some(id) = v["id"].as_str() {
-                    network.revoke(id)
+                if let Some(id) = guest {
+                    network.members.retain(|_, m| m.account != id);
+                    network.publish();
                 } else if self.relay.is_some() {
                     self.stop()
                 }
-                Some(network.admin())
+                let settings = network.admin(phones);
+                s.emit(crate::state::Event::Desktop(frame(
+                    json!({"event":"changed"}),
+                )));
+                Some(settings)
             }
             "join" => {
                 // The UI has left the previous network even if the new address is invalid.
@@ -392,17 +499,31 @@ async fn guest(mut ws: WebSocket, shared: Shared) -> Option<()> {
     let hello = serde_json::from_str(&t).ok()?;
     let key = rand::random();
     let _guard = Guest(shared.clone(), key);
-    let (reply, mut rx) = {
+    let admission = (|| {
         let mut s = shared.lock().unwrap();
         if s.network.members.len() >= 32 {
             return None;
         }
-        let (id, label, reply) = s.network.admit(&hello)?;
-        let rx = s.network.enter(key, id, label, "pc")?;
+        let Some((id, label, reply)) = s.network.admit(&hello) else {
+            return Some(Err(4401));
+        };
+        let kind = if reply["phone"] == true {
+            "phone"
+        } else {
+            "pc"
+        };
+        let rx = s.network.enter(key, id, label, kind)?;
         s.emit(crate::state::Event::Desktop(frame(
             json!({"event":"changed","used":hello["code"].is_string()}),
         )));
-        (reply, rx)
+        Some(Ok((reply, rx)))
+    })()?;
+    let (reply, mut rx) = match admission {
+        Ok(session) => session,
+        Err(code) => {
+            crate::server::close(&mut ws, code).await;
+            return None;
+        }
     };
     timeout(WAIT, ws.send(Message::Text(reply.to_string().into())))
         .await
@@ -418,11 +539,12 @@ async fn guest(mut ws: WebSocket, shared: Shared) -> Option<()> {
                     _=>None
                 }
             }
-        }).await.ok()??;
+        }).await.ok()?;
         if !shared.lock().unwrap().network.members.contains_key(&key) {
+            crate::server::close(&mut ws, 4403).await;
             return None;
         }
-        if let Some(n) = notice {
+        if let Some(n) = notice? {
             timeout(WAIT, ws.send(Message::Text(json!(n).to_string().into())))
                 .await
                 .ok()?

@@ -8,12 +8,15 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 
 ### Linux servers
 
+- Enroll and link devices in `tandemd setup`, check the VPN listener with `tandemd doctor`, and print a wide QR with `tandemd pair --ascii`.
 - Run `tandemd run --headless` without a desktop, or build without the desktop dependencies. Set approval routing and agent access from SSH.
 - Wait for tmux to register a new session before telling the phone it is open.
 - Handle a file receipt that arrives before the offer acknowledgement, including empty files. Android now checks that the download was published before reporting success.
 
 ### Between devices
 
+- Show locked tabs with permission instructions in Connect. The open view updates when Android grants or withdraws access. Photos identifies a limited selection.
+- Invite a messages-only phone from Connect or with `tandemd pair --network-only`. Link each pair of peers at the host. Existing devices also need explicit links after upgrading.
 - Open Connect for notifications, SMS, calls, photos, messages and files. Pair another PC or join two phones to a [device network](docs/guide/network.md) for live links and notes.
 - Clear file rows on a phone change, close the pairing code after adding a second phone and release the browser camera when preview fails.
 - Open the conversation beside the terminal shortcut. Send text without changing either clipboard. Tap + for files, pictures and checklists. Messages clear when you disconnect.
@@ -21,6 +24,7 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 
 ### On the phone
 
+- Scan inside a square preview on the pairing screen. Check the phone’s VPN status and open Tailscale from the app.
 - Check laptop CPU, memory, temperature and battery. The Day page shows the last six hours, day or week. When you reopen the app, it shows the last readings and their age while it reconnects.
 - Follow Claude Code and Codex conversations, reply and check usage limits for each account. Review Claude approval requests and confirm with a fingerprint or screen lock.
 - Once the laptop allows terminal access, start a shell, Claude or Codex in a folder. Close the app and tap the running session to pick up where you left off.

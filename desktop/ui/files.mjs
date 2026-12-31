@@ -16,7 +16,7 @@ const shapes = {
 const path = (k) => ic(`<path d="${shapes[k]}"/>`)
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' })
 
-/** @param {{reason:()=>string, upload:Function, cancel:Function, text:Function, clipboard:Function, open:Function, phone:()=>object}} does */
+/** @param {{reason:()=>string, explain?:()=>string, upload:Function, cancel:Function, text:Function, clipboard:Function, open:Function, phone:()=>object}} does */
 export function filesPage(does) {
   const root = $('#files'),
     queue = [],
@@ -167,6 +167,7 @@ export function filesPage(does) {
     const name = p?.model ?? p?.name ?? 'Your phone'
     q('.who').textContent = why ? `${name}, ${why[0].toLowerCase()}${why.slice(1)}` : name
     q('.none strong').textContent = why || name
+    q('.none p').textContent = why ? does.explain?.() ?? why : 'Write a message, or drop a file anywhere in this window.'
     q('.queue').replaceChildren(
       ...queue.map((f, i) => {
         const row = make('div', 'file')

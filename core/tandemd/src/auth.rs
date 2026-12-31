@@ -102,12 +102,13 @@ pub fn tails() -> Vec<IpAddr> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
-        .filter(|i| i.name == "tailscale0")
+        .filter(|i| i.name == "tailscale0" && i.is_oper_up())
         .map(|i| i.ip())
         .filter(|ip| tail_ip(*ip))
         .collect()
 }
 pub struct Code {
+    pub network_only: bool,
     value: String,
     expires: Instant,
     tries: u8,
@@ -139,6 +140,7 @@ impl Code {
         (
             Self {
                 value,
+                network_only: false,
                 expires: Instant::now() + Duration::from_secs(600),
                 tries: 0,
             },

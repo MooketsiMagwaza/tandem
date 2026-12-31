@@ -65,6 +65,7 @@ async function start(name, port = 0) {
     read,
     dir,
     child,
+    run: (...args) => execFileSync(bin, args, { env, timeout: 6000, input: 'q\n', encoding: 'utf8' }),
     cli: (...args) => JSON.parse(execFileSync(bin, ['network', ...args], { env, timeout: 6000 })).data,
     async phone(name) {
       desktop.raw({ type: 'pair_start' })
@@ -86,6 +87,10 @@ try {
   const b = await start('b')
   const host = a.desktop,
     pc = b.desktop
+  assert.match(a.run('doctor'), /Loopback only/)
+  assert.match(a.run('setup'), /Choose/)
+  assert.match(a.run('pair', '--ascii', '--network-only'), /Messages only[\s#]+###/)
+  a.run('cancel-pair')
   const first = await a.phone('One'),
     second = await a.phone('Two')
   first.send('invite')
@@ -93,7 +98,13 @@ try {
   first.send('open')
   const one = (await first.roster(0)).me
   second.send('open')
-  const two = (await second.roster(1)).me
+  const two = (await second.roster(0)).me
+  first.send('send', { to: two.id, text: 'not allowed' })
+  assert.equal((await first.get('result')).ok, false)
+  first.send('link', { id: first.device_id, peer: second.device_id })
+  assert.equal((await first.get('failed')).reason, 'denied')
+  assert.equal(a.cli('link', first.device_id, second.device_id).links.length, 1)
+  assert.deepEqual((await second.roster(1)).peers, [one])
   assert.deepEqual((await first.roster(1)).peers, [two])
   const text = 'https://example.org/hello?x=🌍'
   first.send('send', { to: two.id, text, from: { name: 'fake' } })
@@ -101,7 +112,12 @@ try {
   assert.deepEqual(await second.get('message'), { event: 'message', from: one, text })
   first.send('send', { to: two.id, text: '🌍'.repeat(1025) })
   assert.equal((await first.get('result')).ok, false)
-  assert.equal(host.queue.length, 0)
+  assert(!host.queue.some((m) => m.event === 'message'))
+  a.cli('unlink', second.device_id, first.device_id)
+  await first.roster(0)
+  second.send('send', { to: one.id, text })
+  assert.equal((await second.get('result')).ok, false)
+  a.cli('link', first.device_id, second.device_id)
   host.send('open')
   const home = (await host.roster(2)).me
   const { address, code } = a.cli('invite')
@@ -109,7 +125,10 @@ try {
   pc.send('join', { address: '192.168.0.1:8737', code })
   assert.equal((await pc.get('failed')).reason, 'address')
   pc.send('join', { address, code })
-  const guest = (await pc.roster(3)).me
+  const guest = (await pc.roster(1)).me
+  const grant = a.cli('settings').pcs[0].id
+  for (const phone of [first, second]) a.cli('link', grant, phone.device_id)
+  await pc.roster(3)
   assert.equal(guest.kind, 'pc')
   const { token } = JSON.parse(b.read('network.json')).saved
   assert(!a.read('network.json').includes(token))
@@ -127,6 +146,34 @@ try {
   await pc.roster(2)
   second.send('send', { to: one.id, text })
   assert.equal((await second.get('result')).ok, false)
+  assert.equal(a.cli('settings').links.length, 1)
+  host.raw({ type: 'pair_guest' })
+  const limited = await host.get('pairing')
+  assert.equal(limited.network_only, true)
+  const res = await fetch('http://' + address + '/v1/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: limited.code, kind: 'phone', name: 'Guest' }),
+  })
+  const mobile = await res.json()
+  assert.equal(mobile.network_only, true)
+  const blocked = new WebSocket('ws://' + address + '/v1/ws')
+  await once(blocked, 'open')
+  blocked.send(JSON.stringify({ type: 'hello', client: 'phone', protocol: 1, token: mobile.token }))
+  assert.equal((await once(blocked, 'close'))[0].code, 4401)
+  const restricted = new WebSocket('ws://' + address + '/v1/network')
+  sockets.push(restricted)
+  await once(restricted, 'open')
+  const frames = []
+  restricted.onmessage = ({ data }) => frames.push(JSON.parse(data))
+  restricted.send(JSON.stringify({ token: mobile.token }))
+  for (let i = 0; i < 200 && frames.length < 2; i++) await wait(10)
+  assert.equal(frames[0].ok, true)
+  assert.equal(frames[1].me.kind, 'phone')
+  assert.deepEqual(frames[1].peers, [home])
+  const closed = once(restricted, 'close')
+  a.cli('forget', mobile.device_id)
+  assert.equal((await closed)[0].code, 4403)
   pc.send('leave')
   await pc.get('left')
   pc.send('join', { address, code })
@@ -137,16 +184,18 @@ try {
   a = await start('a', address.split(':')[1])
   pc.send('join')
   await pc.roster(0)
+  assert.equal(a.cli('settings').links.length, 1)
   const [{ id, online }] = a.cli('settings').pcs
   assert.equal(online, true)
   assert.deepEqual(a.cli('forget', id).pcs, [])
+  assert.deepEqual(a.cli('settings').links, [])
   await pc.get('failed')
   pc.send('join')
   await pc.get('failed')
   pc.send('forget')
   assert.equal((await pc.get('settings')).saved, null)
   console.log(
-    'PASS • phone ↔ phone, PC ↔ PC, targeted delivery, size, permissions, restart, one-use invitation, revocation',
+    'PASS • setup, ASCII QR, messages-only enrollment, visibility, unlink, phone ↔ phone, PC ↔ PC, targeted delivery, size, permissions, restart, one-use invitation, revocation',
   )
 } finally {
   for (const ws of sockets) ws.close()
