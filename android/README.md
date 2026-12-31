@@ -68,3 +68,7 @@ From this directory run one build at a time.
 The JVM suite covers logic, motion and native-graphics Robolectric renders. The screenshot tests use a 360 × 780 dp viewport at 480 dpi on simulated API 35 with motion stopped. They render the unpaired form and five tabs with a seeded demo, check screen content and the selected tab, and write 1080 × 2340 PNGs to `app/build/screens/`. Compare these against the settled phone references under `../design/screens/`. Demo values and the top label differ from the reference captures. System bars and hardware refresh timing require a phone.
 
 The first run fetches the Robolectric framework into the Gradle user home. For live verification, check reconnect, approval expiry during authentication, device lock, revoked access, notification filtering and Live Update promotion. Check reduced motion, power saving and screenshot blocking separately.
+
+## Device network
+
+After pairing, open **Messages → Devices** to join the host's [device network](../docs/guide/network.md). This opt-in is also under **Look → Device network**. It needs no SMS, contacts or call permissions. The app clears the roster and conversation on disconnect and resets the preference when unpaired.

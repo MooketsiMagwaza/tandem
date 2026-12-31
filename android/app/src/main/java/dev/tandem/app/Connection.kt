@@ -59,6 +59,7 @@ class Tandem : Application() {
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build()
+    internal val network = DeviceNetwork(::send)
     val terminal by lazy { TerminalLink(this,client) }
     val link by lazy { PhoneLink(this,client) }
     val remote by lazy { Remote(this) }
@@ -195,6 +196,8 @@ class Tandem : Application() {
         feed = sim.feed
     }
     fun forget() {
+        network.reset()
+        toggle("network",false)
         host = null
         pending.clear()
         drafts.clear()
@@ -312,6 +315,7 @@ class Tandem : Application() {
         socket = null
         pending.clear()
         sending?.takeIf { it.problem==null }?.let { sending = it.copy(problem="Connection lost. Check if it arrived.") }
+        network.reset()
         link.stop()
         if (feed.online) {
             feed = feed.copy(online=false,playing=null,heard=false,lost=System.currentTimeMillis())
@@ -388,6 +392,10 @@ class Tandem : Application() {
         val previous = feed
         feed = feed.update(m,System.currentTimeMillis())
         when (m.str("type")) {
+            "network" -> if (prefs.getBoolean("network",false)) m.obj("data")?.let {
+                network.receive(it)
+                if (it.str("event")=="message" && visible) say("New message in Devices")
+            }
             "ring" -> signals.ring()
             "phone_do" -> link.handle(m)
             "result" -> link.result(m)
@@ -398,6 +406,7 @@ class Tandem : Application() {
                 topics(true)
                 if (page==3) askHistory()
                 link.start()
+                if (prefs.getBoolean("network",false)) network.open(true)
                 follow?.let(::openTalk)
             }
             "said" -> sending?.takeIf { it.agent==m.str("id") }?.let {
