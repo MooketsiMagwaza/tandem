@@ -66,13 +66,15 @@ if(pill.top<nav.top-8||pill.bottom>nav.bottom+8||pill.left<nav.left-8||pill.righ
 if(document.documentElement.scrollWidth>W)o.push('page scrolls sideways')
 const s=document.querySelector('.screen.on');if(s.scrollWidth>s.clientWidth+1){const w=[...s.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>s.getBoundingClientRect().right+1).pop();o.push('tab wider than the window by '+(s.scrollWidth-s.clientWidth)+' '+(w?.id||w?.className||w?.tagName))}
 for(const e of s.querySelectorAll('*'))if(see(e)&&!e.closest('svg')&&!e.getAnimations({subtree:false}).length&&e.getBoundingClientRect().right>W+1.5){o.push('past the right edge: '+(e.id||e.className||e.tagName));break}
-for(const e of s.querySelectorAll('.hero canvas'))if(see(e)){const r=e.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);if(Math.abs(e.width-r.width*d)>2||Math.abs(e.height-r.height*d)>2)o.push('stretched display');if(r.top<H&&ink(e)<.02)o.push('empty display '+ink(e).toFixed(3))
+for(const e of s.querySelectorAll('.hero canvas'))if(see(e)){const r=e.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);if(r.top>=H||r.bottom<=0)continue;if(Math.abs(e.width-r.width*d)>2||Math.abs(e.height-r.height*d)>2)o.push('stretched display');if(ink(e)<.02)o.push('empty display '+ink(e).toFixed(3))
 const b=e.nextElementSibling,c=b.nextElementSibling;if(c.offsetTop-b.offsetTop-b.offsetHeight<40)o.push('no room for the figure')}
 return o}`)
 const sizes = [
   [1240, 680], [615, 680], [615, 330], [1240, 330], [405, 680], [820, 680], [300, 680], [760, 420], [1880, 1000], [280, 260], [2560, 1440], [1240, 680, 1.5],
+  // Where the menu goes from the bottom to the side, and from icons to names.
+  [600, 461], [900, 600], [1000, 520],
 ]
-const pages = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
+const pages = ['home', 'link', 'files', 'network', 'agents', 'processes', 'day', 'look', 'look phone', 'look refresh', 'look agents', 'look app'].filter((p) => !process.env.PAGES || process.env.PAGES.split(',').includes(p))
 for (const page of pages) {
   const [t, part] = page.split(' ')
   await run(`document.querySelector('[data-tab=${t}]').click()`)
@@ -84,6 +86,13 @@ for (const page of pages) {
     await wait(out ? 350 : 200)
     const late = (await run('audit()')) ?? ['no answer']
     for (const f of new Set([...early.filter((e) => !late.includes(e)).map((e) => 'just after: ' + e), ...late])) faults.push(`${x}x${y} ${page}: ${f}`)
+    // In a narrow window the laptop is below the phone. Its display is only drawn once it can be seen.
+    if (page === 'home') {
+      await run(`document.querySelector('#laptop').scrollIntoView({behavior:'instant'})`)
+      const below = (await run(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(audit()))))`)) ?? ['no answer']
+      for (const f of below) faults.push(`${x}x${y} home, at the laptop: ${f}`)
+      await run(`document.querySelector('#home').scrollTop=0`)
+    }
     if (['home', 'link', 'files', 'agents'].includes(t)) await shot(`${x}x${y}${z ? '@' + z : ''}-${t}`)
   }
 }

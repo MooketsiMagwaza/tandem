@@ -102,7 +102,9 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
         close(&mut ws, 4408).await;
         return None;
     };
-    let hello = first.and_then(Result::ok).and_then(|frame| {
+    // A connection that broke before it said anything was not refused either.
+    let frame = first?.ok()?;
+    let hello = Some(frame).and_then(|frame| {
         let Message::Text(data) = frame else {
             return None;
         };
@@ -161,7 +163,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     if id != "local" {
         let features = {
             let s = shared.lock().unwrap();
-            crate::system::caps(&s.dir, s.demo)
+            crate::host::caps(&s.dir, s.demo, s.headless)
         };
         send(&mut ws, features).await?;
         let terminal = shared.lock().unwrap().terminal(&id);
@@ -185,10 +187,12 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     let mut follow: Option<crate::thread::Follow> = None;
     let mut look = Instant::now();
     let mut topics: Vec<String> = Vec::new();
+    let mut network = crate::network::Session::default();
     let mut watching = Watching(shared.clone(), false);
     let mut deadline = Instant::now() + Duration::from_secs(45);
     loop {
         let response = tokio::select! {
+                          notice = network.recv() => Some(notice),
                           _ = sleep_until(look), if follow.is_some() => {
                               look = Instant::now() + Duration::from_millis(350);
                               if id != "local" && shared.lock().unwrap().sharing == proto::Sharing::Off {
@@ -217,6 +221,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                   Message::Text(t) => {
                let value=serde_json::from_str::<Value>(&t).unwrap_or_default();
                if !crate::link::valid(&value){Some(if value["req"].is_null(){error("bad_request")}else{crate::link::fail(&value["req"],"too_large")})}else{match serde_json::from_str::<Client>(&t) {
+               Ok(Client::Network{..})=>network.handle(&shared,key,&id,value),
                Ok(Client::Unknown)=>None,
         Ok(Client::PhoneDo{..}|Client::LaptopDo{..}|Client::Capabilities{..}|Client::Result{..}|Client::Transfer{..}|Client::TransferCancel{..}|Client::Call{..}|Client::Media{..}|Client::Message{..}|Client::Controls{..})=>shared.lock().unwrap().route(key,&id,value,shared.clone()),
                                       Ok(Client::Subscribe{topics:new}) => {
@@ -309,7 +314,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                               };
                               let subscribed=|key:&str|topics.iter().any(|t|t==key);
                               let s=shared.lock().unwrap();
-                              match event {Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
+                              match event {#[cfg(feature="desktop")] Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
                                   Event::Device(to,v) if to==id => Some(v),
                                   Event::Revoke(key) if key==id => None,
                                   Event::Agents => Some(s.agents(id=="local")),
@@ -393,7 +398,7 @@ async fn hook(
         if input["hook_event_name"] != "PermissionRequest" {
             return Ok(Json(Value::Null).into_response());
         }
-        s.mode == proto::Mode::Auto && s.approvers() > 0
+        !s.headless && s.mode == proto::Mode::Auto && s.approvers() > 0
     };
     // Recheck the lock before disclosing tool input, even between scheduled samples.
     let idle = if auto {
@@ -485,7 +490,13 @@ async fn interfaces(router: Router, port: u16) {
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
-pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<()> {
+pub async fn run(
+    dir: PathBuf,
+    port: u16,
+    demo: bool,
+    loopback: bool,
+    headless: bool,
+) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     anyhow::ensure!(!dir.is_symlink(), "State directory is a symbolic link");
     std::fs::create_dir_all(&dir)?;
@@ -526,12 +537,15 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
     };
     let s = Arc::new(Mutex::new(State {
         port,
+        network: crate::network::Network::load(dir.join("network.json"), loopback)?,
         dir,
         local,
         devices,
         mode,
         demo,
+        headless,
         history,
+        phone_history: Default::default(),
         stats,
         laptop,
         idle: false,
@@ -572,13 +586,15 @@ pub async fn run(dir: PathBuf, port: u16, demo: bool, loopback: bool) -> Result<
             get(crate::files::file).put(crate::files::file),
         )
         .route("/v1/ws", get(upgrade))
+        .route("/v1/network", get(crate::network::upgrade))
         .route("/v1/term", get(crate::terminal::upgrade))
         .route("/v1/pair", post(pair))
         .route("/internal/hook", post(hook))
         .layer(DefaultBodyLimit::max(LIMIT))
         .with_state(s.clone());
     if !loopback {
-        if !demo {
+        #[cfg(feature = "desktop")]
+        if !demo && !headless {
             tokio::spawn(crate::system::start(s.clone()));
         }
         tokio::spawn(interfaces(router.clone(), port));
@@ -636,7 +652,7 @@ async fn collect(shared: Shared, mut monitor: metrics::Monitor) {
         }
         let (demo, auto) = {
             let s = shared.lock().unwrap();
-            (s.demo, s.mode == proto::Mode::Auto)
+            (s.demo, !s.headless && s.mode == proto::Mode::Auto)
         };
         if auto && checked != Some(seconds / 5) {
             checked = Some(seconds / 5);
@@ -714,6 +730,7 @@ struct Registration(Shared, u64);
 impl Drop for Registration {
     fn drop(&mut self) {
         let mut s = self.0.lock().unwrap();
+        s.network.leave(self.1);
         s.link.routes.remove(&self.1);
         s.link.pending.retain(|_, (_, dest, _, _)| *dest != self.1);
         s.expire_routes();

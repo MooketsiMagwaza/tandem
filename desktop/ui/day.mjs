@@ -8,13 +8,16 @@ const el = (tag, cls, text) => {
   if (text != null) e.textContent = text
   return e
 }
-const series = ['CPU', 'Memory', 'Temp', 'Battery', 'Network', 'Power'],
-  signs = ['%', '%', '°', '%', ' MB/s', ' W'],
+const series = ['CPU', 'Memory', 'Temp', 'Battery', 'Network', 'Power', 'Storage'],
+  signs = ['%', '%', '°', '%', ' MB/s', ' W', '%'],
+  short = (i) => signs[i].length < 2,
   spans = { 6: '6 hours', 24: '24 hours', 168: '7 days' }
 
-/** The laptop over the last hours: six readings under one cursor, and what the agents did meanwhile. */
+/** Your phone or the laptop over the last hours: its readings under one cursor, and for the laptop what the agents did meanwhile. */
 export function day(state, send, sample) {
-  let k = 0,
+  // Somebody at the laptop looks at the phone, as the phone shows the laptop.
+  let device = 'phone',
+    k = 3,
     hours = 24,
     // Follows the newest reading until a moment is picked.
     picked = null,
@@ -26,8 +29,29 @@ export function day(state, send, sample) {
     worked = el('div', 'worked'),
     wait = el('div', 'waiting')
   $('#day .pad').append(reads, plot, edges, worked, wait)
-  const range = el('div', 'chips')
-  $('#day .top').append(range)
+  const range = el('div', 'chips'),
+    which = el('div', 'chips')
+  $('#day .top').append(which, range)
+  for (const d of ['phone', 'laptop']) {
+    const b = el('button', 'chip', d === 'phone' ? 'Phone' : 'Laptop')
+    b.dataset.d = d
+    b.onclick = () => {
+      device = d
+      k = d === 'phone' ? 3 : 0
+      picked = null
+      ask()
+      draw()
+    }
+    which.append(b)
+  }
+  /** Without a phone there is only the laptop to show. */
+  const phone = () => sample ? 'demo' : (state.phone?.device_id ?? state.devices?.find((d) => d.kind === 'phone')?.id)
+  const about = () => (device === 'phone' && phone() ? 'phone' : 'laptop')
+  /** The history on screen. What is known about another phone is not about this one. */
+  const known = () => {
+    if (about() === 'laptop') return state.history
+    return state.phoneHistory?.device_id === phone() ? state.phoneHistory : null
+  }
   for (const [h, name] of Object.entries(spans)) {
     const b = el('button', 'chip', name)
     b.onclick = () => {
@@ -42,7 +66,7 @@ export function day(state, send, sample) {
   series.forEach((name, i) => {
     const b = el('button')
     // Two short units fit beside the figure. These two do not, so they stand with the name.
-    b.append(el('span', '', i < 4 ? name : `${name},${signs[i]}`), el('b'))
+    b.append(el('span', '', short(i) ? name : `${name},${signs[i]}`), el('b'))
     b.onclick = () => {
       k = i
       draw()
@@ -53,7 +77,7 @@ export function day(state, send, sample) {
   const canvas = plot.querySelector('canvas'),
     [back, on] = plot.querySelectorAll('.steps button')
   const sel = () => {
-    const i = picked == null || !state.history ? null : Math.floor((picked - state.history.start) / state.history.step_ms)
+    const i = picked == null || !known() ? null : Math.floor((picked - known().start) / known().step_ms)
     return i != null && i >= 0 && i < 48 ? i : (view.last ?? 47)
   }
   const time = (ms) =>
@@ -61,8 +85,8 @@ export function day(state, send, sample) {
       ? ''
       : new Date(ms).toLocaleString([], hours > 24 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })
   function pick(i) {
-    if (!state.history || (i === sel() && picked != null)) return
-    picked = view.at(clamp(i, 0, 47)) + state.history.step_ms / 2
+    if (!known() || (i === sel() && picked != null)) return
+    picked = view.at(clamp(i, 0, 47)) + known().step_ms / 2
     draw()
   }
   back.onclick = () => pick(sel() - 1)
@@ -85,8 +109,8 @@ export function day(state, send, sample) {
     pick(sel() + d)
   }
   function ask() {
-    if (sample) state.history = sample(hours)
-    else send('get_history', { hours })
+    if (sample) state[about() === 'phone' ? 'phoneHistory' : 'history'] = sample(hours, about() === 'phone')
+    else send('get_history', { hours, ...(about() === 'phone' && { device_id: phone() }) })
   }
   function chart(s, now) {
     const F = fit(canvas)
@@ -127,21 +151,24 @@ export function day(state, send, sample) {
       const lane = ends.findIndex((e) => e <= r.start)
       if (lane < 0) continue
       ends[lane] = r.end ?? now
-      const a = Math.max(0, ((r.start - state.history.start) / state.history.step_ms) * size),
-        b = clamp(((ends[lane] - state.history.start) / state.history.step_ms) * size, a + 2, W)
+      const a = Math.max(0, ((r.start - known().start) / known().step_ms) * size),
+        b = clamp(((ends[lane] - known().start) / known().step_ms) * size, a + 2, W)
       g.beginPath()
       g.roundRect(a, high + 5 + lane * 6, b - a, 3, 1.5)
       g.fill()
     }
   }
   function draw() {
-    if (from !== state.history) view = dayView((from = state.history))
+    if (from !== known()) view = dayView((from = known()))
     const now = Date.now(),
-      ready = !!state.history && view.hours === hours,
+      mobile = about() === 'phone',
+      ready = !!known() && view.hours === hours,
       any = ready && view.last != null
     $('#day h2').textContent = 'Last ' + spans[hours]
+    which.hidden = !phone()
+    for (const b of which.children) b.setAttribute('aria-pressed', b.dataset.d === about())
     for (const b of range.children) b.setAttribute('aria-pressed', +b.dataset.h === hours)
-    for (const e of [reads, plot, edges, worked]) e.hidden = !any
+    for (const e of [reads, plot, edges, worked]) e.hidden = !any || (mobile && e === worked)
     wait.hidden = any
     if (!any) {
       const now = stage(state)
@@ -152,7 +179,9 @@ export function day(state, send, sample) {
           'p',
           '',
           ready
-            ? 'A reading is saved every 30 seconds while Tandem’s service runs. The first ones appear within a minute.'
+            ? mobile
+              ? 'A reading is saved every 30 seconds while your phone is connected. The first ones appear within a minute.'
+              : 'A reading is saved every 30 seconds while Tandem’s service runs. The first ones appear within a minute.'
             : now === 'live'
               ? ''
               : 'It comes from Tandem’s service on this laptop.',
@@ -160,7 +189,7 @@ export function day(state, send, sample) {
       )
       return
     }
-    if (!view.kept(k)) k = 0
+    if (!view.kept(k)) k = mobile ? 3 : 0
     const s = sel(),
       span = time(view.at(s)) + ' to ' + time(view.at(s + 1))
     ;[...reads.children].forEach((b, i) => {
@@ -168,18 +197,18 @@ export function day(state, send, sample) {
         n = b.lastChild
       b.setAttribute('aria-pressed', i === k)
       b.hidden = !view.kept(i)
-      n.textContent = v != null ? figure(i, v) + (i < 4 ? signs[i] : '') : view.covered(i) ? 'No reading' : 'No sensor'
+      n.textContent = v != null ? figure(i, v) + (short(i) ? signs[i] : '') : view.covered(i) ? 'No reading' : 'No sensor'
       n.className = v == null ? 'words' : ''
     })
     plot.querySelector('.head strong').textContent = series[k]
     plot.querySelector('.head span').textContent = span
     canvas.setAttribute('aria-valuenow', s)
-    canvas.setAttribute('aria-valuetext', `${span}, ${series[k]} ${reads.children[k].lastChild.textContent}${k > 3 && view.series[k][s] != null ? signs[k] : ''}`)
+    canvas.setAttribute('aria-valuetext', `${span}, ${series[k]} ${reads.children[k].lastChild.textContent}${!short(k) && view.series[k][s] != null ? signs[k] : ''}`)
     plot.querySelector('.hrs').replaceChildren(...[0, 16, 32, 47].map((i) => el('span', '', i === 47 ? 'Now' : time(view.at(i)))))
     back.disabled = s === 0
     on.disabled = s === 47
     const totals = Object.keys(names).map((t) => [t, view.worked(t, now)])
-    plot.querySelector('.steps p').textContent = totals.some(([, t]) => t) ? 'Lines show agents at work' : 'No agents worked in this time'
+    plot.querySelector('.steps p').textContent = mobile ? '' : totals.some(([, t]) => t) ? 'Lines show agents at work' : 'No agents worked in this time'
     chart(s, now)
     edges.replaceChildren(
       ...[
@@ -194,7 +223,7 @@ export function day(state, send, sample) {
       }),
     )
     const covered = view.covered(k)
-    if (covered < 48) edges.append(el('p', '', `${covered} of 48 parts have readings. Gaps are when the laptop was off or asleep.`))
+    if (covered < 48) edges.append(el('p', '', `${covered} of 48 parts have readings. Gaps are when ${mobile ? 'your phone was not connected' : 'the laptop was off or asleep'}.`))
     const row = (tool, name, length) => {
       const e = el('div')
       e.append(mark(tool), el('span', '', name), el('b', '', length))

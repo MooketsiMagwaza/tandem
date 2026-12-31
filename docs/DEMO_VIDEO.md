@@ -44,19 +44,29 @@ Tandem is a bicycle, so it sounds like one. There is no music, and nothing is sy
 
 ## The tall film
 
-About 30 seconds, 1080×1920, for phones. A wall of them switches on, and no two are the same: every one has its own layout, colour, battery and work. One phone at a time is lit, right under the
-words, and the camera goes along with it: what the laptop runs, what it did all day, what the agents do. Then one asks. When it is approved the whole wall lights up, and the colours take over. These are the real app too, filmed twelve times with different demo data.
+About half a minute, 1080×1920, for phones. A wall of them switches on, all of them lit and moving, and no two are the same: every one has its own layout, colour, battery and work. You are away
+from your laptop, and you can still see every agent, every reading, all of it on your phone. Then one asks, and the camera goes to it. When it
+is approved the colour spreads from the button, the camera pulls back, and the colours take over. At the end one phone stays, turns round once and stands under the name. These are the real app too, filmed
+twelve times with different demo data.
+
+There is a second cut, about six seconds longer, which shows more than the agents. After the approval the columns stop level with each other, so two phones stand side by side, and every fourth beat the next
+two take their place: a message to an agent and a file on its way, widgets being moved and the next song, open terminals and what is running. Those five takes come from `pairs` in `FilmTest.kt`, and the times
+are under `two` in [`wall.json`](../video/src/wall.json).
+
+It sounds like a dial: every move of the wall is a notch, up to the approval. The agent knocks, a finger taps the glass, and the dial winds up while it holds the button. From the approval on there is only the song, until the last phone turns round. In the second cut the approval turns the wall green and lets the wheel spin for a moment; then there is a single click as each new pair or colour comes to rest. Words and faces stay clear of the parts of the screen that the apps cover with their own buttons.
 
 It is timed in beats. Give it a song's tempo, when its first beat is, and the beat its kick comes in on, and the approval lands there. The song itself is not in this repository.
-[`Wall.tsx`](../video/src/Wall.tsx) has the words, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
+[`wall.json`](../video/src/wall.json) has the words and all the times, [`Wall.tsx`](../video/src/Wall.tsx) draws the words and the colours, [`wallstage.ts`](../video/src/wallstage.ts) the phones and the camera.
 
 ## What the first viewers said
 
 The first cut looked good and was hard to follow. The words were in one place, the action in another, and a whole screen of numbers was lit in between, so the eye went back and forth
 looking for the point. It was worst in the tall film, where a dozen phones moved at once. The two rules about light and words come from that. The light is in `lights` in
-[`direction.ts`](../video/src/direction.ts) for the wide film, and in `subjects` and `part` in [`wallstage.ts`](../video/src/wallstage.ts) for the tall one.
+[`direction.ts`](../video/src/direction.ts).
 
-To check a new cut, stop it anywhere and ask what it is about. If that takes more than a glance, too much is lit.
+The tall film was dimmed the same way for a while, and it lost what people liked about it. It is there to catch the eye, so its wall is bright again, and it is made clear by short words in one place and a camera that goes to one phone when it matters.
+
+To check a new cut, stop it anywhere and ask what it is about. If that takes more than a glance, too much is lit. For the tall film, that goes for the part with one phone.
 
 ## What is left out
 
@@ -72,10 +82,12 @@ npm ci
 npm run capture      # films both apps, about 3 minutes
 npm run studio       # look through it
 npm run render       # out/tandem.mp4, about 12 minutes
-npm run render:tall  # out/wall.mp4, without sound
+npm run render:tall  # out/pieces, about 13 minutes on a small laptop
 npm run sound:tall   # out/wall.wav
+npm run finish:tall  # out/wall.mp4, ready to post, and its cover
+node tools/render-wall.mjs out/two --two 1; node tools/wall-sound.mjs 126.9 0.2 40 out/two.wav two  # the second cut, to be joined by finish-wall.mjs
 npm run loop         # the silent loop at the top of the README
 ```
 
-Camera, light, timing and captions are all in [`direction.ts`](../video/src/direction.ts).
+Pieces can come from two computers: give each its own `--from` and `--to`. For the first film, camera, light, timing and captions are all in [`direction.ts`](../video/src/direction.ts).
 [Remotion](https://www.remotion.dev) turns the frames into a video. It is free for people and for companies of up to three.

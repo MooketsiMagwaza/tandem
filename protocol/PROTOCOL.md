@@ -14,7 +14,7 @@ The desktop uses `$XDG_STATE_HOME/tandem/local.token` (0600), valid over loopbac
 ## Security
 A browser page can reach loopback, so: reject a WebSocket whose `Origin` is present and not `tauri://localhost`,
 `http://tauri.localhost` or `https://tauri.localhost`. First client frame must be `hello` with a valid token within 5 s. A wrong token closes with 4401, no `hello` in time with 4408.
-After 4408 the token is still good, so try again. Early builds said 4401 for both, so a client treats a single 4401 as late. Compare hashes in constant time.
+After 4408 the token is still good, so try again. Early builds said 4401 for both, so a client treats a single 4401 as late. After more in a row it says that it was refused and asks less often, but keeps the token. Only 4403, a removal, ends a pairing. Compare hashes in constant time.
 A removed device is disconnected at once with 4403.
 Admin messages (marked *local*) work only on the local token.
 
@@ -24,7 +24,7 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"phone_stats","phone":Phone}` from phones, as often as `rates.phone` says and never faster than every 4 s
 - `{"type":"phone_notification","notification":Notification}` and `{"type":"phone_notification_removed","id"}`; after `hello` a phone sends `{"type":"phone_notifications","notifications":[...]}` with everything current
 - `{"type":"decide","approval_id","decision":"allow|deny"}`
-- `{"type":"get_history","hours":24}`
+- `{"type":"get_history","hours":24,"device_id"}`. Without `device_id` it is the laptop's. A phone's history is *local*, and comes as `history` with that `device_id`, with `mem`, `temp`, `battery` and `disk` in percent and degrees, and no runs
 - *local* `{"type":"ring_phone","device_id"}`, `{"type":"pair_start"}`, `{"type":"pair_cancel"}`, `{"type":"devices"}`, `{"type":"forget","device_id"}`, `{"type":"set_away","mode":"auto|on|off"}`
 - *local* `{"type":"set_rates","rates":Rates}` and `{"type":"set_sharing","agents":"off|read|reply"}`; both are kept
 - `{"type":"subscribe","topics":["stats","procs"]}` also sends the latest reading at once
@@ -34,7 +34,8 @@ Admin messages (marked *local*) work only on the local token.
 - `{"type":"ping"}` → `{"type":"pong"}`; both sides treat 45 s of silence as a dead link
 
 ## Service → client
-- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false}`
+- `{"type":"welcome","protocol":1,"laptop":{"name","version","os","kernel","cpu","threads","mem_total","disk_total"},"away":{"mode","active"},"demo":false,"headless":false}`
+  The optional `headless` flag defaults to false. When true, desktop clipboard, lock, media and volume are unsupported. Auto keeps requests local. File offers, terminals and pairing keep the same protocol.
 - `{"type":"stats","stats":Stats}` every `rates.stats` while subscribed
 - `{"type":"procs","procs":[{"name","detail","count","cpu","mem"}]}` every `rates.procs` while subscribed, top 20 by CPU joined with top 20 by memory
 - `{"type":"agents","agents":[Agent],"limits":[{"tool","name","used","tokens","resets_at","at","account","plan"}],"tools":{"claude":{"installed","note"},"codex":{..}}}` on connect and on change. `limits` has one entry per window (`5 hours`, `Week`) and account. `used` is a percentage, or null when nobody has said what it is; `tokens` is a count for when that is all there is. `at` says when the tool reported it. On Omarchy the figures come from its own usage records, elsewhere from what each tool writes down. Email addresses are never sent.
@@ -158,3 +159,21 @@ At most 1000 items and 5 MB of text; the oldest go first. A forgotten phone leav
 ### Limits
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
 Notification, message, call and clipboard contents are never logged or saved by the service.
+
+## Device network
+
+This optional v1 extension uses a `network` envelope on the authenticated WebSocket. Clients opt in by sending `{"type":"network","action":"open"}`. Leave with action `leave`. A response has `type: network` and a `data` object with an `event` field.
+
+| Action | Fields and result |
+|---|---|
+| `open` | Join the local host. `roster` carries `me` and `peers`, each with a random connection `id`, a display `name` and `kind` of `pc` or `phone`. Roster updates replace the entire list. |
+| `send` | `to` is the active recipient id. `text` must contain 1–4096 UTF-8 bytes and some non-whitespace. The host constructs `message` with authenticated `from` and `text`. `result.ok` confirms acceptance into the bounded queue. Send one at a time. |
+| `leave` | Stop participation. Receive `left` and clear local messages. Disconnect has the same effect. |
+| `settings` | Local desktop only. `settings` lists `pcs` with grant ids, names and online flags, and the optional `saved` address. A `changed` event prompts a refresh. |
+| `invite`, `cancel` | Local desktop only. Generate or invalidate a single-use PC code. `invite` includes `code`, `address` and `expires` in Unix milliseconds. |
+| `join` | Local desktop only. Supply a numeric Tailscale `address` with port and a `code`, or omit both to reuse a saved grant. Replaces membership for this window. |
+| `forget` | Local desktop only. Revoke the PC with grant `id`, or delete the outbound credential if omitted. |
+
+A `failed` event reports a failed connection or operation. No fallback to the selected phone occurs. A host permits up to 32 participants. An opted-in phone keeps its existing phone permissions separate from this channel.
+
+PC services connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.

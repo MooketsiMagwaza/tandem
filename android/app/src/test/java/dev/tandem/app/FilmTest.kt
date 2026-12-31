@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,8 +83,8 @@ class FilmTest {
             move(x0+(x1-x0)*k,y0+(y1-y0)*k)
         }
     }
-    private fun film(tab: Int,demo: Demo,first: Feed,scene: Camera.()->Unit) {
-        assumeTrue("No -Pfilm folder",out.isNotEmpty())
+    private fun film(tab: Int,demo: Demo,first: Feed,home: String?=null,content: (@Composable (Tandem)->Unit)?=null,scene: Camera.()->Unit) {
+        assumeTrue("No -Pfilm folder",home!=null || out.isNotEmpty())
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val driver = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -91,6 +92,7 @@ class FilmTest {
             val activity = driver.get()
             val app = activity.app
             app.tryDemo()
+            if (home!=null) app.look.edit().putString("home",home).commit()
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).removeAllViews()
             val start = System.currentTimeMillis()
             activity.setContent {
@@ -102,7 +104,7 @@ class FilmTest {
                             T("9:41",14,p.ink,600)
                             T("5G",12,p.ink,600)
                         }
-                        Box(Modifier.weight(1f)) { Dashboard(tab) }
+                        Box(Modifier.weight(1f)) { if (content!=null) content(app) else Dashboard(tab) }
                     }
                 }
             }
@@ -123,6 +125,48 @@ class FilmTest {
         val finger = mutableListOf<String>()
     }
 
+    /** Not a film: moving, resizing and adding widgets with a finger, as somebody would. */
+    @Test fun widgetsByTouch() {
+        val demo = Demo(kotlin.random.Random(7),1735689600000L)
+        film(0,demo,demo.feed.copy(agents=emptyList()),"0|1:0,0,2,2,0;2:2,0,2,2,0;7:0,2,4,2,0") {
+            fun spot(id: Int) = app.board.layout.tiles.first { it.id==id }
+            fun picture(name: String) {
+                val image = Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(image))
+                File("build/screens").mkdirs()
+                File("build/screens/$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG,100,it) }
+            }
+            val top = 34f+324+10
+            frames(10)
+            tap(314f,74f); frames(20)
+            // The sample stops here, so nothing moves the widgets but the finger.
+            app.javaClass.getDeclaredField("simulator").apply { isAccessible = true }.set(app,null)
+            app.feed = app.feed.copy(agents=emptyList())
+            frames(10)
+            // Never selected first: a short hold picks the tile up, and the two change places.
+            down(100f,top+70); frames(2)
+            // Compose times a hold by the real clock, not by the one the test moves.
+            Thread.sleep(200); frames(4)
+            drag(100f,top+70,270f,top+72,20); frames(4); up(270f,top+72); frames(40)
+            assertEquals(2 to 0,spot(1).x to spot(2).x)
+            picture("widgets-moved")
+            // It stands at the right edge, so the corner to pull is the left one.
+            val x = 16+2*84.5f+18
+            val y = top+148-18
+            down(x,y); frames(3); drag(x,y,x-140,y+4,20); up(x-140,y+4); frames(40)
+            assertEquals(4 to 2,spot(1).w to spot(1).h)
+            // Added from the gallery: selected, and in view.
+            app.board.set(app.board.layout.add(5))
+            app.board.added = 5
+            frames(60)
+            assertEquals(-1,app.board.added)
+            picture("widgets-added")
+            // A quick swipe scrolls the page and leaves the tiles alone.
+            val before = app.board.layout
+            down(100f,200f); frames(1); drag(100f,200f,100f,100f,6); up(100f,100f); frames(40)
+            assertEquals(before,app.board.layout)
+        }
+    }
     /** The whole visit in one take: waking up, the dots, a widget, the agents, an approval, and Day. */
     @Test fun phone() {
         val demo = Demo(kotlin.random.Random(7))
@@ -170,11 +214,11 @@ class FilmTest {
             glide(95f,320f,272f,326f,40)
             roll(10); lift(272f,326f)
             roll(30)
-            // The handle under the tile that was just dropped.
+            // The corner of the tile that was just dropped.
             mark("stretch")
-            press(264f,404f); roll(6)
-            glide(264f,404f,264f,484f,34)
-            roll(8); lift(264f,484f)
+            press(203f,386f); roll(6)
+            glide(203f,386f,203f,466f,34)
+            roll(8); lift(203f,466f)
             roll(40)
             activity.onBackPressedDispatcher.onBackPressed()
             roll(26)
@@ -261,7 +305,7 @@ class FilmTest {
             press(95f,320f); roll(36); glide(95f,320f,272f,326f,30); roll(5); lift(272f,326f)
             roll(16)
             mark("stretch")
-            press(264f,404f); roll(4); glide(264f,404f,264f,484f,24); roll(4); lift(264f,484f)
+            press(203f,386f); roll(4); glide(203f,386f,203f,466f,24); roll(4); lift(203f,466f)
             roll(12)
             mark("graph")
             press(206f,612f); roll(4); lift(206f,612f)
@@ -314,7 +358,7 @@ class FilmTest {
             film(l.tab,demo,demo.feed) {
                 if (l.layout.isNotEmpty()) app.board.set(readLayout(l.layout)!!)
                 frames(70)
-                shots = listOf(Shot(l.name,scale=if (draft) 1f else 2f))
+                shots = listOf(Shot("wall/${l.name}",scale=if (draft) 1f else 2f))
                 val count = if (draft) 2 else 60
                 frames(count)
                 if (l.tab==0 || l.tab==1) { down(180f,600f); frames(2); drag(180f,600f,180f,430f,50); frames(4); up(180f,430f); frames(count) }
@@ -323,7 +367,113 @@ class FilmTest {
             }
         }
     }
+    /** What the tall film shows two at a time, each in the colours of somebody's own. The finger does what it would do on a phone. */
+    @Test fun pairs() {
+        fun look(theme: Int,ground: Int) {
+            val app = org.robolectric.RuntimeEnvironment.getApplication() as Tandem
+            app.look.edit().putInt("theme",theme).putInt("ground",ground).commit()
+        }
+        fun Camera.take(name: String,scene: ()->Unit) {
+            frames(70)
+            shots = listOf(Shot("pairs/$name",scale=if (draft) 1f else 2f))
+            scene()
+            frames(REST)
+        }
+        val feed = Demo(kotlin.random.Random(7))
+        look(0,0)
+        org.robolectric.RuntimeEnvironment.getApplication().let { (it as Tandem).drafts["1"] = "Fix those two as well" }
+        film(1,feed,feed.openTalk("1"),content={ app -> app.feed.agents?.firstOrNull { it.str("id")=="1" }?.let { Conversation(it) {} } }) {
+            take("talk") { frames(LEFT); tap(318f,740f); frames(110) }
+        }
+        val files = Demo(kotlin.random.Random(7))
+        look(3,2)
+        film(0,files,files.feed,content={ FilesScreen {} }) {
+            val rows = app.link.files.rows
+            val video = Transfer("a","Holiday video.mp4",84000000,20000000,false,speed=9000000)
+            rows.addAll(listOf(video,Transfer("b","Slides.pdf",2100000,2100000,true,"done")))
+            take("files") {
+                frames(RIGHT) { i -> rows[0] = video.copy(sent=20000000L+64000000L*(i+1)/RIGHT) }
+                rows[0] = video.copy(sent=84000000,state="done")
+                frames(60)
+            }
+            rows.clear()
+        }
+        val music = Demo(kotlin.random.Random(11))
+        look(1,2)
+        fun song(title: String,artist: String,cover: String) {
+            music.feed = music.feed.copy(agents=emptyList(),playing=kotlinx.serialization.json.JsonObject(music.feed.playing!!+mapOf(
+                "title" to kotlinx.serialization.json.JsonPrimitive(title),"artist" to kotlinx.serialization.json.JsonPrimitive(artist),
+                "art" to kotlinx.serialization.json.JsonObject(mapOf("hash" to kotlinx.serialization.json.JsonPrimitive(cover))))))
+        }
+        song("Tidal pools","Nora Vale","pools")
+        (org.robolectric.RuntimeEnvironment.getApplication() as Tandem).cover = "pools" to pools()
+        film(0,music,music.feed) {
+            app.board.set(readLayout("1|6:0,0,4,3;0:0,3,2,2,3;1:2,3,2,2,2;3:0,5,4,2,1")!!)
+            take("music") {
+                // The laptop answers with the next song.
+                frames(RIGHT)
+                tap(NEXT.first,NEXT.second); frames(4)
+                song("Paper boats","Lune","boats")
+                app.cover = "boats" to boats()
+                app.feed = music.feed
+                frames(80)
+            }
+        }
+        val open = Demo(kotlin.random.Random(7))
+        look(2,0)
+        film(0,open,open.feed,content={ TerminalScreen {} }) { take("sessions") { frames(LEFT); tap(156f,528f); frames(80) } }
+        val busy = Demo(kotlin.random.Random(23))
+        look(0,2)
+        film(2,busy,busy.feed) { take("running") { frames(RIGHT); tap(163f,147f); frames(60) } }
+        look(0,0)
+    }
+    private fun cover(draw: android.graphics.Canvas.(android.graphics.Paint)->Unit) =
+        android.graphics.Bitmap.createBitmap(720,720,android.graphics.Bitmap.Config.ARGB_8888).also { android.graphics.Canvas(it).draw(android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)) }
+    /** The covers of two records that don't exist: pools left by the tide, and paper boats under a low sun. */
+    private fun pools() = cover { paint ->
+        drawColor(0xfff2c38f.toInt())
+        val water = listOf(0xffe59a62,0xfffbe6c4,0xff7fd1c7,0xff2fa7a6,0xff14697d,0xff0b3d59)
+        for ((x,y,r) in listOf(Triple(520f,330f,215f),Triple(230f,560f,150f),Triple(655f,585f,95f),Triple(330f,190f,85f))) water.forEachIndexed { i,c ->
+            paint.color = c.toInt()
+            val k = r*(1f-i*0.15f)
+            save(); rotate(-18f,x,y); drawOval(x-k*1.12f+i*5,y-k*0.86f+i*4,x+k*1.12f+i*5,y+k*0.86f+i*4,paint); restore()
+        }
+        paint.color = 0xffff6b4a.toInt()
+        val star = android.graphics.Path()
+        for (i in 0 until 10) {
+            val a = Math.PI*i/5-Math.PI/2; val r = if (i%2==0) 62f else 26f
+            val x = (555+r*Math.cos(a)).toFloat(); val y = (350+r*Math.sin(a)).toFloat()
+            if (i==0) star.moveTo(x,y) else star.lineTo(x,y)
+        }
+        star.close(); drawPath(star,paint)
+    }
+    private fun boats() = cover { paint ->
+        drawColor(0xffff8f5a.toInt())
+        paint.color = 0xffffd27a.toInt(); drawCircle(535f,300f,125f,paint)
+        fun wave(top: Float,color: Long,shift: Float) {
+            paint.color = color.toInt()
+            val p = android.graphics.Path().apply { moveTo(0f,720f); lineTo(0f,top) }
+            for (x in 0..720 step 8) p.lineTo(x.toFloat(),top+13f*Math.sin((x+shift)/52.0).toFloat())
+            p.lineTo(720f,720f); p.close(); drawPath(p,paint)
+        }
+        fun boat(x: Float,y: Float,s: Float) {
+            fun shape(color: Long,vararg at: Float) {
+                paint.color = color.toInt()
+                drawPath(android.graphics.Path().apply { moveTo(x+at[0]*s,y+at[1]*s); for (i in 2 until at.size step 2) lineTo(x+at[i]*s,y+at[i+1]*s); close() },paint)
+            }
+            shape(0xfffffaf0,-34f,0f,0f,-62f,0f,0f); shape(0xffe3dccf,34f,0f,0f,-62f,0f,0f)
+            shape(0xffffffff,-80f,-22f,80f,-22f,48f,30f,-48f,30f); shape(0xffd5cdbf,0f,2f,80f,-22f,48f,30f,-48f,30f)
+        }
+        wave(350f,0xff4b57c9,0f); boat(610f,352f,0.62f)
+        wave(400f,0xff2c3aa0,90f); boat(465f,420f,1.15f)
+        wave(462f,0xff18226b,30f)
+    }
     private companion object {
+        /** When the finger comes down in [pairs], in pictures: first on the left phone, then on the right one. */
+        const val LEFT = 44
+        const val RIGHT = 80
+        const val REST = 60
+        val NEXT = 118f to 540f
         /** Cobalt, lime, rose, and back to vermilion. */
         val SWATCHES = listOf(180f to 173f,290f to 173f,68f to 280f,68f to 173f)
         const val OPEN = 190f

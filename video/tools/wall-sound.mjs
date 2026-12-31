@@ -1,41 +1,51 @@
-// The tall film's sound, laid on the beats of the song it is cut to. node tools/wall-sound.mjs <bpm> <first> <drop> <file>
-// The same recordings as in the other film, a little lower. Where they come from: foley/README.md
+// The tall film's sound, laid on the beats of the song it is cut to. node tools/wall-sound.mjs <bpm> <first> <drop> <file> [two]
+// Everything is touch: a dial that turns, a finger on glass, and the wheel's clicks. When things happen is in src/wall.json, the same as for the picture.
+// Where the recordings come from: foley/README.md
 import { readFileSync, writeFileSync } from 'node:fs'
 import { mixer } from './mixer.mjs'
 
-const [bpm, first, drop] = process.argv.slice(2, 5).map(Number)
+const cut = JSON.parse(readFileSync(new URL('../src/wall.json', import.meta.url)))
+const [bpm, first, drop] = process.argv.slice(2, 5).map(Number),
+  two = process.argv[6] === 'two',
+  late = drop + (two ? cut.two.later : 0)
 const at = (b) => (first + (b * 60) / bpm) * 60,
-  { play, click, wav } = mixer(first + ((drop + 24) * 60) / bpm)
+  { play, click, wav } = mixer(first + ((drop + (two ? cut.two.tail : cut.tail)) * 60) / bpm)
 const { marks } = JSON.parse(readFileSync(new URL('../public/film/take.json', import.meta.url)))
-const noise = (n) => (((Math.sin(n * 127.1) * 43758.5453) % 1) + 1) % 1
 
-// The phones switch on, from the middle outwards. The same sum as in src/wallstage.ts.
-for (let c = 1; c < 6; c++) for (let r = 0; r < 6; r++) {
-  const b = -3.2 + Math.hypot((c - 3) * 0.8, r - 3 + (c % 2 ? 0 : 0.5)) * 1.7 + noise(c * 9 + r) * 1.4
-  if (b > -0.2) play('switch-soft', at(b + 0.2), 0.2, { pan: (c - 3) * 0.28, speed: 0.72 + 0.2 * noise(c + r * 7), soft: 0.35 })
-}
-play('clunk', at(0), 0.4, { speed: 0.62, soft: 0.5 })
-// On every second beat the wall moves on.
+// The first words come up on the same dial, turned slowly: single notches out of the same recording, at the same pitch, one for every fifth of the way a line rises.
+const NOTCHES = [0, 0.019, 0.034, 0.054, 0.074, 0.094, 0.114, 0.138, 0.184, 0.22],
+  [from, , rows, gap] = cut.words[0]
+rows.forEach((_, row) => {
+  // A line takes 2.1 beats and slows down all the way, as in src/Wall.tsx, and so does the dial.
+  for (let i = 0; i < 5; i++) {
+    const n = row * 4 + i
+    play('ratchet', at(from + row * gap + 2.1 * (1 - (1 - i / 5) ** 0.25)), 0.17, { speed: 0.68, pan: row ? -0.2 : 0.2, soft: 0.25, part: [NOTCHES[n], NOTCHES[n + 1]] })
+  }
+})
+// On every second beat the wall moves on, like a dial that is turned by a notch.
 for (let b = drop - 17; b >= 8; b -= 2) play('ratchet', at(b) + 6, 0.17, { speed: 0.62 + 0.06 * (b % 4), pan: b % 4 < 2 ? 0.3 : -0.3, soft: 0.25 })
-// Closer, to the one that asks.
-play('spokes', at(drop - 17), 0.2, { speed: 0.8, soft: 0.5 })
-play('clunk', at(drop - 13.2), 0.34, { speed: 0.72, soft: 0.5 })
+// Closer, slowly, to the one that asks. It knocks, as somebody would at a door.
+play('slide2', at(drop - 15.4), 0.1, { speed: 0.62, soft: 0.8 })
+play('knock0', at(drop - 13), 0.24, { speed: 0.72, soft: 0.5 })
+play('knock1', at(drop - 12.62), 0.19, { speed: 0.72, soft: 0.5 })
 const moment = (name) => at(drop) - (marks.approved - marks[name])
-play('press', moment('open'), 0.34, { speed: 0.85 })
-play('release', moment('open') + 5, 0.2, { speed: 0.85 })
-play('press', moment('hold'), 0.4, { speed: 0.8 })
-for (let i = 0; i < 20; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) ** 1.7), 0.1 + 0.16 * (i / 20), { speed: 0.75 + 0.25 * (i / 20), pan: -0.4 + i * 0.04 })
-// Yes.
-play('thump', at(drop), 0.75, { speed: 0.68, soft: 0.35 })
-play('clunk', at(drop) + 1, 0.5, { speed: 0.6, soft: 0.4 })
-play('bell', at(drop) + 2, 0.24, { speed: 0.75, soft: 0.45 })
-// The wall moves on by a notch a beat, and every colour is a heavier one.
-for (let i = 1; i < 14; i++) play('ratchet', at(drop + i) + 5, 0.15, { speed: 0.66 + 0.05 * (i % 4), pan: i % 2 ? 0.3 : -0.3, soft: 0.25 })
-for (const [i, add] of [7.6, 10.2, 12.8].entries()) play('clunk', at(drop + add), 0.42, { speed: [0.7, 0.82, 0.94][i], soft: 0.35 })
-// They turn away one after the other, and the name comes in a column at a time.
-for (let i = 0; i < 18; i++) click(at(drop + 14.4 + i * 0.09), 0.16 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
-play('clunk', at(drop + 15.6), 0.42, { speed: 0.66, soft: 0.45 })
-for (let i = 0; i < 20; i++) click(at(drop + 16.7 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
-play('clunk', at(drop + 19), 0.24, { speed: 0.8, soft: 0.5 })
-play('bell', at(drop + 19.05), 0.16, { speed: 0.75, soft: 0.45 })
+// The finger scrolls, opens the request and holds the button.
+play('slide0', moment('scroll') + 6, 0.11, { speed: 0.75, soft: 0.78 })
+play('tap1', moment('open'), 0.4, { speed: 0.85, soft: 0.2 })
+play('release', moment('open') + 5, 0.12, { speed: 0.85, soft: 0.4 })
+play('tap3', moment('hold'), 0.44, { speed: 0.75, soft: 0.2 })
+// The clicks stop just before the camera pulls back, or the last of them would sound like part of that.
+for (let i = 0; i < 16; i++) click(moment('hold') + 3 + 56 * (1 - (1 - i / 20) ** 1.7), 0.1 + 0.16 * (i / 20), { speed: 0.75 + 0.25 * (i / 20), pan: -0.4 + i * 0.04 })
+// Yes. In the first cut there is only the song from here, until the phones turn away and one turns round to stand under the name.
+if (two) {
+  const { spin, pairs, ground } = cut.two
+  // The wheel is let go: it spins fast, slows down, and stops.
+  for (let i = 0; i < spin.clicks; i++) click(at(drop + 0.1 + spin.beats * (1 - Math.sqrt(1 - i / spin.clicks))), 0.14 * (1 - i / (spin.clicks * 1.4)), { speed: 1.08 - 0.25 * (i / spin.clicks), pan: 0.4 * Math.sin(i * 0.5) })
+  // One click for each move, as it comes to rest: a pair takes longer to arrive than a colour.
+  const last = pairs.from + pairs.every * (pairs.left.length - 1)
+  for (const [b] of ground) play('ratchet', at(drop + b + (b <= last ? 1.4 : 0.6)), b <= last ? 0.17 : 0.13, { speed: 0.68, soft: 0.2, part: [NOTCHES[0], NOTCHES[1]] })
+}
+for (let i = 0; i < 18; i++) click(at(late + cut.drop.away + 0.2 + i * 0.09), 0.13 * (1 - i / 26), { speed: 0.85, pan: -0.5 + i * 0.06 })
+// The name comes in a column at a time.
+for (let i = 0; i < 20; i++) click(at(late + cut.drop.end.name + 0.1 + i * 0.105), 0.14 * (1 - i / 34), { speed: 0.95, pan: -0.7 + i * 0.07 })
 writeFileSync(process.argv[5], wav())

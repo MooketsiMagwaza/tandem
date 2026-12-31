@@ -8,7 +8,7 @@ These are local checks for the first public build. A completed build alone does 
 | 02 | Keep two terminal sessions | Run the service suite with tmux installed and an isolated configuration | 53 service tests passed, including all five terminal tests |
 | 03 | Voice in the app | Try `/voice` with Codex and Claude, check visible microphone feedback, edit the transcript and cancel without sending. Check that btop and ordinary shell input still work | Android unit test passed. Live speech: [#32](https://github.com/MooketsiMagwaza/tandem/issues/32) |
 | 04 | Phone and laptop conversation | Send text both ways. Attach files and photos from +, try a checklist and confirm that disconnecting clears private text. Keep SMS separate | Two-way WebSocket, browser send, checklist and 12 desktop layouts passed. Two real devices: [#33](https://github.com/MooketsiMagwaza/tandem/issues/33) |
-| 05 | First visit | Find the logo, demo and install instructions without scrolling. Follow the setup guide on a clean machine | The package installs and runs on a clean Debian 13. Building from source by the README is not tried yet: [#19](https://github.com/MooketsiMagwaza/tandem/issues/19) |
+| 05 | First visit | Find the logo, demo and install instructions without scrolling. Follow the setup guide on a clean machine | GitHub follows the README on a clean Ubuntu 24.04 and builds the package on a clean Arch, then removes both, whenever something about installing changes and once a week. Pairing a real phone there is still open: [#19](https://github.com/MooketsiMagwaza/tandem/issues/19) |
 | 06 | Downloads | Build and verify the signed ARM64 and universal APKs, Debian package and checksums. Test the candidate-to-final update | Package passed on a clean Debian 13, see below, and GitHub installs and removes it on every push. Release key: [#15](https://github.com/MooketsiMagwaza/tandem/issues/15). Linux and Android only |
 | 07 | Git and documentation review | Review commit subjects, release order, changelog, dev log and contribution instructions. Check both branches before publication | Independent review complete. Original dates are in the local backup |
 | 08 | Product page | Review a standalone product page with the demo, supported devices and install links | Now an [Astro site](../site). GitHub publishes it from `main`: [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) |
@@ -50,3 +50,34 @@ On 29 December the package from `aae9f14` was installed on a fresh Debian 13 mac
 Removing the package took its files away but left the service running until the next login, and its link in `~/.config/systemd/user` stayed. Since [#20](https://github.com/MooketsiMagwaza/tandem/issues/20) the package stops the service first, and GitHub checks that on every push. The link stays, because a package can't change a home folder. Pairings and readings in `~/.local/state/tandem` stay on purpose.
 
 The ARM64 APK passed signature verification with the development certificate. The checksums in `dist/SHA256SUMS` cover the local APK and Debian package. The public signing key and GitHub jobs still need verification. Update the laptop service, desktop and phone together to try device messages.
+
+## Headless verification, 31 December 2026
+
+Local candidate 0.3.0-rc.1, based on `f34e35a` with the headless changes. The test host runs x86-64 Linux. ADB reported no connected device. No Android version, overnight run, hardware frame rate or camera result is inferred from a browser viewport or a simulated peer. The [test procedure](TESTING.md#server-and-device-checks) separates these runs.
+
+| Issue | Evidence from this pass | Remaining check |
+|---|---|---|
+| [#15](https://github.com/MooketsiMagwaza/tandem/issues/15) | Both ARM64 and universal APKs were signed locally with the existing key. `apksigner verify --print-certs` reported CN=Tandem on both and SHA-256 matched the GitHub release fingerprint. Both passed `zipalign`. | Verify a separate recoverable, off-machine backup. Keep it somewhere recoverable outside GitHub and this computer. |
+| [#17](https://github.com/MooketsiMagwaza/tandem/issues/17) | Added a tested ADB frame timing collector for Home, Swipe, Widget and Day. | Run on the S23 and add the actual figures to the changelog. |
+| [#18](https://github.com/MooketsiMagwaza/tandem/issues/18) | `tools/check-server.mjs` paced 64 MiB over loopback each way, closing the upload connection and cancelling the download at 32 MiB. Both resumed and SHA-256 matched. The packaged release reached 3.78 MiB/s to the server and 4.00 MiB/s to the simulated phone. | Repeat between real devices across a slow network. |
+| [#19](https://github.com/MooketsiMagwaza/tandem/issues/19) | Both Android variants built from source. The headless guide covers user installation, pairing and what remains after removal. | Clean install with a real phone, including the update and removal steps. |
+| [#23](https://github.com/MooketsiMagwaza/tandem/issues/23) | A zero-byte upload lands without a PUT. The CLI now accepts a receipt before the offer acknowledgement. Android checks publication of the download before sending a success receipt. | Verify an empty file in the actual phone's Downloads folder. |
+| [#29](https://github.com/MooketsiMagwaza/tandem/issues/29) | [PR #40](https://github.com/MooketsiMagwaza/tandem/pull/40) covers the proposed protocol and message retention. | Review the proposal before implementation. Current conversation storage is unchanged. |
+| [#31](https://github.com/MooketsiMagwaza/tandem/issues/31) | A delayed hello gets 4408. The saved token worked after restarting the service. A revoked token got 4401. | Overnight disconnect, reconnect and revoke on the Galaxy. Record its Android version. |
+| [#32](https://github.com/MooketsiMagwaza/tandem/issues/32) | Robolectric API 35 simulated partial results, microphone level, cancellation, late callbacks, completion and a network error. Shortcut tests cover ordinary input and btop. | Live Claude and Codex dictation, offline and online, edits, cancel and log inspection. |
+| [#33](https://github.com/MooketsiMagwaza/tandem/issues/33) | WebSocket conversation tests send text both ways without clipboard operations. Browser tests cover checklist input, attachments and separation on disconnect. | Confirm photo and document arrival and clearing on the real pair. |
+| [#34](https://github.com/MooketsiMagwaza/tandem/issues/34) | The hosted homepage, demo and install URLs all returned HTTP 200. The local build opened the install guide and interactive demo in Chromium at 1280 × 720 and Firefox at 390 × 844. | Open the published site and both links on a physical phone. |
+| [#38](https://github.com/MooketsiMagwaza/tandem/issues/38) | Chromium 158 and Firefox 162 on this host exchanged codes and sent text both ways. Two Chromium pages paired through a simulated camera. The unreachable-peer test displayed the Wi-Fi explanation. | Pair on a real router with phone cameras, including a second browser, and try separate networks. |
+
+### Automated results
+
+The desktop-enabled service passed 57 tests and the headless build passed 53. Two tests from the older client passed. Both builds passed Clippy with warnings denied. The extracted server archive passed the loopback check and its generated unit passed `systemd-analyze --user verify` without installation.
+
+Android passed 68 tests with four optional film captures skipped. Lint reported 61 warnings and zero errors. Desktop passed 48 tests and the site passed 18. Astro and the video TypeScript check passed.
+
+The packaged server and two local release APKs are in `dist/candidate/`. Verify the three files there with `sha256sum -c SHA256SUMS`. The release certificate differs from a debug certificate. Android cannot install the release candidate over a debug-signed installation with the same package name.
+
+
+### Private network verification, 31 December 2026
+
+The [VM lab](../tools/lab/README.md) passed 44 checks on two Android 16 emulators and three Linux VMs. These included joining, two-way phone messaging, leaving and rejoining, grant revocation, a restarted server, a VPN outage and a resumed 512 KiB transfer with protocol clients. The Linux-only run passed its 33 checks. The three shared Ethernet captures showed WireGuard, ARP and ICMPv6. These runs used a separate Linux WireGuard gateway for each phone. Live Tailscale and Galaxy checks remain open.

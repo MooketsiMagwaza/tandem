@@ -233,7 +233,7 @@ export async function serve(port = 8788) {
                   name: 'Phone',
                   model: 'Pixel 8',
                   android: '16',
-                  version: '0.1.0',
+                  version: '0.3.0-rc.1',
                   network: 'wifi',
                   cpu: null,
                   battery: { level: 68, charging: false, temp: 32 },
@@ -299,7 +299,7 @@ export async function serve(port = 8788) {
         send('welcome', {
           protocol: 1,
           demo: true,
-          laptop: { name: 'Workshop', version: '0.1.0', threads: 16 },
+          laptop: { name: 'Workshop', version: '0.3.0-rc.1', threads: 16 },
           away: { mode: 'auto', active: true },
         })
         if (!isPhone) for (const event of fixture.events.slice(0, 3)) send(event.type, event)
@@ -344,7 +344,7 @@ export async function serve(port = 8788) {
           topics = m.topics
           return sample()
         case 'get_history':
-          return send('history', sim.history(m.hours))
+          return send('history', sim.history(m.hours, !!m.device_id))
         case 'devices':
           return devices()
         case 'set_away':

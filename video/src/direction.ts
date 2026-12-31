@@ -10,6 +10,8 @@ export const LENGTH = 67 * BEAT
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 /** Starts and stops with no jolt: speed and its change are both zero at the ends. */
 export const ease = (x: number) => ((x = clamp(x)), x * x * x * (x * (x * 6 - 15) + 10))
+/** Leaves softly, is quickest early on, and takes its time to arrive. */
+export const settle = (x: number) => ease(clamp(x) ** 0.7)
 export const over = (f: number, from: number, to: number) => ease((f - from) / (to - from))
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 /** Quick at first and then a long settling, like something thrown. */

@@ -1,0 +1,40 @@
+name: Promote
+# When every check of a commit on develop is green, main gets it. Nothing here runs code from the commit.
+on:
+  workflow_run:
+    workflows: [CI, Clean machines]
+    types: [completed]
+    branches: [develop]
+permissions: { contents: write, actions: write }
+concurrency: { group: promote, cancel-in-progress: false }
+jobs:
+  main:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 }
+      - name: Merge develop into main
+        run: |
+          set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          [ "$(git rev-parse origin/develop)" = "$SHA" ] || { say "develop has moved on. Its newest commit is the one to wait for."; exit 0; }
+          if git merge-base --is-ancestor "$SHA" HEAD; then say "main already has it."; exit 0; fi
+          open=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=push&branch=develop" \
+            --jq '[.workflow_runs[] | select(.conclusion != "success")] | map(.name) | join(", ")')
+          [ -z "$open" ] || { say "Not green yet: $open"; exit 0; }
+          what=$(git log --first-parent --reverse --format=%s HEAD.."$SHA" | sed -n 's/^Merge \(.*\) into develop$/\1/p' | paste -sd, | sed 's/,/, /g')
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge -q --no-ff "$SHA" -m "Merge develop into main: ${what:-small changes}"
+          # main must be exactly what was checked, or the green lights say nothing about it.
+          git diff --quiet "$SHA" HEAD || { say "main has changes that develop lacks. Merge main into develop first."; exit 1; }
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          git push -q origin HEAD:main
+          say "main is now $(git rev-parse --short HEAD)"
+          # A push made by a workflow starts no other workflow, so ask for them.
+          gh workflow run release.yml --ref main
+          if grep -qE '^(site|desktop/ui|docs|protocol)/|^[^/]*\.md$|^core/tandemd/Cargo\.toml$|^\.github/workflows/pages\.yml$' <<< "$changed"; then gh workflow run pages.yml --ref main; fi

@@ -116,7 +116,9 @@ class Remote(private val app: Tandem) {
     Box(Modifier.fillMaxSize().panel(p.card,if (t.h==1) 26 else 30)) {
         if (picture!=null && t.h>1) {
             Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha=0.72f)))
+            // Beside the words of a wide one there is room to see the cover itself.
+            Box(Modifier.fillMaxSize().background(if (t.w>2 && !both) Brush.horizontalGradient(0f to p.bg.copy(alpha=0.92f),0.42f to p.bg.copy(alpha=0.78f),0.8f to Color.Transparent)
+                else SolidColor(p.bg.copy(alpha=0.72f))))
         }
         if (side==null) return@Box Column(Modifier.padding(if (t.w==1) 10.dp else 18.dp)) {
             T("Playing",if (t.w==1) 12 else 14,p.dim,500,lines=1)
@@ -142,7 +144,7 @@ class Remote(private val app: Tandem) {
                 T(where,13,p.dim,500,Modifier.weight(1f),1)
                 if (both) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { for (i in 0..1) Box(Modifier.size(6.dp).panel(if ((i==1)==other) p.ink else p.chip,3)) }
             }
-            Column {
+            Column(if (picture!=null && t.w>2) Modifier.fillMaxWidth(0.55f) else Modifier) {
                 T(title ?: "—",if (t.w>2) 20 else 16,p.ink,600,lines=if (t.h>2) 2 else 1,ls=-0.02f)
                 (if (phone) near?.artist else far.str("artist"))?.let { T(it,14,p.dim,lines=1) }
             }

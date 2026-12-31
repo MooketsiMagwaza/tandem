@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="desktop.css" />
     <link rel="stylesheet" href="dock.css" />
     <link rel="stylesheet" href="pages.css" />
+    <link rel="stylesheet" href="side.css" />
+    <link rel="stylesheet" href="connect.css" />
     <script type="module" src="app.mjs"></script>
   </head>
   <body>
@@ -23,25 +25,10 @@
             <button class="chip" id="startit">Start it</button>
             <button class="chip" id="try">Try the demo</button>
           </div>
+          <div id="needbox"></div>
           <div id="panels">
-            <article id="laptop">
-              <div class="hero">
-                <canvas id="dots" role="img" aria-label="Dot display"></canvas>
-                <div class="bar">
-                  <span id="live">Connecting</span><button id="editb">Edit</button>
-                </div>
-                <div class="cap"><strong id="c1"></strong><span id="c2"></span></div>
-              </div>
-              <div class="pad">
-                <div id="needbox"></div>
-                <div class="tiles" id="tiles"></div>
-                <div class="chips" id="add"></div>
-                <div id="pcplay" hidden></div>
-              </div>
-            </article>
             <article id="mobile">
               <div id="paired">
-                <button class="chip" id="laptop-back">Back to laptop</button>
                 <div class="hero">
                   <canvas id="p-dots" role="img" aria-label="Dot display"></canvas>
                   <div class="bar">
@@ -50,8 +37,8 @@
                   <div class="cap"><strong id="p-c1"></strong><span id="p-c2"></span></div>
                 </div>
                 <div class="pad">
-                  <div class="tiles" id="p-tiles"></div>
                   <div class="chips" id="p-add"></div>
+                  <div class="tiles" id="p-tiles"></div>
                   <div id="alerts"></div>
                   <div class="chips" id="ringholder"><button id="ring">Ring phone</button></div>
                   <div id="quick"></div>
@@ -65,13 +52,67 @@
                 <button class="chip" id="pair">Get a code</button>
               </section>
             </article>
+            <article id="laptop">
+              <div class="hero">
+                <canvas id="dots" role="img" aria-label="Dot display"></canvas>
+                <div class="bar">
+                  <span id="live">Connecting</span><button id="editb">Edit</button>
+                </div>
+                <div class="cap"><strong id="c1"></strong><span id="c2"></span></div>
+              </div>
+              <div class="pad">
+                <div class="chips" id="add"></div>
+                <div class="tiles" id="tiles"></div>
+                <div id="pcplay" hidden></div>
+              </div>
+            </article>
           </div>
         </section>
 
+        <section class="screen" id="network">
+          <div class="net-layout">
+            <div>
+              <div class="net-hero"><h2>Devices</h2><p id="net-summary"></p></div>
+              <div id="net-roster" class="net-actions" role="group" aria-label="Send to"></div>
+              <form id="net-compose" hidden>
+                <label for="net-text"></label>
+                <textarea id="net-text" placeholder="Message or link" rows="2" maxlength="4096"></textarea>
+                <button class="chip">Send</button>
+              </form>
+              <p id="net-status" role="status"></p>
+              <div id="net-notes" role="log" aria-label="Device messages"></div>
+            </div>
+            <div class="net-box">
+              <h3>Device network</h3>
+              <p>Exchange links and messages with phones and PCs on one host. Everyone in the network can see your device name.</p>
+              <div id="net-options">
+                <div class="net-actions">
+                  <button class="chip" id="net-open">Use this PC</button>
+                  <button class="chip" id="net-leave">Leave</button>
+                  <button class="chip" id="net-invite">Invite a PC</button>
+                </div>
+                <div id="net-code" hidden><strong></strong><p></p><button class="chip">Cancel invite</button></div>
+                <div id="net-grants"></div>
+                <div id="net-saved"></div>
+                <details>
+                  <summary>Join another PC</summary>
+                  <form id="net-join" autocomplete="off">
+                    <label>Tailscale address and port<input required id="net-address" placeholder="100.64.0.8:8737" spellcheck="false"></label>
+                    <label>One-time code<input required id="net-input" placeholder="XXXX-XXXX-XXXX" maxlength="14" spellcheck="false"></label>
+                    <button class="chip">Join network</button>
+                  </form>
+                </details>
+              </div>
+              <p>On Android, open Messages → Devices. Pair both phones with the same host first.</p>
+              <p>Messages clear on disconnect. The host relays them. Links are plain text.</p>
+            </div>
+          </div>
+        </section>
         <section class="screen" id="link">
+          <div id="channels" role="group" aria-label="Connect"></div>
           <div id="dock"></div>
           <div id="feed">
-            <div class="chips" id="switches"></div>
+
             <div id="list"></div>
           </div>
         </section>
@@ -104,10 +145,7 @@
           </div>
         </section>
 
-        <section class="screen" id="files">
-          <div class="top"><h2>Files</h2></div>
-          <div class="pad"></div>
-        </section>
+        <section class="screen" id="files"></section>
 
         <section class="screen" id="day">
           <div class="top"><h2>Last 24 hours</h2></div>
@@ -156,12 +194,15 @@
               </div>
             </div>
             <div data-part="phone" hidden>
+              <div class="wide">
+                <h3>PC and phone links</h3>
+                <button class="chip" id="net-settings">Device network</button>
+              </div>
               <div>
                 <h3>Paired phones</h3>
                 <div id="devices"></div>
                 <div class="chips">
-                  <button class="chip" id="pairb">Pair a phone</button
-                  ><button class="chip" id="show-phone">View phone</button>
+                  <button class="chip" id="pairb">Pair a phone</button>
                 </div>
               </div>
               <div>
@@ -235,7 +276,7 @@
         <button id="badge" hidden>Demo</button>
         <dialog>
           <h2>Shortcuts</h2>
-          <p>1–7 · Home, Phone, Files, Agents, Running, Day, Look</p>
+          <p>1–7 · Home, Day, Connect, Messages, Agents, Running, Look</p>
           <p>E · Edit widgets</p>
           <p>Arrow keys · Move widgets while editing, or move through Day</p>
           <p>Space · Hold to approve</p>

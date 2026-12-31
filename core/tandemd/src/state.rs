@@ -17,6 +17,7 @@ use tokio::sync::{Notify, broadcast};
 
 #[derive(Clone)]
 pub enum Event {
+    #[cfg(feature = "desktop")]
     Laptop(Value),
     Direct(u64, Value),
     Desktop(Value),
@@ -36,11 +37,13 @@ pub struct SharedPhone {
     pub seen: Option<i64>,
 }
 pub struct State {
+    pub network: crate::network::Network,
     pub link: crate::link::Link,
     pub watchers: usize,
     pub dir: PathBuf,
     pub port: u16,
     pub demo: bool,
+    pub headless: bool,
     pub local: [u8; 32],
     pub devices: Vec<Device>,
     pub pairing: Option<Code>,
@@ -63,6 +66,8 @@ pub struct State {
     pub paced: Arc<Notify>,
     pub sharing: Sharing,
     pub history: History,
+    /// What each phone said about itself over the week, read from disk when it is first needed.
+    pub phone_history: HashMap<String, History>,
     pub stats: Stats,
     pub laptop: Value,
     pub procs: Value,
@@ -92,6 +97,17 @@ pub fn error(code: &str) -> Value {
     json!({"type":"error","code":code,"message":message})
 }
 impl State {
+    /// A demo keeps nothing, and reads nothing either.
+    pub fn phone_history(&mut self, id: &str) -> &mut History {
+        let (dir, demo) = (&self.dir, self.demo);
+        self.phone_history.entry(id.into()).or_insert_with(|| {
+            if demo {
+                History::default()
+            } else {
+                History::load_phone(dir, id, now())
+            }
+        })
+    }
     pub fn emit(&self, event: Event) {
         let _ = self.events.send(event);
     }
@@ -106,7 +122,7 @@ impl State {
         json!({"type":"away","mode":self.mode,"active":self.active()})
     }
     pub fn welcome(&self) -> Value {
-        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo})
+        json!({"type":"welcome","protocol":1,"laptop":self.laptop,"away":{"mode":self.mode,"active":self.active()},"demo":self.demo,"headless":self.headless})
     }
     pub fn online(&self, id: &str) -> bool {
         self.connections.contains_key(id)
@@ -215,7 +231,17 @@ impl State {
     }
     /// Whether what is copied here goes to the phone by itself. Off until somebody turns it on.
     pub fn clipboard(&self) -> Value {
-        json!({"type":"clipboard","auto":self.dir.join("clipboard.auto").exists()})
+        json!({"type":"clipboard","auto":!self.headless && self.dir.join("clipboard.auto").exists()})
+    }
+    /// Written down now and then, so that a crash or an empty battery does not lose it.
+    fn note_seen(&mut self, id: &str) {
+        let at = now();
+        if let Some(d) = self.devices.iter_mut().find(|d| d.id == id)
+            && d.seen_at.is_none_or(|old| at - old >= 600_000)
+        {
+            d.seen_at = Some(at);
+            let _ = self.save();
+        }
     }
     pub fn device_list(&self) -> Value {
         let devices: Vec<_> = self
@@ -223,7 +249,8 @@ impl State {
             .iter()
             .map(|d| {
                 let t = self.terminal(&d.id);
-                json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":d.seen_at,"terminal":t["state"],"check":t["check"]})
+                let seen = self.phones.get(&d.id).and_then(|p| p.seen).max(d.seen_at);
+                json!({"id":d.id,"name":d.name,"kind":"phone","online":self.online(&d.id),"seen_at":seen,"terminal":t["state"],"check":t["check"]})
             })
             .collect();
         json!({"type":"devices","devices":devices})
@@ -274,7 +301,19 @@ impl State {
         let denied = || Some(error("not_allowed"));
         match msg {
             Ping => return Some(json!({"type":"pong"})),
-            GetHistory { hours } if (1..=168).contains(&hours) => {
+            GetHistory {
+                hours,
+                device_id: Some(phone),
+            } if (1..=168).contains(&hours) => {
+                if !local {
+                    return denied();
+                }
+                if !self.demo && !self.devices.iter().any(|d| d.id == phone) {
+                    return Some(error("gone"));
+                }
+                return Some(self.phone_history(&phone).view_phone(hours, now()));
+            }
+            GetHistory { hours, .. } if (1..=168).contains(&hours) => {
                 return Some(self.history.view(
                     hours,
                     now(),
@@ -325,8 +364,14 @@ impl State {
                     return bad();
                 }
                 p.received = Some(Instant::now());
-                p.phone = Some(phone);
+                p.phone = Some(phone.clone());
                 p.seen = Some(now());
+                let (dir, demo) = (self.dir.clone(), self.demo);
+                let history = self.phone_history(id);
+                if history.sample_phone(&phone, now()) && !demo && history.store(&dir).is_err() {
+                    eprintln!("Could not save the phone's history")
+                }
+                self.note_seen(id);
                 self.emit(Event::Phone)
             }
             PhoneNotifications { notifications } if !local => {
@@ -393,9 +438,12 @@ impl State {
                     return bad();
                 }
                 self.phones.remove(&device_id);
+                self.phone_history.remove(&device_id);
+                History::forget_phone(&self.dir, &device_id);
                 // Its connection is no longer counted once it ends, so nothing else would clear what it said.
                 self.connections.remove(&device_id);
                 self.left(&device_id);
+                self.network.revoke(&device_id);
                 self.emit(Event::Revoke(device_id));
                 self.emit(Event::Phone);
                 return self.handle(id, can, Devices);
@@ -432,6 +480,9 @@ impl State {
                 self.emit(Event::Agents)
             }
             SetClipboard { auto } => {
+                if self.headless {
+                    return denied();
+                }
                 let path = self.dir.join("clipboard.auto");
                 let done = if auto {
                     auth::save(&path, b"").is_ok()

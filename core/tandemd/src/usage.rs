@@ -257,7 +257,7 @@ pub fn poll(
             limits = tokens(bases)
         }
         let here = !limits.is_empty()
-            || crate::system::executable(tool)
+            || crate::host::executable(tool)
             || home.join(format!(".{tool}")).is_dir();
         tools[tool] = json!({"installed":here,"note":note});
         all.extend(limits)

@@ -1,0 +1,104 @@
+name: Release
+# Runs whenever main moves, and does nothing until the newest entry of the changelog has a date and no tag. See docs/RELEASING.md.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  due:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs: { version: '${{ steps.look.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: look
+        run: |
+          version=$(node tools/version.mjs)
+          date=$(node -e 'import("./tools/version.mjs").then((v) => console.log(v.entry().date ?? ""))')
+          if [ -z "$date" ]; then echo "$version has no date in the changelog, so it is not published." >> "$GITHUB_STEP_SUMMARY"
+          elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then echo "$version is already out." >> "$GITHUB_STEP_SUMMARY"
+          else echo "version=$version" >> "$GITHUB_OUTPUT"; fi
+  linux:
+    needs: due
+    if: needs.due.outputs.version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev dpkg-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --manifest-path core/Cargo.toml --release --locked
+      - run: cargo build --manifest-path desktop/src-tauri/Cargo.toml --release --locked
+      - run: packaging/deb.sh dist
+      - run: cargo build --manifest-path core/Cargo.toml --release --locked --no-default-features
+      - run: packaging/server.sh dist
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: 'dist/*', if-no-files-found: error, retention-days: 1 }
+  android:
+    needs: due
+    if: needs.due.outputs.version
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' > /dev/null
+      - name: Build both APKs and verify the signing identity
+        env:
+          KEY_DATA: ${{ secrets.TANDEM_KEYSTORE_BASE64 }}
+          TANDEM_KEYSTORE_PASSWORD: ${{ secrets.TANDEM_KEYSTORE_PASSWORD }}
+          EXPECTED: ${{ vars.TANDEM_CERT_SHA256 }}
+        run: |
+          set -eu
+          : "${KEY_DATA:?Missing release key}" "${TANDEM_KEYSTORE_PASSWORD:?Missing release password}" "${EXPECTED:?Missing certificate fingerprint}"
+          export TANDEM_KEYSTORE="$RUNNER_TEMP/tandem.jks"
+          trap 'rm -f "$TANDEM_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$KEY_DATA" | base64 -d > "$TANDEM_KEYSTORE"
+          unset KEY_DATA
+          mkdir -p dist
+          for arch in arm64 universal; do
+            args=()
+            if [ "$arch" = universal ]; then args+=(-Puniversal); fi
+            (cd android && ./gradlew --no-daemon :app:assembleRelease "${args[@]}")
+            apk=android/app/build/outputs/apk/release/app-release.apk
+            cert=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
+            fingerprint=$(awk -F': ' '/^(Signer #1|V[0-9]+ Signer):? certificate SHA-256 digest:/ { print $NF }' <<< "$cert" | sort -u)
+            test "$fingerprint" = "$EXPECTED"
+            if grep -qi 'Android Debug' <<< "$cert"; then exit 1; fi
+            cp "$apk" "dist/tandem-$arch.apk"
+          done
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: 'dist/*.apk', if-no-files-found: error, retention-days: 1 }
+  publish:
+    needs: [due, linux, android]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.due.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Name the files, add checksums and publish
+        run: |
+          set -eu
+          cd dist
+          # GitHub changes the ~ of a Debian version in a file name, and the checksums would no longer fit.
+          mv tandem_*.deb "tandem-$VERSION-amd64.deb"
+          for arch in arm64 universal; do mv "tandem-$arch.apk" "tandem-$VERSION-$arch.apk"; done
+          sha256sum -- *.deb *.apk *.tar.gz > SHA256SUMS
+          cd ..
+          node -e 'import("./tools/version.mjs").then((v) => console.log(v.entry().text))' > notes.md
+          title=$(node -e 'import("./tools/version.mjs").then((v) => console.log("Tandem " + v.entry().title))')
+          kind=(); case "$VERSION" in *-rc.*) kind=(--prerelease) ;; esac
+          # A draft first: nobody sees a release that lacks a file.
+          gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${kind[@]}"
+          gh release edit "v$VERSION" --draft=false
+      - name: Give the website its download buttons
+        run: gh workflow run pages.yml --ref main

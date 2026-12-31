@@ -126,11 +126,23 @@ class LogicTest {
         assertEquals(30000L,retry(Int.MAX_VALUE))
     }
     @Test fun lateIsNotRemoved() {
-        assertFalse(removed(0,0))
-        assertFalse(removed(4408,0))
-        assertFalse(removed(4401,1))
-        assertTrue(removed(4401,2))
-        assertTrue(removed(4403,0))
+        assertEquals(Answer.Lost,answer(0,0))
+        assertEquals(Answer.Lost,answer(4408,0))
+        assertEquals(Answer.Lost,answer(4401,1))
+        // However often, only the laptop's own word ends it.
+        for (n in 2..50) assertEquals(Answer.Refused,answer(4401,n))
+        assertEquals(Answer.Lost,answer(0,2))
+        assertEquals(Answer.Removed,answer(4403,0))
+    }
+    @Test fun saysWhyThereIsNoLink() {
+        val lost = Feed(lost=1000,seen=500)
+        assertEquals("Icarus is offline",lost.status(9_000_000,"Icarus"))
+        // Something answered, so it is not offline, and there is nothing to be patient about.
+        assertEquals("Icarus doesn’t accept this phone",lost.copy(refused=true).status(1001,"Icarus"))
+        assertEquals("Icarus removed this phone",lost.copy(removed=true).waiting(1001,"sessions","Icarus"))
+        val back = lost.copy(refused=true).update(parse("""{"type":"welcome","protocol":1,"laptop":{}}""")!!,2000)
+        assertFalse(back.refused)
+        assertEquals("Icarus, live",back.status(2000,"Icarus"))
     }
     @Test fun quietAcrossMidnight() {
         assertTrue(quiet(22,22,7))
@@ -179,13 +191,22 @@ class LogicTest {
         assertEquals(Tile(1,0,2,2,2),moved[1])
     }
     @Test fun tilesResize() {
-        val t = Tile(0,1,1,2,2)
-        assertEquals(Tile(0,0,1,4,2),stretch(t,1,0,5,0))
-        assertEquals(Tile(0,0,1,4,2),stretch(t,-1,0,-4,0))
-        assertEquals(Tile(0,1,2,2,1),stretch(t,0,-1,0,3))
-        for (id in names.indices) for ((w,h) in sizes(id)) for (x in 0..COLUMNS-w) for ((sx,sy) in listOf(1 to 0,-1 to 0,0 to 1,0 to -1)) for (by in -5..5) {
-            val n = stretch(Tile(id,x,1,w,h),sx,sy,by,by)
-            assertTrue("$n",(n.w to n.h) in sizes(id) && n.x>=0 && n.y>=0 && n.x+n.w<=COLUMNS)
+        val t = Tile(0,0,1,2,2)
+        // Half way to the next size is enough, and a small pull changes nothing.
+        assertEquals(t,grow(t,1,0.4f,0.3f))
+        assertEquals(Tile(0,0,1,4,2),grow(t,1,1.2f,0f))
+        assertEquals(Tile(0,0,1,2,3),grow(t,1,0f,0.8f))
+        assertEquals(Tile(0,0,1,4,4),grow(t,1,2f,2f))
+        // At the right edge there is only room to the left, so that corner is the one to pull.
+        val right = Tile(0,2,1,2,2)
+        assertEquals(-1 to 1,corner(right) to corner(t))
+        assertEquals(1,corner(Tile(0,0,0,4,2)))
+        assertEquals(Tile(0,0,1,4,2),grow(right,-1,-1.2f,0f))
+        assertEquals(Tile(0,3,1,1,1),grow(right,-1,1f,-1f))
+        for (id in names.indices) for ((w,h) in sizes(id)) for (x in 0..COLUMNS-w) for (dx in -5..5) for (dy in -5..5) {
+            val from = Tile(id,x,1,w,h)
+            val n = grow(from,corner(from),dx.toFloat(),dy.toFloat())
+            assertTrue("$n",(n.w to n.h) in sizes(id) && n.x>=0 && n.y==1 && n.x+n.w<=COLUMNS)
         }
     }
     /** The display's reading is never a tile as well, and no widget is there twice. */

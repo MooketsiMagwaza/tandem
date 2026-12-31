@@ -1,50 +1,66 @@
 # Releasing
 
-1. Everything in [Testing](TESTING.md) is green on `develop`.
-2. Pick the version and its name from [Versions](VERSIONS.md). Set the number in `core/proto/Cargo.toml`, `core/tandemd/Cargo.toml`,
-   `desktop/src-tauri/Cargo.toml` and `android/app/build.gradle.kts`, and work out its `versionCode` as [Versions](VERSIONS.md) says. `node --test` in `desktop/` fails if any of them is wrong.
-3. Give the version in the changelog its date: the day it is published.
-4. Merge into `develop`, then `develop` into `main` with a merge commit. Tag it: `git tag -a v0.1.0 -m "Tandem 0.1.0 Axle"`.
-5. Build, with the release key for the phone app:
+GitHub does the work. You decide when, and try it on real devices.
+
+| When | What happens by itself |
+|---|---|
+| A branch is merged into `develop` and pushed | All checks run |
+| They are all green | `develop` is merged into `main` ([Promote](../.github/workflows/promote.yml)) |
+| `main` changes the website or a document | The website is built, checked and published ([Website](../.github/workflows/pages.yml)) |
+| The newest changelog entry on `main` has a date and no tag | Both halves are built and signed, tagged and published with checksums, and the website gets its download buttons ([Release](../.github/workflows/release.yml)) |
+| Every Monday | Tandem is installed and removed on clean machines ([Clean machines](../.github/workflows/clean.yml)) |
+| Every month | Dependabot proposes updates, small ones together |
+
+GitHub may refuse to let a workflow push a change to the workflows themselves. If Promote fails with that message, merge by hand and push `main`:
+
+```sh
+git switch main && git pull --ff-only
+git merge --no-ff develop -m "Merge develop into main: what changed"
+```
+
+## Publish a version
+
+1. Do the list in [Testing](TESTING.md#before-a-release), and the [work orders](WORK_ORDERS.md) for this version.
+2. Run `node tools/version.mjs` and check the top changelog entry. To change the candidate number, run `node tools/version.mjs VERSION` first and write the release notes. When the version is ready, run `node tools/version.mjs 0.3.0-rc.1 --publish` with the checked number on a release branch. It dates the existing entry. A missing entry or empty notes will stop publication.
+3. Commit, merge into `develop`, push. The release is out once the checks and the builds have finished.
+4. Install both halves from the release page and pair them.
+
+If something fails, nothing is published. Correct it, or run **Actions → Release** again.
+
+## Candidates
+
+A minor version is tried on real devices first. A candidate has a number such as `0.4.0-rc.1`, and GitHub marks it as a pre-release. After it, only fixes go in.
+The release follows about a week later and must install over the candidate without pairing again. The website offers a candidate only as long as there is no release.
+
+## After a release
+
+With the first new feature, open the next version: `node tools/version.mjs 0.4.0-rc.1`. The changelog gets a new entry, and builds say what they are on the way to.
+
+## The release key
+
+Android refuses an update signed with another key, so there is one key for good. Make it once:
+
+```sh
+tools/release-key.sh
+```
+
+It makes the key in `~/.local/share/tandem-release`, and gives GitHub the key, its password and its fingerprint, in an environment that only `main` can use. It never replaces a key that GitHub already has.
+Copy the folder somewhere that is not this computer. It never goes in the repository.
+
+## By hand
+
+The same builds, without GitHub:
 
 ```sh
 (cd core && cargo build --release --locked)
 (cd desktop/src-tauri && cargo build --release --locked)
 mkdir -p dist
 packaging/deb.sh dist                                  # service and window for Debian and Ubuntu
+(cd core && cargo build --release --locked --no-default-features)
+packaging/server.sh dist                               # Linux server archive
 export TANDEM_KEYSTORE=/path/to/tandem.jks             # and TANDEM_KEYSTORE_PASSWORD
-apk=android/app/build/outputs/apk/release/app-release.apk   # both builds write this file, so each is copied away
-(cd android && ./gradlew :app:assembleRelease) && cp "$apk" dist/tandem-arm64.apk                    # phones
-(cd android && ./gradlew :app:assembleRelease -Puniversal) && cp "$apk" dist/tandem-universal.apk    # the emulator too
-for f in dist/tandem-*.apk; do apksigner verify --print-certs "$f"; done    # both must name your key, not "Android Debug"
-```
-
-6. Install both on a clean machine. Then add checksums and publish. The changelog entry is the text of the release.
-
-## Candidates
-
-A minor version is tried on real devices first. A candidate goes through the same steps with these differences:
-
-- The number is `0.2.0-rc.1`, and the changelog heading carries it too: `## 0.2.0-rc.1 Bell, a candidate`.
-- The tag is `v0.2.0-rc.1`, and the release on GitHub is marked as a pre-release.
-- After it, only fixes go in. The release follows about a week later and must install over the candidate without pairing again.
-
-## The release key
-
-Android refuses an update signed with another key, so there is one key for good. Make it once and keep a copy somewhere safe. It never goes in the repository.
-
-```sh
-keytool -genkeypair -keystore tandem.jks -alias tandem -keyalg RSA -keysize 4096 -validity 10000
+(cd android && ./gradlew :app:assembleRelease)         # -Puniversal for one that also runs on the emulator
+apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk    # must name your key, not "Android Debug"
 ```
 
 Without `TANDEM_KEYSTORE` the build uses the debug key, which is fine for your own phone but not for a download.
-
-## The website
-
-GitHub builds, checks and publishes `site/` whenever `main` changes it. To correct the website between releases, merge a green `develop` into `main` without a tag.
-
-## Build downloads on GitHub
-
-Run **Actions → Build downloads** on the reviewed main branch after CI passes. The workflow uses the `release` environment. Configure the base64-encoded keystore as `TANDEM_KEYSTORE_BASE64`, the password as `TANDEM_KEYSTORE_PASSWORD` and the SHA-256 signing certificate fingerprint as the environment variable `TANDEM_CERT_SHA256` (lowercase hex without colons).
-
-Unpack the artifact and run `sha256sum -c SHA256SUMS` inside it. Check both APKs against the pinned certificate and try the Debian package on a clean system. Publish only after the [work orders](WORK_ORDERS.md) for the candidate pass.

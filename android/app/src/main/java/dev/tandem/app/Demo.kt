@@ -124,7 +124,7 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
             put("mem",(listOf(2.1,3.4,1.9,1.2,1.4,0.3,0.6,0.2,if (heavy) 1.6 else 0.1)[i]*1e9).toLong())
         }
     }
-    var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("version","0.1.0"); put("threads",16) },
+    var feed = Feed(laptop=buildJsonObject { put("name","Demo laptop"); put("version","0.3.0-rc.1"); put("threads",16) },
         stats=stats(),agents=agents(),procs=processes(),day=past(24),online=true,demo=true,sharing="reply",
         limits=listOf(Triple("claude","5 hours",48),Triple("claude","Week",27),Triple("codex","5 hours",36),Triple("codex","Week",12)).map { (tool,name,used) -> buildJsonObject {
             put("tool",tool); put("name",name); put("used",used); put("at",now); put("plan",if (tool=="claude") "Pro" else "Plus"); put("resets_at",now+(if (name=="Week") 300000000L else 7500000L))
@@ -203,4 +203,12 @@ class Demo(private val random: Random = Random.Default, private val now: Long = 
         feed = feed.update(frame("stats") { put("stats",stats()) },System.currentTimeMillis()).copy(procs=processes())
         return feed
     }
+}
+
+internal fun demoNetwork(): DeviceNetwork {
+    val net = DeviceNetwork { false }
+    net.receive(parse("""{"event":"roster","me":{"name":"Pixel","kind":"phone","id":"HM72"},"peers":[{"name":"OnePlus","kind":"phone","id":"NW28"},{"name":"Studio","kind":"pc","id":"VC19"}]}""")!!)
+    net.choose(net.peers.first())
+    net.receive(parse("""{"event":"message","from":{"name":"OnePlus","kind":"phone","id":"NW28"},"text":"Here’s the guide for the server.\nhttps://example.org/setup"}""")!!)
+    return net
 }

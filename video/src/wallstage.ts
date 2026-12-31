@@ -1,6 +1,7 @@
 // A wall of phones, every one of them somebody's own. Each frame is drawn from its number alone.
 import * as THREE from 'three'
-import {type Box, clamp, ease, mix, over} from './direction'
+import cut from './wall.json'
+import {clamp, ease, mix, over, settle} from './direction'
 import {DP, metal, PHONE, sheet, slab, lit, studio} from './models'
 
 export const COLS = 7,
@@ -8,88 +9,81 @@ export const COLS = 7,
 const WIDE = PHONE.w + 1.5,
 	TALL = PHONE.h + 1.5
 /** The song: beats a minute, when the first beat is, in seconds, and the beat its kick comes in on. */
-export type Tempo = {bpm: number; first: number; drop: number}
+export type Tempo = {bpm: number; first: number; drop: number; two?: boolean}
+/** Which cut it is, the beat of the drop, and the beat that the ending counts from. In the first cut they are the same. */
+export type Cut = {two: boolean; drop: number; late: number}
+export const cutOf = ({drop, two = false}: Tempo): Cut => ({two, drop, late: drop + (two ? cut.two.later : 0)})
 export const HERO = {c: 3, r: 3}
-/** How dark a phone is that is not the subject. */
-const DIM = 0.8
+/** The phone that stays at the end. After its last step it stands nearest to the camera. */
+export const stays = (at: Cut) => ({c: 3, r: at.two ? 2 : 0})
+/** The rows that stand side by side after the approval, one pair after the other, in the column of [HERO] and the next one. */
+const PAIRS = [[4, 5, 0], [2, 1, 0]]
+/** Which of the pairs' phones this is, if any: 0 to 2 on the left, and the same on the right. */
+export const paired = (c: number, r: number) => (c === HERO.c || c === HERO.c + 1 ? ([PAIRS[c - HERO.c].indexOf(r), c - HERO.c] as const) : ([-1, 0] as const))
 
-/** On the drop the ground changes. It stays, so that the answer can be read, and changes again only when the words are about colour. */
-export const floods = (drop: number): [number, string][] => [
+/** On the drop the ground changes, and again every second beat. */
+export const floods = ({two, drop, late}: Cut): [number, string][] => [
 	[-9, '#000000'],
-	[drop, '#ff4b2b'],
-	[drop + 7.6, '#2f4bff'],
-	[drop + 10.2, '#c9f03a'],
-	[drop + 12.8, '#ff9fc8'],
-	[drop + 15.6, '#f5efe7'],
+	[drop, two ? cut.two.approved : '#ff4b2b'],
+	...(two ? (cut.two.ground as [number, string][]).map(([at, colour]): [number, string] => [drop + at, colour])
+		: ['#2f4bff', '#c9f03a', '#ff9fc8', '#000000', '#ff4b2b'].map((colour, i): [number, string] => [drop + cut.drop.colours[i], colour])),
+	[late + cut.drop.ground, '#f5efe7'],
 ]
 const step = (x: number) => Math.floor(x) + ease((x - Math.floor(x)) * 1.7)
 
-/** How far a column has slid. Neighbours go opposite ways. It goes on every second beat, rests while one phone is looked at, and after the drop moves on every beat. */
-const slid = (c: number, b: number, drop: number) => {
+/** How far a column has slid. Neighbours go opposite ways. It goes on every second beat, rests while one phone is looked at, and for two beats more once that is approved. Then it moves on every beat.
+ *  In the second cut it stops after five of those steps, because then neighbours are level, and goes on by whole phones, so they stay level. */
+const slid = (c: number, b: number, at: Cut) => {
+	const {two, drop} = at,
+		last = c === stays(at).c
 	const rest = drop - 15,
 		before = (step(clamp((b - rest) / 2, (8 - rest) / 2, 0)) * TALL) / 2 + (Math.min(b, 8) - 8) * 0.7
-	const after = b > drop ? (step(b - drop) * TALL) / 8 : 0
+	// The column of the phone that stays comes to rest.
+	const on = Math.max(0, b - drop - 2),
+		{from, every} = cut.two.pairs,
+		third = drop + from + every * 3,
+		steps = !two ? step(last ? Math.min(on, 12) : on)
+			: step(Math.min(on, 5)) + 4 * [1, 2].reduce((sum, k) => sum + over(b, drop + from + every * k - 0.1, drop + from + every * k + 1.6), 0) + step(clamp(b - third, 0, last ? 7 : 99)),
+		after = (steps * TALL) / 4
 	return (c % 2 ? 1 : -1) * (before + after)
 }
-export function spot(c: number, r: number, b: number, drop: number) {
+export function spot(c: number, r: number, b: number, at: Cut) {
 	const high = ROWS * TALL,
-		y = (HERO.r - r) * TALL + slid(c, b, drop) + (c % 2 ? 0 : TALL / 2) * (c === HERO.c ? 0 : 1)
+		y = (HERO.r - r) * TALL + slid(c, b, at) + (c % 2 ? 0 : TALL / 2) * (c === HERO.c ? 0 : 1)
 	return {x: (c - HERO.c) * WIDE, y: ((((y + high / 2) % high) + high) % high) - high / 2}
 }
 type View = {x: number; y: number; far: number; back: number; roll: number; yaw: number}
-type Spot = {c: number; r: number}
-/** One phone at a time is lit: first what runs on the laptop, then its day, then the agent. The rest is there, but dim. */
-export const subjects = (drop: number): [number, Spot][] => [
-	[0, {c: 2, r: 2}],
-	[8, {c: 3, r: 1}],
-	[15.2, HERO],
-]
-/** How much light a phone gets. At the end all of them are the subject. */
-const lightOn = (c: number, r: number, b: number, drop: number) => {
-	const all = subjects(drop)
-	let k = 0
-	for (const [at, s] of all) k = mix(k, +(s.c === c && s.r === r), over(b, at - 0.4, at + 1.6))
-	return Math.max(k, over(b, drop + 7, drop + 8.6))
-}
-/** The camera goes along with the lit phone, so it holds still under the words while the others slide by. */
-export function view(b: number, drop: number): View {
-	const [a, day, hero] = subjects(drop).map(([, s]) => s)
-	const shots: [number, number, Spot, View][] = [
-		[0, 0, a, {x: 0.6, y: 3.6, far: 56, back: 0.42, roll: 0.22, yaw: 0}],
-		[0, 9, a, {x: 0.2, y: 3.4, far: 48, back: 0.36, roll: 0.18, yaw: 0}],
-		[7.6, 3, day, {x: 0, y: 3.4, far: 48, back: 0.32, roll: -0.16, yaw: 0}],
-		[14.8, 3, hero, {x: 0, y: 3.2, far: 46, back: 0.26, roll: 0.1, yaw: 0}],
-		[drop - 17, 4, hero, {x: 0, y: 2.7, far: 38, back: 0.05, roll: 0.03, yaw: -0.06}],
-		[drop - 12, 12, hero, {x: 0, y: 2.5, far: 34.5, back: 0, roll: 0, yaw: 0.03}],
-		[drop - 0.1, 2.2, hero, {x: 0, y: 3.4, far: 50, back: 0.3, roll: -0.16, yaw: 0}],
-		[drop + 6.6, 4, hero, {x: -2, y: 2, far: 78, back: 0.5, roll: -0.4, yaw: 0}],
+export function view(b: number, cutAt: Cut): View {
+	const {two, drop, late} = cutAt,
+		one = stays(cutAt),
+		end = spot(one.c, one.r, late + 14, cutAt),
+		// Between the two that stand side by side.
+		level = spot(HERO.c, PAIRS[0][0], drop + 8, cutAt).y + 2.6,
+		wide = {x: 0, y: 0, far: 80, back: 0.6, roll: -0.36, yaw: 0}
+	const shots: [number, number, View][] = [
+		[0, 0, {x: 1, y: 3, far: 58, back: 0.62, roll: 0.4, yaw: 0}],
+		[0, 11, {x: -1, y: 1, far: 74, back: 0.72, roll: 0.46, yaw: 0}],
+		[7.5, 6, {x: 2, y: 0, far: 60, back: 0.5, roll: 0.3, yaw: 0.1}],
+		[14.6, 4, {x: -1, y: 1, far: 56, back: 0.56, roll: -0.4, yaw: -0.08}],
+		[drop - 17, 4, {x: 0, y: 3, far: 38, back: 0.05, roll: 0.03, yaw: -0.1}],
+		[drop - 12, 12, {x: 0, y: 2.85, far: 34.5, back: 0, roll: 0, yaw: 0.05}],
+		[drop - 0.1, cut.drop.camera, wide],
+		...(two ? ([
+			[drop + 5.2, 3.4, {x: WIDE / 2, y: level, far: 60, back: 0, roll: 0, yaw: -0.05}],
+			[drop + 8.6, 11, {x: WIDE / 2, y: level, far: 55, back: 0, roll: 0, yaw: 0.05}],
+			[drop + 18.8, 4, wide],
+		] as [number, number, View][]) : []),
+		[late + (two ? 10 : 4), 12, {x: -2, y: 2, far: 70, back: 0.5, roll: -0.5, yaw: -0.1}],
+		// Square on to the one that stays, under its name.
+		[late + 13.6, 4, {x: end.x, y: end.y - 0.65, far: 62.5, back: 0, roll: 0, yaw: 0}],
 	]
-	const seen = ([at, , s, v]: (typeof shots)[number]) => {
-		// In the last one the whole wall is the subject. The camera stays, or it would leave the wall behind.
-		const p = spot(s.c, s.r, at > drop + 6 ? Math.min(b, at) : b, drop)
-		return {...v, x: v.x + p.x, y: v.y + p.y}
-	}
-	const now = seen(shots[0])
-	for (const shot of shots) {
-		const k = shot[1] ? over(b, shot[0], shot[0] + shot[1]) : 1,
-			to = seen(shot)
-		if (k) for (const n in now) now[n as keyof View] = mix(now[n as keyof View], to[n as keyof View], k)
+	const now = {...shots[0][2]}
+	for (const [at, take, to] of shots) {
+		const x = take ? clamp((b - at) / take) : 1,
+			k = take === cut.drop.camera ? settle(x) : ease(x)
+		for (const n in now) now[n as keyof View] = mix(now[n as keyof View], to[n as keyof View], k)
 	}
 	return now
-}
-/** On the phone in the middle the light goes on to the part that matters, in dp, timed by its own take. */
-type Marks = Record<string, number>
-export function part(p: number, m: Marks, b: number, drop: number): {box: Box; k: number} {
-	const steps: [number, number, Box][] = [
-		[m.scroll + 8, 26, [8, 120, 344, 140]],
-		[m.open + 8, 14, [8, 378, 344, 188]],
-		[m.hold - 14, 14, [8, 486, 344, 76]],
-	]
-	let box: Box = [8, 476, 344, 140]
-	for (const [at, take, to] of steps) box = box.map((v, i) => mix(v, to[i], over(p, at, at + take))) as Box
-	// While the list scrolls all of it is lit, or the light would be on the wrong agent.
-	const scrolls = over(p, m.scroll - 6, m.scroll + 6) - over(p, m.scroll + 38, m.scroll + 58)
-	return {box, k: over(b, drop - 14.4, drop - 12.6) * (1 - scrolls) * (1 - over(p, m.approved - 4, m.approved + 12))}
 }
 const noise = (n: number) => ((Math.sin(n * 127.1) * 43758.5453) % 1 + 1) % 1
 /** When each phone lights up: the one in the middle first, then outwards. */
@@ -121,14 +115,6 @@ export class WallStage {
 	private phones: {group: THREE.Group; screen: THREE.MeshBasicMaterial; dark: THREE.MeshBasicMaterial; under: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; c: number; r: number}[] = []
 	private maps = new Map<string, THREE.Texture>()
 	private touch = new THREE.Group()
-	/** Dims all of the middle phone's screen but one part. */
-	private mask = new THREE.ShaderMaterial({
-		uniforms: {box: {value: new THREE.Vector4()}, k: {value: 0}},
-		vertexShader: 'varying vec2 at; void main(){ at=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-		fragmentShader: 'uniform vec4 box; uniform float k; varying vec2 at; void main(){ vec2 o=abs(at-box.xy)-box.zw+.4; float d=length(max(o,0.))+min(max(o.x,o.y),0.)-.4; gl_FragColor=vec4(0.,0.,0.,k*.8*smoothstep(-.03,.12,d)); }',
-		transparent: true,
-		depthWrite: false,
-	})
 	private raw: THREE.WebGLRenderTarget
 	private sum: THREE.WebGLRenderTarget
 	private quad = new THREE.Mesh(triangle)
@@ -168,7 +154,6 @@ export class WallStage {
 			put(face, screen, 0, 0, d / 2 + 0.03)
 			put(eye, black, 0, 780 * DP * 0.5 - 17 * DP, d / 2 + 0.05)
 			put(face, dark, 0, 0, d / 2 + 0.06)
-			if (c === HERO.c && r2 === HERO.r) put(face, this.mask, 0, 0, d / 2 + 0.09)
 			put(side, frame, w / 2 + 0.01, 3.3, 0)
 			const under = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.88, h * 1.37), new THREE.MeshBasicMaterial({map: shade, color: 0, transparent: true, depthWrite: false}))
 			under.renderOrder = -1
@@ -192,9 +177,11 @@ export class WallStage {
 		})
 		this.sheetScene.add(this.quad)
 	}
-	private pose(b: number, drop: number) {
-		const v = view(b, drop),
-			all = floods(drop)
+	private pose(b: number, at: Cut) {
+		const {drop, late} = at,
+			v = view(b, at),
+			one = stays(at),
+			all = floods(at)
 		this.lens.position.set(v.x, v.y, 0).add(new THREE.Vector3(0, -Math.sin(v.back), Math.cos(v.back)).applyAxisAngle(new THREE.Vector3(0, 0, 1), v.roll).multiplyScalar(v.far))
 		this.lens.position.x += Math.sin(v.yaw) * v.far
 		this.lens.up.set(-Math.sin(v.roll), Math.cos(v.roll), 0)
@@ -202,32 +189,35 @@ export class WallStage {
 		this.lens.updateMatrixWorld()
 		this.scene.environmentRotation.y = b * 0.045
 		for (const p of this.phones) {
-			const {x, y} = spot(p.c, p.r, b, drop),
+			const {x, y} = spot(p.c, p.r, b, at),
 				far = Math.hypot(x, y)
 			// Each new colour goes through them as a wave: they rise as it passes.
 			let up = 0
-			for (const [at] of all.slice(1)) {
-				const k = (b - at - far * 0.016) * 1.25
-				if (k > 0 && k < 1) up += Math.sin(k * Math.PI) ** 2 * (at === drop ? 5 : 2.6)
+			for (const [when] of all.slice(1)) {
+				const k = (b - when - far * 0.016) * (when === drop ? 0.55 : 1.25)
+				if (k > 0 && k < 1) up += Math.sin(k * Math.PI) ** 2 * (when === drop ? 3.4 : 2.6)
 			}
-			// At the end they turn away, one after the other, until only their edge is left.
-			const gone = over(b, drop + 14.2 + far * 0.022, drop + 15.5 + far * 0.022)
-			p.group.position.set(x, y, up + gone * 4)
-			p.group.rotation.set(0, gone * Math.PI * 0.5, 0)
+			// At the end they turn away, one after the other, until only their edge is left. One goes on round:
+			// on its edge its picture is changed for Home, and it comes back with that.
+			const keeps = p.c === one.c && p.r === one.r,
+				gone = keeps ? 0 : over(b, late + cut.drop.away + far * 0.022, late + cut.drop.away + 1.3 + far * 0.022),
+				[from, to] = cut.drop.end.turn,
+				half = keeps ? over(b, late + from, late + to) : 0,
+				rest = b - late - to,
+				turn = (half > 0.5 ? half - 1 : half) * Math.PI + (keeps && rest > 0 ? Math.sin(rest * 0.22) * 0.05 * ease(rest / 4) : 0)
+			p.group.position.set(x, y, up + gone * 4 + Math.sin(half * Math.PI) * 3)
+			p.group.rotation.set(0, gone * Math.PI * 0.5 + turn, 0)
 			p.group.visible = p.under.visible = gone < 0.995
 			p.under.position.set(x + 0.5 + up * 0.25, y - 0.7 - up * 0.3, -1.2)
-			p.under.scale.setScalar(Math.max(0.01, 1 - gone))
+			p.under.scale.set(Math.max(0.01, (1 - gone) * Math.abs(Math.cos(turn))), Math.max(0.01, 1 - gone), 1)
 			// Fainter as they rise. Many soft shadows on top of each other would make mud of the colour.
 			p.under.material.opacity = 0.34 / (1 + up * 1.2)
 			const on = ease((b - wakes(p.c, p.r)) / 0.45)
-			p.dark.opacity = Math.max(1 - on, DIM * (1 - lightOn(p.c, p.r, b, drop)))
+			p.dark.opacity = 1 - on
 		}
 	}
 	/** [pictures] is one image for each source. Phones that show the same one share it. */
-	draw(b: number, blur: number, drop: number, pictures: Map<string, ImageBitmap>, which: (c: number, r: number) => string, finger: {x: number; y: number; k: number} | null, lit: {box: Box; k: number}) {
-		const [bx, by, bw, bh] = lit.box
-		this.mask.uniforms.box.value.set((bx + bw / 2 - 180) * DP, (390 - by - bh / 2) * DP, (bw / 2) * DP, (bh / 2) * DP)
-		this.mask.uniforms.k.value = lit.k
+	draw(b: number, blur: number, at: Cut, pictures: Map<string, ImageBitmap>, which: (c: number, r: number) => string, finger: {x: number; y: number; k: number} | null) {
 		for (const [name, image] of pictures) {
 			let t = this.maps.get(name)
 			if (!t) {
@@ -250,7 +240,7 @@ export class WallStage {
 		}
 		this.touch.visible = !!finger && finger.k > 0
 		if (finger) {
-			const {x, y} = spot(HERO.c, HERO.r, b, drop)
+			const {x, y} = spot(HERO.c, HERO.r, b, at)
 			this.touch.position.set(x + (finger.x - 180) * DP, y + (390 - finger.y) * DP, 0.6)
 			this.touch.scale.setScalar(1.35 - 0.35 * finger.k)
 			for (const [i, m] of this.touch.children.entries()) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = finger.k * (i ? 0.8 : 0.35)
@@ -259,7 +249,7 @@ export class WallStage {
 		this.renderer.setRenderTarget(this.sum)
 		this.renderer.clear()
 		for (let i = 0; i < times; i++) {
-			this.pose(b + ((i + 0.5) / times - 0.5) * blur, drop)
+			this.pose(b + ((i + 0.5) / times - 0.5) * blur, at)
 			this.lens.setViewOffset(this.width, this.height, ((i * 0.7549) % 1) - 0.5, ((i * 0.5698) % 1) - 0.5, this.width, this.height)
 			this.renderer.setRenderTarget(this.raw)
 			this.renderer.clear()
@@ -277,9 +267,9 @@ export class WallStage {
 		this.renderer.getContext().finish()
 	}
 	/** Where the button of the phone in the middle is, in parts of the picture. The first colour comes out of it. */
-	button(b: number, drop: number): [number, number] {
-		this.pose(b, drop)
-		const {x, y} = spot(HERO.c, HERO.r, b, drop),
+	button(b: number, at: Cut): [number, number] {
+		this.pose(b, at)
+		const {x, y} = spot(HERO.c, HERO.r, b, at),
 			v = new THREE.Vector3(x + (120 - 180) * DP, y + (390 - 520) * DP, 0.4).project(this.lens)
 		return [clamp(v.x * 0.5 + 0.5), clamp(0.5 - v.y * 0.5)]
 	}

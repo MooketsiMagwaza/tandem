@@ -3,7 +3,7 @@
 <p align="center"><b>Review coding agent requests from your phone.</b><br>
 Check Claude Code and Codex from Android. Answer calls and send files from your Linux desktop.</p>
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0_Axle,_in_development-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.1.0 Axle, in development">
+  <img src="https://img.shields.io/badge/version-0.3.0--rc.1_Cadence-ff4b2b?style=flat-square&labelColor=12100e" alt="Version 0.3.0-rc.1 Cadence">
   <img src="https://img.shields.io/badge/laptop-Linux-f5efe7?style=flat-square&labelColor=12100e" alt="Linux on the laptop">
   <img src="https://img.shields.io/badge/phone-Android_12+-f5efe7?style=flat-square&labelColor=12100e" alt="Android 12 or newer on the phone">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-f5efe7?style=flat-square&labelColor=12100e" alt="MIT licence"></a>
@@ -68,17 +68,35 @@ Type `/voice` and press Enter in a Tandem terminal to dictate on Android. Check 
 
 ## Use the phone from the laptop
 
-![The phone on the laptop: battery, music, volume and notifications](docs/images/desktop-phone.png)
+![The laptop window: the phone's battery and readings first, the laptop beside it](docs/images/desktop-home.png)
 
+- **See how it is doing.** Battery, memory, storage and temperature, now and over the last week.
 - **Answer without picking it up.** Notifications, messages and calls.
 - **Move things across.** Files both ways, with speed and time left. The clipboard too, by itself only if you turn that on.
 - **Control it.** Music, volume, photos, and find my phone.
 
+## Connect PCs and phones
+
+Open **Connect** for notifications, SMS, calls, photos, messages and files. Choose **Devices** to send a link or message to another Linux PC or Android phone. Invite a PC with a one-time code, or pair two phones with the same host. A [headless server](docs/guide/headless.md) can host the network. [Set up device links](docs/guide/network.md).
+
+| Connect on Linux | Devices on Android |
+|---|---|
+| <img src="docs/images/desktop-devices.png" width="700" alt="Choosing a phone or PC in Connect"> | <img src="docs/images/phone-devices.png" width="210" alt="Sending a link from one phone to another"> |
+
+<details>
+<summary>See SMS, calls and file transfers</summary>
+
+| SMS on Linux | Phone calls on Linux | Messages on Android |
+|---|---|---|
+| ![SMS conversation](docs/images/desktop-sms.png) | ![Call history and phone controls](docs/images/desktop-calls.png) | <img src="docs/images/phone-files.png" width="180" alt="Messages with device, SMS and call shortcuts"> |
+
+</details>
+
 ## Set it out your way
 
-| Phone | Widgets | Laptop |
+| Phone | Moving widgets | Laptop |
 |---|---|---|
-| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="The widget gallery"> | <img src="docs/images/desktop-home.png" width="520" alt="The laptop window: its own battery on the left, the phone's on the right"> |
+| <img src="docs/images/phone-home.png" width="210" alt="Home on the phone"> | <img src="docs/images/phone-widgets.png" width="210" alt="Editing Home: a widget with its corner, and its sizes below"> | <img src="docs/images/desktop-phone.png" width="520" alt="Connect with music, volume and notifications"><br><br><img src="docs/images/desktop-day.png" width="520" alt="The phone's battery over 24 hours, on the laptop"> |
 
 Widgets to add, move and resize, six colours, three dot shapes, and motion from still to lively. Every picture shows the built-in demo. Nothing in them is real data.
 
@@ -87,7 +105,7 @@ Widgets to add, move and resize, six colours, three dot shapes, and motion from 
 ```mermaid
 flowchart LR
   subgraph Laptop
-    D[Desktop app<br>Tauri, plain HTML and JS] <-->|WebSocket on loopback| S[tandemd<br>Rust service]
+    D[Desktop app<br>Tauri, plain HTML and JS] <-->|WebSocket on loopback| S[tandemd<br>Rust service or headless server]
     C[Claude Code] -->|hooks, transcripts| S
     X[Codex] <-->|session files, queue| S
     P["/proc, /sys, D-Bus"] --> S
@@ -103,25 +121,27 @@ and speak [one small protocol](protocol/PROTOCOL.md). [Architecture](docs/ARCHIT
 
 ## Install
 
-The first public build is in testing. To try it now, build both apps from source. If you have Git installed, start with a fresh checkout of the [repository](https://github.com/MooketsiMagwaza/tandem).
+**Linux server over SSH** · [Install Tandem Headless](docs/guide/headless.md) for pairing, approvals, file transfers and terminals without a desktop. Build the service with `--no-default-features` or run the regular binary with `tandemd run --headless`.
+
+The first public build is in testing. To try it now, build both apps from source. You need Linux with systemd, stable Rust, the development packages of GTK 3 and
+WebKitGTK 4.1, and Tailscale on both devices.
+
+**Arch and what is based on it.** Get [`PKGBUILD`](packaging/arch/PKGBUILD) and [`tandem.install`](packaging/arch/tandem.install) into an empty folder and run `makepkg -si` there. Then start the service with
+`systemctl --user enable --now tandemd`.
+
+**Ubuntu 24.04.** First what the build needs, with Rust from [rustup.rs](https://rustup.rs):
+
+```sh
+sudo apt install git curl build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tmux
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. ~/.cargo/env
+```
+
+Then the laptop's two programs:
 
 ```sh
 git clone https://github.com/MooketsiMagwaza/tandem.git
 cd tandem
-```
-
-On Ubuntu 24.04, install the native dependencies before building.
-
-```sh
-sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tmux
-```
-
-
-You need Linux with systemd, stable Rust, the development packages of GTK 3 and WebKitGTK 4.1, and Tailscale on both devices. The phone needs Android 12 or
-newer, and building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0. It is built for 64-bit ARM phones. Add `-Puniversal` to the last
-line for the emulator.
-
-```sh
 (cd core && cargo build --release --locked)
 (cd desktop/src-tauri && cargo build --release --locked)
 desktop/install.sh                       # both programs, into ~/.local/bin
@@ -129,15 +149,20 @@ desktop/install.sh                       # both programs, into ~/.local/bin
 mkdir -p ~/.config/systemd/user
 ~/.local/bin/tandemd service print > ~/.config/systemd/user/tandemd.service
 systemctl --user enable --now tandemd
+```
 
+**The phone** needs Android 12 or newer. Building its app needs JDK 21 and the Android SDK with platform 37.2 and build tools 37.0.0, with `ANDROID_HOME` set to where the SDK is. It is built for 64-bit ARM phones. Add
+`-Puniversal` for the emulator.
+
+```sh
 (cd android && ./gradlew :app:assembleRelease)
 ```
 
 Install `android/app/build/outputs/apk/release/app-release.apk` on the phone and scan the code from **Look → Phone → Pair a phone**. An app you build yourself is signed
 with your own debug key, so moving to a published one later means installing it afresh. On Debian and Ubuntu, `packaging/deb.sh` packs what you built.
 
-To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing the Debian package, run `tandemd hooks remove` and
-`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem` until you delete it.
+To remove a build of your own, run `desktop/uninstall.sh`. It stops the service and takes its unit and Tandem's hooks along. Before removing a package, run `tandemd hooks remove` and
+`systemctl --user disable tandemd` yourself: a package can't change the settings in your home folder. Pairings and readings stay in `~/.local/state/tandem`, and the window's own settings in `~/.local/share/dev.tandem.desktop`, until you delete them.
 
 Approving Claude's commands from the phone needs its hooks: `tandemd hooks print` shows them, `tandemd hooks install` adds them and keeps a copy of your settings, and
 `tandemd hooks remove` takes them out again. Read [Security](docs/SECURITY.md) first: a paired phone sees a lot.
@@ -152,6 +177,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 | [`protocol/`](protocol) | What they say to each other | JSON over a WebSocket |
 | [`video/`](video) | The film at the top | Remotion, three.js |
 | [`site/`](site) | The website | Astro |
+| [`tools/lab/`](tools/lab) | Private VM test network with three Linux guests and up to two Android emulators | QEMU/KVM, WireGuard, Wireshark |
 
 ## Known limitations
 
@@ -160,7 +186,7 @@ Approving Claude's commands from the phone needs its hooks: `tandemd hooks print
 - A Claude session in a plain terminal window can be read but not written to. Start it from the phone, or inside tmux, to reply.
 - The six most recent Codex sessions are listed, not all of them.
 - Exact plan percentages for Claude come from [Omarchy](https://omarchy.org)'s usage records or Claude's status line. Without either you see token counts.
-- Tested on one phone, a Galaxy S23, plus an emulator.
+- Physical phone testing has covered a Galaxy S23. The [VM suite](tools/lab/README.md) also checks two Android 16 emulators on separate VPN gateways.
 
 ## Contributing
 

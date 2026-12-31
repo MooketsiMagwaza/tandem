@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PATIENCE, ceiling, dayView, figure, mend, reported, shares, shortly, stage, swap, versions } from '../ui/figures.mjs'
+import { PATIENCE, ceiling, dayView, figure, fresh, mend, reported, shares, shortly, stage, swap, versions } from '../ui/figures.mjs'
 
 test('A lost link is given time before it is called offline', () => {
   assert.equal(stage({ online: true, lost: 0 }, 9e9), 'live')
@@ -76,4 +76,22 @@ test('two versions are shown, and the older side is named', () => {
   assert.match(say('0.1.0', undefined).note, /^Update the phone/)
   assert.deepEqual(versions({ online: true, version: '0.1.0' }, { online: false }), { text: 'Laptop 0.1.0', note: '' })
   assert.equal(versions({ online: false, version: '0.1.0' }, { online: false }).text, '')
+})
+test('a quiet phone is not called up to date', () => {
+  const say = (online, minutes) => fresh({ online, seen_at: 0 }, minutes * 60000)
+  assert.equal(say(true, 1), 'Online, up to date')
+  assert.equal(say(true, 12), 'Online, last up to date 12 min ago')
+  assert.equal(say(false, 180), 'Offline, last up to date 3 h ago')
+  assert.equal(say(false, 4 * 1440), 'Offline, last up to date 4 days ago')
+  assert.equal(fresh({ online: false, seen_at: null }), 'Not connected yet')
+})
+test('A phone has its own readings, and no others', () => {
+  const v = dayView({ device_id: 'a', start: 0, step_ms: 1, mem: [50], temp: [31], battery: [80, null], disk: [54], runs: [] })
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(v.kept), [false, true, true, true, false, false, true])
+  assert.deepEqual([v.series[6][0], v.series[3][1], ceiling(6, [54])], [54, null, 100])
+})
+test('A tall widget stays tall', () => {
+  const first = { v: 2, hero: 'batt', items: [] },
+    kept = { v: 2, hero: 'batt', items: [['cpu', 2], ['mem', 1]] }
+  assert.deepEqual(mend(kept, ['batt', 'cpu', 'mem'], ['batt', 'cpu', 'mem'], first), kept)
 })

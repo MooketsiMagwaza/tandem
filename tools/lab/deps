@@ -1,0 +1,15 @@
+#!/bin/bash
+# Optional on Arch. No pacman installation, database changes or system-wide library path.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p build/lab/deps/root
+cd build/lab/deps
+pacman -Sp --print-format '%n %l %h' wireguard-tools busybox wireshark-cli > packages
+while read -r name url hash; do
+    if ! echo "$hash  $name.pkg" | sha256sum -c --status -; then
+        curl --retry 2 --max-time 180 --proto '=https' -fsSL -o "$name.pkg" "$url"
+    fi
+    echo "$hash  $name.pkg" | sha256sum -c -
+    bsdtar -C root -xf "$name.pkg" usr
+done < packages
+LD_LIBRARY_PATH=$PWD/root/usr/lib root/usr/bin/tshark --version

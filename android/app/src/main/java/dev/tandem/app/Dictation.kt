@@ -93,8 +93,10 @@ class Dictation(private val context: Context,private val heard: (String)->Unit) 
     /** Finishes the sentence. The words arrive a moment later. */
     fun finish() { engine?.stopListening() }
     fun stop() {
-        engine?.destroy()
+        val old = engine
         engine = null
+        old?.destroy()
+        talking = false
         listening = false
         partial = ""
         level = 0f

@@ -1,3 +1,4 @@
+import { deviceNetwork } from './network.mjs'
 import { phoneLink } from './link.mjs'
 import { $, $$, clamp, rnd, reduce, ic, I, T, L, an, flip, say, fit, dot, orb } from './common.mjs'
 import {
@@ -59,7 +60,7 @@ const pc = panel($('#laptop'), laptop, false, {
     coming: () => demo || stage(state) !== 'offline',
     extra: {
       plans: { n: 'Plan usage', wide: 1, open: () => go('agents'), draw: (e) => plans(e, state, true) },
-      files: { n: 'Files', open: () => go('files'), draw: (e) => (e.textContent = state.phone?.online || demo ? 'Send to phone' : 'Phone offline') },
+      files: { n: 'Messages', open: () => go('files'), draw: (e) => (e.textContent = state.phone?.online || demo ? 'Send to phone' : 'Phone offline') },
     },
   }),
   cell = panel($('#mobile'), mobile, true, {
@@ -281,10 +282,11 @@ $('#look').addEventListener('click', (e) => {
 
 /* tabs */
 const wide = matchMedia('(min-width:760px)')
-const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
+const topPage = (page) => ['network', 'files'].includes(page) ? 'link' : page
+const tabs = ['home', 'day', 'link', 'files', 'agents', 'processes', 'look'],
   tn = {
-    link: 'Phone',
-    files: 'Files',
+    link: 'Connect',
+    files: 'Messages',
     home: 'Home',
     agents: 'Agents',
     processes: 'Running',
@@ -293,12 +295,46 @@ const tabs = ['home', 'link', 'files', 'agents', 'processes', 'day', 'look'],
   }
 $('nav').insertAdjacentHTML(
   'beforeend',
-  tabs.map((k) => `<button data-tab="${k}">${ic(I[k])}${tn[k]}</button>`).join(''),
+  tabs.filter((k) => k !== 'files')
+    .map((k) => {
+      const b = `<button data-tab="${k}" title="${tn[k]}">${ic(I[k])}${tn[k]}</button>`,
+        group = (id, name) => `<p class="group" id="${id}"><b>${name}</b><span></span></p>`
+      if (k === 'link') return group('side-phone', 'Phone') + b
+      return (k === 'agents' ? group('side-laptop', 'Laptop') : '') + b
+    })
+    .join(''),
 )
+/** Whether the menu stands at the side. The style sheet decides with the same numbers. */
+const side = matchMedia('(min-width:600px) and (min-height:461px)')
+function current() {
+  for (const e of $$('nav button'))
+    e.dataset.tab === topPage(tab) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current')
+}
+/** What the menu says about each device, and how much waits behind a page. */
+function overview() {
+  const count = (sel, n) => {
+      const b = $('nav ' + sel)
+      if (n) b.dataset.count = n > 99 ? '99+' : n
+      else delete b.dataset.count
+    },
+    say = (id, name, note) => {
+      const [b, s] = $(id).children
+      if (b.textContent !== name) b.textContent = name
+      if (s.textContent !== note) s.textContent = note
+    },
+    batt = (v) => (v == null ? '' : fmt(v, '%'))
+  const paired = demo || !!state.phone,
+    here = demo || state.phone?.online
+  say('#side-phone', mobile.S.model ?? 'Phone', !paired ? '' : here ? batt(mobile.S.batt) : 'Offline')
+  say('#side-laptop', 'Laptop', demo || state.online ? batt(S.batt) : '')
+  count('[data-tab=agents]', A.filter((a) => a.s === 'needs').length)
+  count('[data-tab=link]', link.notes())
+}
 function place(snap = false) {
   const pill = $('#pill')
   if (snap) pill.style.transition = 'none'
-  pill.style.transform = `translateX(${tabs.indexOf(tab) * 100}%)`
+  const at = side.matches && $$('nav button[aria-current]').find((b) => b.offsetHeight)
+  pill.style.transform = at ? `translateY(${at.offsetTop}px)` : `translateX(${tabs.filter((k) => k !== 'files').indexOf(topPage(tab)) * 100}%)`
   if (snap) {
     pill.getBoundingClientRect()
     pill.style.transition = ''
@@ -309,7 +345,6 @@ function go(k) {
   if (k === 'day' && tab !== k) history.ask()
   const d = Math.sign(tabs.indexOf(k) - tabs.indexOf(tab))
   if (k != 'home') {
-    $('#home').classList.remove('show-phone')
     if (pc.editing) pc.setEdit(false)
     if (cell.editing) cell.setEdit(false)
   }
@@ -320,16 +355,14 @@ function go(k) {
   tab = state.page = k
   if ((k === 'processes') !== (a === $('#processes'))) send('subscribe', { topics: topics(state) })
   if (k === 'link') $('#dock').prepend($('#mobile'))
-  if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').append($('#mobile'))
+  if (k === 'home' && !$('#panels').contains($('#mobile'))) $('#panels').prepend($('#mobile'))
   // What is wrong is said on whatever page is open.
   b.prepend($('#disconnected'))
   document.dispatchEvent(new CustomEvent('page', { detail: k }))
+  current()
   place()
-  $$('nav button').forEach((e) =>
-    e.dataset.tab == k ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'),
-  )
   if (d) {
-    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.plan,.reads>*,.plot,.sw>*,.chips,.target,.picks,.drop,.moves')]
+    ;[...b.querySelectorAll('.top,.hero,.need,.tile,.ag,.pr,.plan,.reads>*,.plot,.sw>*,.chips,.none')]
       .slice(0, 14)
       .forEach((e, i) =>
         an(
@@ -352,6 +385,7 @@ $('nav').addEventListener('click', (e) => {
   const b = e.target.closest('button')
   if (b) {
     navigator.vibrate?.(8)
+    if (det.classList.contains('on')) shut(true)
     go(b.dataset.tab)
   }
 })
@@ -451,13 +485,15 @@ function open(id, el) {
   }
   det.querySelector('.back').focus({ preventScroll: true })
 }
-function shut() {
+/** `now` is for somebody who already went on to another page. */
+function shut(now = false) {
   if (!cur) return
   cancel()
   const id = cur.id,
     el = $$('#' + tab + ' [data-ag]').find((b) => b.dataset.ag === String(id)),
     a =
       el &&
+      !now &&
       an(det, [{ clipPath: 'inset(0 0 0 0 round 0px)' }, { clipPath: clip(el) }], {
         duration: 340,
         easing: 'cubic-bezier(.4,0,.2,1)',
@@ -470,7 +506,7 @@ function shut() {
     built = ''
     refresh()
     modal(false)
-    el?.focus({ preventScroll: true })
+    if (!now) el?.focus({ preventScroll: true })
   }
   if (a) {
     a.onfinish = end
@@ -495,7 +531,9 @@ $('#sort').onclick = (e) => {
 }
 
 function modal(on) {
-  for (const e of $$('.screen,nav,#badge')) e.inert = on
+  for (const e of $$('.screen,#badge')) e.inert = on
+  // The menu at the side stays in view, so it stays in use.
+  $('nav').inert = on && !side.matches
 }
 let cancel = () => {}
 function bindDecision(a) {
@@ -685,6 +723,8 @@ function sample({ S, M, H }, s, phone = false) {
   }
 }
 function update(m) {
+  if (['welcome', 'offline', 'network'].includes(m.type)) network(m)
+  if (m.type === 'network') return
   if (window.__TAURI__ && (m.type === 'welcome' || m.type === 'offline'))
     window.__TAURI__.core.invoke('service_tray', {
       available: m.type === 'welcome' && m.tray === true,
@@ -780,6 +820,7 @@ function update(m) {
 const send = demo ? () => false : connect(state, update)
 const controls = settings(state, demo, send, look, go)
 const link = phoneLink(state, demo, send, go)
+const network = deviceNetwork(demo, send, go)
 const pace = rates(state, demo, send),
   talk = conversation(demo, send, sim?.talks)
 if (demo) state.devices = [{ id: 'demo', name: 'Pixel 8', kind: 'phone', online: true, terminal: 'on' }]
@@ -858,7 +899,8 @@ addEventListener('focus', refresh)
 // A tiling window manager resizes constantly. Nothing is restarted: the highlight is put in place and
 // each canvas repaints itself through its own observer, before the browser shows the new size.
 addEventListener('resize', () => {
-  place()
+  place(true)
+  modal(det.classList.contains('on'))
   if (calm()) still()
 })
 document.addEventListener('visibilitychange', refresh)
@@ -882,6 +924,7 @@ setInterval(() => {
 setInterval(() => {
   checkRequest()
   service()
+  overview()
   if (!demo && ['home', 'link'].includes(tab)) live()
 }, 1000)
 addEventListener('keydown', (e) => {
@@ -908,17 +951,12 @@ addEventListener('keydown', (e) => {
   }
   if (k === 'e') {
     const target =
-      $('#home').classList.contains('show-phone') || (e.target.closest('#mobile') && wide.matches)
-        ? cell
-        : pc
+      cell.editing || (!pc.editing && !e.target.closest('#laptop') && $('#paired').offsetHeight) ? cell : pc
     go('home')
     target.setEdit(!target.editing)
     refresh()
   }
   if (k === 'escape') {
-    if ($('#home').classList.contains('show-phone') && !cell.editing)
-      return $('#laptop-back').click()
-
     if (pc.editing || cell.editing) {
       pc.setEdit(false)
       cell.setEdit(false)
@@ -937,7 +975,7 @@ $('#phone').addEventListener('touchend', (e) => {
   if (!swipe) return
   const x = e.changedTouches[0].clientX - swipe[0],
     y = e.changedTouches[0].clientY - swipe[1],
-    to = tabs[tabs.indexOf(tab) - Math.sign(x)]
+    to = tabs[tabs.indexOf(tab === 'network' ? 'link' : tab) - Math.sign(x)]
   swipe = null
   if (to && Math.abs(x) > 60 && Math.abs(x) > 1.35 * Math.abs(y)) go(to)
 }, { passive: true })
@@ -947,6 +985,7 @@ document.addEventListener('visibilitychange', () => {
 drawAgents()
 look()
 go('home')
+overview()
 refresh()
 if (demo && location.hash === '#measure' && window.__TAURI__) {
   const surface = $('#phone')

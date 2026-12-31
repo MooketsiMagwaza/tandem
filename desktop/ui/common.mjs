@@ -7,17 +7,21 @@ const media = matchMedia('(prefers-reduced-motion:reduce)')
 let reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
 const I = {
-  files: '<path d="M7 20V5M3.500 8.500 7 5l3.500 3.500M17 4v15M13.500 15.500 17 19l3.500-3.500"/>',
+  files: '<path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/>',
   link: '<rect x="6" y="2" width="12" height="20" rx="4"/><path d="M11 18h2"/>',
   home: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   agents: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9" stroke-dasharray="1 4.6"/>',
   processes: '<path d="M4 6h16M4 12h11M4 18h6"/>',
   day: '<path d="M4 19v-5M9 19V9M14 19v-8M19 19V5"/>',
   look: '<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/>',
+  notifications: '<path d="M6 17V11a6 6 0 0112 0v6l2 2H4ZM10 22h4"/>',
+  messages: '<path d="M3 6h18v13H3ZM3 7l9 7 9-7"/>',
+  calls: '<path d="M6 3h4l2 5-3 2a12 12 0 005 5l2-3 5 2v4a3 3 0 01-3 3A15 15 0 013 6a3 3 0 013-3Z"/>',
+  photos: '<path d="M4 5h16v14H4ZM4 16l5-5 4 4 3-3 4 4M15.5 9h.01"/>',
   go: '<path d="M9 5l7 7-7 7"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  wide: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M4 12h16"/>',
+  corner: '<path d="M19 9v10H9M19 19L6 6M6 11V6h5"/>',
 }
 
 /* look */

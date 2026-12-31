@@ -92,16 +92,19 @@ pub fn origin(h: &HeaderMap) -> bool {
         }
     }
 }
+pub fn tail_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => u32::from(v) >> 22 == 0x191,
+        IpAddr::V6(v) => v.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+    }
+}
 pub fn tails() -> Vec<IpAddr> {
     if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .filter(|i| i.name == "tailscale0")
         .map(|i| i.ip())
-        .filter(|ip| match ip {
-            IpAddr::V4(v) => u32::from(*v) >> 22 == 0x191,
-            IpAddr::V6(v) => v.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
-        })
+        .filter(|ip| tail_ip(*ip))
         .collect()
 }
 pub struct Code {

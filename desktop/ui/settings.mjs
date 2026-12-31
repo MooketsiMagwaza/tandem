@@ -1,6 +1,6 @@
 import { $, $$, L, T, an, say } from './common.mjs'
 import { ago } from './store.mjs'
-import { stage, versions } from './figures.mjs'
+import { fresh, stage, versions } from './figures.mjs'
 
 /** Drawing the code takes a big module, so it is fetched when there is a code to draw. */
 async function showQR(uri) {
@@ -30,6 +30,7 @@ export function settings(state, demo, send, look, home) {
     app: 'App',
   }
   function part(name) {
+    if (!Object.hasOwn(parts, name)) return
     for (const e of $$('#look [data-part]')) e.hidden = e.dataset.part !== name
     for (const b of $('#parts').children) b.setAttribute('aria-selected', b.dataset.to === name)
     $('#look').scrollTop = 0
@@ -80,23 +81,16 @@ export function settings(state, demo, send, look, home) {
   $('#keys').onclick = () => $('dialog').showModal()
   $('dialog button').onclick = () => $('dialog').close()
   $('.inapp').hidden = !demo
-  $('#show-phone').onclick = () => {
-    $('#home').classList.add('show-phone')
-    home('home')
-    $('#home').scrollTop = 0
-    $('#laptop-back').focus({ preventScroll: true })
-  }
-  $('#laptop-back').onclick = () => {
-    $('#home').classList.remove('show-phone')
-    $('#editb').focus()
-  }
   let canvasOK = false
-  let pairing = false,
+  let beforePair = new Set(), pairing = false,
     lastDevices
   function pair() {
     if (!state.online) return say('Service offline')
     $('#home').classList.add('pairing')
-    if (!state.pairing) send('pair_start')
+    if (!state.pairing) {
+      beforePair = new Set(state.devices?.map((d) => d.id))
+      send('pair_start')
+    }
     home('home')
     $('#home').scrollTop = 0
   }
@@ -212,9 +206,11 @@ export function settings(state, demo, send, look, home) {
       b.setAttribute('aria-pressed', b.dataset.away === state.away?.mode)
     }
     const devices = state.devices ?? []
-    if (type === 'devices' && JSON.stringify(devices) === lastDevices) type = 'refresh'
+    // The time changes all the time. Drawing the list again for it would undo a removal that waits to be confirmed.
+    const shape = JSON.stringify(devices.map((d) => ({ ...d, seen_at: null })))
+    if (type === 'devices' && shape === lastDevices) type = 'refresh'
     if (['devices', 'offline', 'welcome', 'init'].includes(type)) {
-      lastDevices = type === 'devices' ? JSON.stringify(devices) : null
+      lastDevices = type === 'devices' ? shape : null
       $('#devices').replaceChildren()
       for (const d of devices) {
         const row = document.createElement('div')
@@ -230,19 +226,18 @@ export function settings(state, demo, send, look, home) {
           }
           if (send('forget', { device_id: d.id })) send('devices')
         }
-        row.append(
-          document.createTextNode(
-            (d.name ?? 'Phone') + ' · ' + (d.online ? 'Online' : ago(d.seen_at)),
-          ),
-          remove,
-        )
+        row.append(document.createElement('span'), remove)
         $('#devices').append(row)
       }
     }
+    devices.forEach((d, i) => {
+      const line = $('#devices').children[i]?.firstChild
+      if (line) line.textContent = `${d.name ?? 'Phone'} · ${state.online ? fresh(d) : 'Not known while the service is offline'}`
+    })
     if (type === 'devices' && !devices.some((d) => d.kind === 'phone')) state.phone = null
     const phone = state.phone
     const paired = demo || devices.some((d) => d.kind === 'phone') || state.devices == null
-    if (type === 'devices' && paired && pairing && state.pairing) {
+    if (type === 'devices' && paired && state.pairing && devices.some((d) => d.kind === 'phone' && !beforePair.has(d.id))) {
       send('pair_cancel')
       state.pairing = null
     }
@@ -250,8 +245,6 @@ export function settings(state, demo, send, look, home) {
     $('.pair').hidden = paired && !state.pairing
     if ($('.pair').hidden) $('#home').classList.remove('pairing')
     $('#paired').hidden = !paired || !!state.pairing
-    $('#show-phone').hidden = $('#paired').hidden
-    if (!paired) $('#home').classList.remove('show-phone')
     $('#mobile').hidden = !demo && !state.online && !phone
     $('#mobile').classList.toggle('offline', !demo && (!phone?.online || !state.online))
     $('#p-live').textContent =

@@ -38,6 +38,9 @@ class ScreensTest {
         }
         FilesScreen {}
     }
+    @Test fun devices() = render(0,"devices","1") {
+        NetworkPanel {}
+    }
     @Test fun sessions() = render(0,"sessions","1") { Sessions(Modifier.fillMaxSize(),androidx.activity.compose.LocalActivity.current as MainActivity) }
     @Test fun agents() = render(1,"agents")
     @Test fun agent() = render(1,"agent","1") { Detail(it) {} }
@@ -46,6 +49,13 @@ class ScreensTest {
     @Test fun running() = render(2,"running")
     @Test fun day() = render(3,"day")
     @Test fun look() = render(4,"look")
+    /** For the website, whose page takes on the app's themes. site/tools/shots.mjs picks these up. */
+    @Test fun siteHome() = render(0,"site-home",theme=2)
+    @Test fun siteAgents() = render(1,"site-agents",theme=2)
+    @Test fun siteDay() = render(3,"site-day",theme=2)
+
+    /** For the picture on the GitHub profile, in blue. video/tools/cover.sh picks it up. */
+    @Test fun coverAgents() = render(1,"cover-agents",theme=1)
 
     /** What each tab looks like before the laptop has answered. */
     @Test fun waitingHome() = render(0,"waiting-home",feed=Feed())
@@ -65,7 +75,7 @@ class ScreensTest {
     @Test fun emptyAgents() = render(1,"empty-agents",feed=Feed(online=true,agents=emptyList(),tools=parse("""{"claude":{"installed":true},"codex":{"installed":false}}""")))
     @Test fun gallery() = render(0,"gallery","1") { Gallery(appState.current.feed) {} }
 
-    private fun render(tab: Int,name: String,open: String?=null,grid: String?=null,feed: Feed?=null,content: @androidx.compose.runtime.Composable (Obj)->Unit={}) {
+    private fun render(tab: Int,name: String,open: String?=null,grid: String?=null,feed: Feed?=null,theme: Int=0,content: @androidx.compose.runtime.Composable (Obj)->Unit={}) {
         val driver = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = driver.get()
@@ -81,7 +91,7 @@ class ScreensTest {
             }
             activity.findViewById<android.view.ViewGroup>(android.R.id.content).removeAllViews()
             activity.setContent {
-                val p = Palette(speed=0.0)
+                val p = Palette(theme,speed=0.0)
                 CompositionLocalProvider(appState provides app,palette provides p,clock provides 1735689600000L) {
                     Box(Modifier.fillMaxSize().background(p.bg)) {
                         if (tab<0) PairScreen {} else if (open!=null) content(app.feed.agents!!.first { it.str("id")==open }) else Dashboard(tab)
@@ -104,13 +114,13 @@ class ScreensTest {
             if (tab>=0 && open==null) {
                 // Check the selected pill as well as the image. This catches the
                 // activity content surviving into a second render in the same JVM.
+                val field = Palette(theme).field.toArgb()
                 val centers = IntArray(5) { i -> (20*3+(i+0.5)*192).toInt() }
                 val selected = centers.map { x ->
-                    (2090 until 2298).sumOf { y -> (x-64 until x+64).count { pixels[y*1080+it]==pColor() } }
+                    (2090 until 2298).sumOf { y -> (x-64 until x+64).count { pixels[y*1080+it]==field } }
                 }
                 assertEquals(name,tab,selected.indices.maxBy { selected[it] })
             }
         } finally { driver.pause().stop().destroy() }
     }
-    private fun pColor() = Palette().field.toArgb()
 }

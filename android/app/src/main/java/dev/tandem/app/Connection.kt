@@ -59,6 +59,7 @@ class Tandem : Application() {
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(8,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build()
+    internal val network = DeviceNetwork(::send)
     val terminal by lazy { TerminalLink(this,client) }
     val link by lazy { PhoneLink(this,client) }
     val remote by lazy { Remote(this) }
@@ -120,7 +121,9 @@ class Tandem : Application() {
         // Older builds persisted handshake timeouts as revocations. Retry those once on upgrade.
         revoked = prefs.getBoolean("removedByLaptop",false)
         if (prefs.contains("revoked")) prefs.edit().remove("revoked").apply()
-        if (revoked) notice = "Access lost. Forget this laptop and pair again."
+        if (revoked) feed = feed.copy(removed=true)
+        // Before 0.3 one late answer was taken for a removal. It was written down as false, and Stay connected went off with it.
+        else if (prefs.contains("removedByLaptop")) prefs.edit().remove("removedByLaptop").putBoolean("stay",true).apply()
         signals.channels()
     }
     fun say(message: String) {
@@ -193,6 +196,8 @@ class Tandem : Application() {
         feed = sim.feed
     }
     fun forget() {
+        network.reset()
+        toggle("network",false)
         host = null
         pending.clear()
         drafts.clear()
@@ -297,7 +302,7 @@ class Tandem : Application() {
         socket = null
         attempt = 0
         next = 0
-        feed = feed.copy(lost=System.currentTimeMillis())
+        feed = feed.copy(lost=System.currentTimeMillis(),refused=false)
         reconcile()
     }
     private fun disconnect() {
@@ -310,6 +315,7 @@ class Tandem : Application() {
         socket = null
         pending.clear()
         sending?.takeIf { it.problem==null }?.let { sending = it.copy(problem="Connection lost. Check if it arrived.") }
+        network.reset()
         link.stop()
         if (feed.online) {
             feed = feed.copy(online=false,playing=null,heard=false,lost=System.currentTimeMillis())
@@ -321,14 +327,20 @@ class Tandem : Application() {
     private fun failed(status: Int = 0) {
         disconnect()
         refusals = if (status == 4401) refusals+1 else 0
-        // Only an explicit removal survives a restart.
-        if (removed(status,refusals)) {
-            revoked = true
-            toggle("removedByLaptop",status == 4403)
-            toggle("stay",false)
-            notice = "Access lost. Forget this laptop and pair again."
-            stopService(Intent(this,LinkService::class.java))
-        } else next = SystemClock.elapsedRealtime()+retry(attempt++)
+        when (answer(status,refusals)) {
+            Answer.Removed -> {
+                revoked = true
+                toggle("removedByLaptop",true)
+                toggle("stay",false)
+                feed = feed.copy(removed=true)
+                stopService(Intent(this,LinkService::class.java))
+            }
+            Answer.Refused -> {
+                feed = feed.copy(refused=true)
+                next = SystemClock.elapsedRealtime()+REFUSED
+            }
+            Answer.Lost -> next = SystemClock.elapsedRealtime()+retry(attempt++)
+        }
     }
     private fun connect(now: Long) {
         val h = host ?: return
@@ -380,6 +392,10 @@ class Tandem : Application() {
         val previous = feed
         feed = feed.update(m,System.currentTimeMillis())
         when (m.str("type")) {
+            "network" -> if (prefs.getBoolean("network",false)) m.obj("data")?.let {
+                network.receive(it)
+                if (it.str("event")=="message" && visible) say("New message in Devices")
+            }
             "ring" -> signals.ring()
             "phone_do" -> link.handle(m)
             "result" -> link.result(m)
@@ -390,6 +406,7 @@ class Tandem : Application() {
                 topics(true)
                 if (page==3) askHistory()
                 link.start()
+                if (prefs.getBoolean("network",false)) network.open(true)
                 follow?.let(::openTalk)
             }
             "said" -> sending?.takeIf { it.agent==m.str("id") }?.let {
