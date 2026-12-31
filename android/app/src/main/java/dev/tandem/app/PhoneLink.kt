@@ -28,7 +28,7 @@ class Refused(val code: String): Exception(code)
 data class Feature(val key: String,val title: String,val why: String,val needs: List<String> = emptyList(),
                    val extra: List<String> = emptyList(),val listener: Boolean = false)
 val features = listOf(
-    Feature("notifications","Notifications","See, answer and dismiss this phone’s notifications on your laptop. What they say goes to your laptop and nowhere else.",listener=true),
+    Feature("notifications","Notifications","See and answer this phone’s notifications on your laptop. What they say goes to your laptop and nowhere else.",listener=true),
     Feature("messages","Text messages","Read and send SMS from your laptop. Your carrier’s usual rates apply.",listOf(READ_SMS,SEND_SMS),listOf(READ_CONTACTS)),
     Feature("calls","Calls","See who is calling, answer or decline, and look through recent calls. The sound stays on the phone.",
         listOf(READ_PHONE_STATE,READ_CALL_LOG,ANSWER_PHONE_CALLS,CALL_PHONE),listOf(READ_CONTACTS)),
@@ -135,6 +135,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
                 val selected = states["photos"]=="on" && SDK_INT>=34 &&
                     !app.granted(READ_MEDIA_IMAGES) && app.granted(READ_MEDIA_VISUAL_USER_SELECTED)
                 put("photos_selected",if (selected) "on" else "off")
+                put("dismiss",if (states["notifications"]=="on" && app.prefs.getBoolean("dismiss",false)) "on" else "off")
                 put("ring","on")
             })
         }
@@ -183,7 +184,13 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         val limit = (m.long("limit") ?: 50).toInt()
         return when (action) {
             "notification_action" -> { mirror().act(need(m,"id"),need(m,"action_id"),m.str("reply")); JsonNull }
-            "notification_dismiss" -> { mirror().cancelNotification(need(m,"id")); JsonNull }
+            "notification_dismiss" -> {
+                // Older hosts forwarded popup expiry as a dismissal. Require an
+                // explicit action from the Connect panel as well as local opt-in.
+                if (!app.prefs.getBoolean("dismiss",false) || m.flag("explicit")!=true) throw Refused("not_allowed")
+                mirror().dismiss(need(m,"id"))
+                JsonNull
+            }
             "threads" -> messages.threads(before,limit.coerceIn(1,50))
             "messages" -> messages.history(need(m,"thread_id"),before,limit.coerceIn(1,50))
             "send_message" -> { messages.write(need(m,"address"),need(m,"text")); JsonNull }

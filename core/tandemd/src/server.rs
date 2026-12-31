@@ -203,6 +203,9 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
     let mut look = Instant::now();
     let mut topics: Vec<String> = Vec::new();
     let mut network = crate::network::Session::default();
+    // A v1 desktop may reject unfamiliar event types. Opening or querying
+    // the optional network panel opts this socket in to its live updates.
+    let mut network_events = false;
     let mut watching = Watching(shared.clone(), false);
     let mut deadline = Instant::now() + Duration::from_secs(45);
     loop {
@@ -236,7 +239,10 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                                   Message::Text(t) => {
                let value=serde_json::from_str::<Value>(&t).unwrap_or_default();
                if !crate::link::valid(&value){Some(if value["req"].is_null(){error("bad_request")}else{crate::link::fail(&value["req"],"too_large")})}else{match serde_json::from_str::<Client>(&t) {
-               Ok(Client::Network{..})=>network.handle(&shared,key,&id,value),
+               Ok(Client::Network{..})=>{
+                   network_events=true;
+                   network.handle(&shared,key,&id,value)
+               },
                Ok(Client::Unknown)=>None,
         Ok(Client::PhoneDo{..}|Client::LaptopDo{..}|Client::Capabilities{..}|Client::Result{..}|Client::Transfer{..}|Client::TransferCancel{..}|Client::Call{..}|Client::Media{..}|Client::Message{..}|Client::Controls{..})=>shared.lock().unwrap().route(key,&id,value,shared.clone()),
                                       Ok(Client::Subscribe{topics:new}) => {
@@ -329,7 +335,7 @@ async fn session(mut ws: WebSocket, shared: Shared, local: bool) -> Option<()> {
                               };
                               let subscribed=|key:&str|topics.iter().any(|t|t==key);
                               let s=shared.lock().unwrap();
-                              match event {#[cfg(feature="desktop")] Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local"=>Some(v),
+                              match event {#[cfg(feature="desktop")] Event::Laptop(v) if id!="local"=>Some(v),Event::Direct(k,v) if k==key=>Some(v),Event::Desktop(v) if id=="local" && (network_events || !matches!(v["type"].as_str(),Some("network"|"vpn")))=>Some(v),
                                   Event::Device(to,v) if to==id => Some(v),
                                   Event::Revoke(key) if key==id => None,
                                   Event::Agents => Some(s.agents(id=="local")),

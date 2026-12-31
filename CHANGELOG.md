@@ -24,6 +24,8 @@ This is the first public version. It holds what was planned as 0.1, 0.1.1 and 0.
 
 ### On the phone
 
+- Keep Android notifications when Linux popups close. Clearing them from Connect requires permission on the phone. Preserve completion alerts across repeated agent updates.
+- Silence Tandem alerts by default. Make completion, disconnect, Now Bar and touch vibration opt-in. Even with sound enabled, alerts stay silent while the app is visible and can make sound at most once a minute.
 - Scan inside a square preview on the pairing screen. Check the phone’s VPN status and open Tailscale from the app.
 - Check laptop CPU, memory, temperature and battery. The Day page shows the last six hours, day or week. When you reopen the app, it shows the last readings and their age while it reconnects.
 - Follow Claude Code and Codex conversations, reply and check usage limits for each account. Review Claude approval requests and confirm with a fingerprint or screen lock.

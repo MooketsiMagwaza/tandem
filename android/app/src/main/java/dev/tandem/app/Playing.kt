@@ -86,7 +86,7 @@ class Remote(private val app: Tandem) {
             .putString(MediaMetadata.METADATA_KEY_ARTIST,media.str("artist")).putLong(MediaMetadata.METADATA_KEY_DURATION,length)
             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,art).build())
         if (manager.areNotificationsEnabled()) manager.notify(5,Notification.Builder(app,"playing").setSmallIcon(R.drawable.orb)
-            .setContentTitle(media.str("title")).setContentText(media.str("artist")).setSubText("On your laptop").setLargeIcon(art).setOngoing(playing)
+            .setOnlyAlertOnce(true).setContentTitle(media.str("title")).setContentText(media.str("artist")).setSubText("On your laptop").setLargeIcon(art).setOngoing(playing)
             .setContentIntent(PendingIntent.getActivity(app,1,Intent(app,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
             .setStyle(Notification.MediaStyle().setMediaSession(s.sessionToken)).build())
     }

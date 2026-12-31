@@ -145,7 +145,13 @@ pub async fn run(shared: Shared) -> Option<()> {
         ev=events.recv()=>if !matches!(ev,Ok(Event::Phone)){continue},
         _=tick.tick()=>{},
         Some(msg)=actions.next()=>{let (id,k)=msg.body().deserialize::<(u32,String)>().ok()?;if k=="default"{crate::system::open();continue}input=Some((id,if let Some(action)=k.strip_prefix("action:"){action.to_owned()}else{continue},Value::Null));}
-        Some(msg)=closed.next()=>{let (id,why)=msg.body().deserialize::<(u32,u32)>().ok()?;if why!=2{continue}input=Some((id,String::new(),Value::Null));}
+        Some(msg)=closed.next()=>{
+            // The desktop notification server may close or expire a popup on
+            // its own. It cannot express intent to clear the Android original.
+            let (id, _reason) = msg.body().deserialize::<(u32,u32)>().ok()?;
+            shown.retain(|_, (popup, _, _)| *popup != id);
+            continue;
+        }
         Some(msg)=replies.next()=>{let (id,text)=msg.body().deserialize::<(u32,String)>().ok()?;if !reply{continue}input=Some((id,String::new(),json!(text)));}
         }
         if let Some((id, mut key, text)) = input {
@@ -170,15 +176,10 @@ pub async fn run(shared: Shared) -> Option<()> {
                     };
                     key = k["id"].as_str()?.into()
                 }
-                if key.is_empty() && note["dismissable"] == false {
+                if key.is_empty() {
                     continue;
                 }
-                let action = if key.is_empty() {
-                    "notification_dismiss"
-                } else {
-                    "notification_action"
-                };
-                let msg = json!({"type":"phone_do","action":action,"req":crate::auth::secret(),"id":nid,"action_id":key,"reply":text});
+                let msg = json!({"type":"phone_do","action":"notification_action","req":crate::auth::secret(),"id":nid,"action_id":key,"reply":text});
                 shared
                     .lock()
                     .unwrap()

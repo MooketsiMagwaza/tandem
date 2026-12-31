@@ -86,6 +86,7 @@ import androidx.compose.foundation.text.KeyboardOptions
                 }
             }
         }
+        Option("Vibrate on touch","haptics")
         Section("Privacy")
         Option("Block screenshots","block",true)
         T("Applies to paired laptop data. Pairing codes are always protected.",14,p.dim)
@@ -111,9 +112,10 @@ import androidx.compose.foundation.text.KeyboardOptions
     val app = appState.current
     val p = palette.current
     app.revision
-    val value = (if (key=="block") app.look else app.prefs).getBoolean(key,initial)
+    val local = key=="block" || key=="haptics"
+    val value = (if (local) app.look else app.prefs).getBoolean(key,initial)
     Row(fill.heightIn(min=48.dp).clickable {
-        if (key=="block") {
+        if (local) {
             app.look.edit().putBoolean(key,!value).apply()
             app.revision++
         } else app.toggle(key,!value)
@@ -171,6 +173,10 @@ import androidx.compose.foundation.text.KeyboardOptions
             "unsupported" -> T("Not on this phone",14,p.dim)
         }
     }
+    if (access && prefs.getBoolean("share:notifications",true)) {
+        Option("Allow dismissal from Connect","dismiss") { app.link.refresh() }
+        T("Closing a laptop popup always leaves the original on this phone. Enable this to clear notifications from the Connect panel.",14,p.dim)
+    }
     if (access) { Space(8); Chip("Choose which apps") { picker = true } }
     else Restricted(activity)
     Section("Alerts")
@@ -178,7 +184,14 @@ import androidx.compose.foundation.text.KeyboardOptions
         activity.requestAlerts()
         settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
     }
-    alerts.forEach { Option(it,it,true) }
+    Option("Agent and laptop alerts","alerts_enabled",true)
+    T("Connection status stays visible while connected in the background.",14,p.dim)
+    if (prefs.getBoolean("alerts_enabled",true)) {
+        Option("Alert sound and vibration","audible")
+        T("Silent by default. If enabled, Android controls sound and vibration. Alerts stay silent while Tandem is open.",14,p.dim)
+        alerts.forEach { Option(it,it,defaultAlert(it)) }
+    }
+    Chip("Android notification settings") { settings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
     Option("Quiet hours","quiet")
     if (prefs.getBoolean("quiet",false)) {
         Row(fill,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -195,7 +208,7 @@ import androidx.compose.foundation.text.KeyboardOptions
     }
     if (Build.VERSION.SDK_INT>=36) {
         Section("Now Bar")
-        Option("Show agents in the Now Bar","nowbar",true) { app.signals.refresh(true) }
+        Option("Show agents in the Now Bar","nowbar",false) { app.signals.refresh(true) }
         T("Whoever needs you comes first, then the newest one at work. Pin an agent in its details to keep it there.",14,p.dim)
         if (!nm.canPostPromotedNotifications()) {
             Space(8)
