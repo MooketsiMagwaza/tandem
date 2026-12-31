@@ -1,16 +1,18 @@
 # 9. The Line, one list of what you send
 
-**Proposed for 0.4.** The change needs a privacy review because it would store messages across disconnects.
+**Accepted for 0.4 on 31 December 2026.** The current release candidate still clears conversations on disconnect. This decision describes future behavior.
 
-Today a text you send is gone when the devices disconnect, and nothing can be sent to a device that is away. The Line is one list of the texts, links and files you sent between your own devices, the same on each.
+## What changes
 
-- **The service holds the list**, as it does [everything else](03-service-owns-everything.md). Phones keep a copy. Two phones never have to agree with each other, only with the laptop.
-- **The laptop has to be on.** Text, links and file metadata wait on the sending phone while the service is offline. File bytes require both devices to be online. A server in between would do better, and [decision 2](02-tailscale-only.md) says no to that.
-- **Seven days**, unless you choose one day, thirty, or until you delete it. Deleting removes it everywhere, or as soon as a device is back.
-- **Only what you send yourself.** Copied text, notifications, SMS and agents' conversations never join by themselves. A copied text can be a password.
-- **On the phone it is encrypted** with a Keystore key. On the laptop it is a file only your user can read, not encrypted: a program running as you could read the key as well, so encrypting would only look safer.
+The Line will let you keep and deliver items between your own devices, even when one is away. Version 0.4 starts with text and links. File metadata follows in 0.5. File bytes still require both devices to be online.
 
-The messages are in the [protocol](../../protocol/PROTOCOL.md#the-line-proposed).
+- **Memory only by default.** Pairing or updating Tandem never enables history. A live message in this mode disappears on disconnect and cannot be queued.
+- **Choose on each device.** The service, sender and intended recipients must opt in before Tandem can save or queue an item. If anyone uses memory only, offer live delivery and explain why offline delivery is unavailable.
+- **Choose how long.** Enabling history starts at seven days. Each device can choose one day, seven days, thirty days or until deletion. Use the shortest participating limit for the shared item. Shortening a limit applies to existing items too. Extending it cannot restore deleted content.
+- **Keep only what you send.** Clipboard contents, notifications, SMS and agent conversations never enter the Line automatically.
+- **Protect local storage.** Android encrypts history with a Keystore-backed key. Linux restricts files to the service user and offers encryption at rest, including on headless hosts. If encryption is enabled and the key is unavailable, keep storage locked.
+- **Delete everywhere.** Delete the item on the service and on connected devices. Offline copies disappear on the next sync or local expiry. Files already saved to Downloads remain there.
 
-With the default setting, somebody holding an unlocked device could read a week of sent items. Files themselves already stay in the download folder, and deleting an
-item from the Line leaves them there.
+The service coordinates delivery and can read the content. End-to-end encryption between participating devices is a separate future milestone. Anyone with access to an unlocked device could read its retained history.
+
+See the [storage limits](../SECURITY.md#planned-history-for-04) and [protocol design](../../protocol/PROTOCOL.md#the-line-planned-for-04).

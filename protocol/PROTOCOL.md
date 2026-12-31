@@ -133,8 +133,12 @@ Blob: `{"hash":"<sha256 hex>","mime","size"}`. Bytes never travel in the WebSock
   offer and one pair of devices, and expires after an hour in which nothing moved. An empty file is a file like any other, in every direction: it is saved when it is offered, and no piece follows. The size must match before the partial file is renamed into place.
 Desktop pages load blobs through a Tauri command, so the token never enters a URL.
 
-### The Line (proposed)
-[Decision 9](../docs/decisions/09-the-line.md) describes a proposal for 0.4. Current clients still clear conversations on disconnect.
+### The Line (planned for 0.4)
+[Decision 9](../docs/decisions/09-the-line.md) is accepted for a future release. Current clients still clear conversations on disconnect. Text and links come first. File fields and receipts below are reserved for 0.5.
+
+The `line` capability signals protocol support only. History starts off. The service must verify explicit opt-in by the host, sender and each recipient before accepting a persistent item. Missing or uncertain consent leaves only live messaging available. The client must explain when it cannot queue a send. Recheck consent before accepting queued items. Switching off clears local history and the queue, and requests deletion of shared copies on reconnect.
+
+Apply the shortest retention period across participating devices. Options are 1, 7 or 30 days, or until deletion. The initial choice after opt-in is 7 days. Earlier expiry always wins, including after a settings change. Cap pending sends at 30 days.
 
 An item has the shape `{"id","at","from","kind":"text|link|file","text","file":{"name","size","mime"}|null,"to":{"<device_id>":{"state","code"}}}`. The sender makes the `id`, 128 random bits. `from` and the keys of `to` are device ids, or `laptop`;
 the service sets `from` from the connection, sets `at` in UTC milliseconds, and assigns the initial states. Text and link URLs are at most 16000 UTF-8 bytes. A file has null text. Other kinds have null file metadata.
@@ -153,7 +157,7 @@ the service sets `from` from the connection, sets `at` in UTC milliseconds, and 
 - `{"type":"line_got","ids"}`, once stored, moves text and links to `delivered`. File offers use a separate transfer id per recipient and carry the item id in `line_id`. A saved or failed receipt updates only that recipient. If the sender no longer has the file, the state becomes `failed` with code `lost`.
 - `{"type":"line_delete","ids"}` from the sender or a recipient removes the content from the service at once. The id alone is remembered for 30 days, so a device that was away removes its copy too. Items that are too old go the same way, by the laptop's clock.
 
-At most 1000 items and 5 MB of text; the oldest go first. A forgotten phone leaves every `to`. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
+Keep at most 1,000 items and 5 MB of text. Evict the oldest first. A forgotten phone leaves every `to`. The Files permission covers the Line. A side that supports it lists `line` in its `capabilities`; with one that does not,
 `chat_text` works as before and nothing is kept.
 
 Only the sender and intended recipients can read or delete an item. Acknowledgements from other devices have no effect. A repeated id must match the original sender and content.
