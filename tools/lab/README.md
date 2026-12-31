@@ -28,7 +28,7 @@ install -Dm755 core/target/release/tandemd dist/server/tandemd
 tools/lab/run
 ```
 
-Use `--server PATH` and `--desktop PATH` for other build locations. For Android, pass a signed universal APK with x86_64 support. The default is the local `dist/candidate/tandem-0.3.0-rc.1-universal.apk`.
+Use `--server PATH` and `--desktop PATH` for other build locations. For Android, pass a signed universal APK with x86_64 support. The default is `dist/candidate/tandem-<version>-universal.apk`, using the version checked by `node tools/version.mjs`.
 
 ```sh
 (cd android && ./gradlew -Puniversal :app:assembleRelease)

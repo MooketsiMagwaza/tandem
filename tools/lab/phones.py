@@ -23,9 +23,11 @@ class Phones:
         if not adb.is_file():
             adb = Path.home() / ".local/share/android-sdk/platform-tools/adb"
         self.adb = os.environ.get("LAB_ADB") or shutil.which("adb") or str(adb)
-        self.apk = Path(
-            os.environ.get("LAB_APK", ROOT / "dist/candidate/tandem-0.3.0-rc.1-universal.apk")
-        )
+        if os.environ.get("LAB_APK"):
+            self.apk = Path(os.environ["LAB_APK"])
+        else:
+            version = sp.check_output(["node", ROOT / "tools/version.mjs"], text=True).strip()
+            self.apk = ROOT / "dist/candidate" / f"tandem-{version}-universal.apk"
         for path in (
             self.sdk / "emulator/emulator",
             self.sdk / "system-images/android-36/default/x86_64/system.img",
