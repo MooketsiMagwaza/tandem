@@ -21,7 +21,7 @@ import okio.ByteString
 private class Vault(private val prefs: SharedPreferences) {
     private val alias = "tandem.v1"
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    fun save(host: String, name: String, token: String) {
+    fun save(host: String, name: String, token: String, limited: Boolean) {
         val key = KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -31,7 +31,7 @@ private class Vault(private val prefs: SharedPreferences) {
         cipher.init(Cipher.ENCRYPT_MODE,key)
         cipher.updateAAD(host.toByteArray())
         val sealed = cipher.iv + cipher.doFinal(token.toByteArray())
-        check(prefs.edit().putString("host",host).putString("name",name)
+        check(prefs.edit().putString("host",host).putString("name",name).putBoolean("limited",limited)
             .putString("sealed",Base64.encodeToString(sealed,Base64.NO_WRAP)).commit())
     }
     fun read(host: String): String {
@@ -71,6 +71,7 @@ class Tandem : Application() {
     var cover by mutableStateOf<Pair<String,android.graphics.Bitmap>?>(null)
     /** A request to the paired laptop, and the token that goes with it. */
     fun door(path: String): Pair<Request,String>? {
+        if (limited) return null
         val h = host ?: return null
         val token = runCatching { vault.read(h) }.getOrNull() ?: return null
         return Request.Builder().url(url(h).resolve(path)!!).build() to token
@@ -94,10 +95,13 @@ class Tandem : Application() {
     var host by mutableStateOf<String?>(null)
     var notice by mutableStateOf("")
     var busy by mutableStateOf(false)
+    internal var vpn by mutableStateOf(VpnStatus.UNKNOWN)
+    internal val limited get() = host!=null && prefs.getBoolean("limited",false)
+    private val guestClient by lazy { client.newBuilder().pingInterval(15,TimeUnit.SECONDS).build() }
     var revision by mutableIntStateOf(0)
     val signals by lazy { Signals(this) }
-    val stay get() = prefs.getBoolean("stay",true)
-    val active get() = host != null && (visible || service && stay)
+    val stay get() = !limited && prefs.getBoolean("stay",true)
+    val active get() = host != null && (visible || service && stay) && (!limited || prefs.getBoolean("network",true))
     val pending = mutableStateListOf<String>()
     /** Messages not sent yet, by agent. Kept in memory only, so leaving a page does not lose them. */
     val drafts = HashMap<String,String>()
@@ -170,7 +174,7 @@ class Tandem : Application() {
                         busy = false
                         val token = data.str("token")
                         if (token.isNullOrBlank() || data.str("device_id")==null) say(error)
-                        else if (runCatching { vault.save(h,data.str("laptop_name") ?: h,token) }.isFailure) {
+                        else if (runCatching { vault.save(h,data.str("laptop_name") ?: h,token,data.flag("network_only")==true) }.isFailure) {
                             vault.clear()
                             say("Could not secure the pairing")
                         } else {
@@ -196,6 +200,10 @@ class Tandem : Application() {
         feed = sim.feed
     }
     fun forget() {
+        link.forget()
+        client.dispatcher.cancelAll()
+        cover = null
+        meters.clear()
         network.reset()
         toggle("network",false)
         host = null
@@ -245,8 +253,8 @@ class Tandem : Application() {
             if (!active || revoked) return
             val now = SystemClock.elapsedRealtime()
             if (socket == null && now >= next) connect(now)
-            if (socket != null && now-received >= 45000) failed()
-            if (feed.online) {
+            if (socket != null && (!limited || !feed.online) && now-received >= 45000) failed()
+            if (feed.online && !limited) {
                 if (now-sent >= maxOf(5000L,feed.rates.long("phone") ?: 30000L)) {
                     sendStats()
                 }
@@ -259,7 +267,7 @@ class Tandem : Application() {
                     send(frame("ping"))
                 }
             }
-            signals.check()
+            if (!limited) signals.check()
             main.postDelayed(this,1000)
         }
     }
@@ -350,9 +358,15 @@ class Tandem : Application() {
             return failed()
         }
         received = now
-        val request = Request.Builder().url(url(h).resolve("/v1/ws")!!).build()
-        socket = client.newWebSocket(request,object: WebSocketListener() {
+        val guest = limited
+        val request = Request.Builder().url(url(h).resolve(if (guest) "/v1/network" else "/v1/ws")!!).build()
+        val transport = if (guest) guestClient else client
+        socket = transport.newWebSocket(request,object: WebSocketListener() {
             override fun onOpen(ws: WebSocket,response: Response) {
+                if (guest) {
+                    ws.send(buildJsonObject { put("token",token) }.toString())
+                    return
+                }
                 ws.send(frame("hello") {
                     put("token",token)
                     put("protocol",1)
@@ -365,7 +379,15 @@ class Tandem : Application() {
                 main.post {
                     if (socket !== ws) return@post
                     received = SystemClock.elapsedRealtime()
-                    if (m==null) failed() else receive(m)
+                    if (m==null) failed()
+                    else if (guest) {
+                        if (!feed.online) {
+                            if (m.flag("ok")!=true) return@post failed(4401)
+                            feed = Feed(online=true)
+                            attempt=0
+                            refusals=0
+                        } else network.receive(m)
+                    } else receive(m)
                 }
             }
             override fun onMessage(ws: WebSocket,bytes: ByteString) = end(ws,0)
@@ -452,7 +474,12 @@ class Tandem : Application() {
         else if (!send(frame("agent_say") { put("id",id); put("text",words) })) sending = Message(id,words,"Laptop offline")
     }
     fun send(m: Obj): Boolean {
-        val raw = m.toString()
+        // A guest socket can only send a targeted note, never a phone command.
+        if (limited && (m.str("type")!="network" || m.str("action")!="send")) return false
+        val raw = if (limited) buildJsonObject {
+            put("to",m.str("to"))
+            put("text",m.str("text"))
+        }.toString() else m.toString()
         return active && feed.online && raw.toByteArray().size<=262144 && socket?.send(raw)==true
     }
     fun decide(a: Obj, allow: Boolean) {

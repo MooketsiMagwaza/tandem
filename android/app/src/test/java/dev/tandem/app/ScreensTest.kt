@@ -94,7 +94,7 @@ class ScreensTest {
                 val p = Palette(theme,speed=0.0)
                 CompositionLocalProvider(appState provides app,palette provides p,clock provides 1735689600000L) {
                     Box(Modifier.fillMaxSize().background(p.bg)) {
-                        if (tab<0) PairScreen {} else if (open!=null) content(app.feed.agents!!.first { it.str("id")==open }) else Dashboard(tab)
+                        if (tab<0) PairScreen() else if (open!=null) content(app.feed.agents!!.first { it.str("id")==open }) else Dashboard(tab)
                     }
                 }
             }

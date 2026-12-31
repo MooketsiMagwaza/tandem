@@ -107,6 +107,12 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         Mirror.live?.sendAll()
         calls.repeat()
     }
+    fun forget() {
+        scope.coroutineContext.cancelChildren()
+        files.rows.clear()
+        files.queue.clear()
+        stop()
+    }
     fun stop() {
         files.messages.clear()
         waiting.values.forEach { it.completeExceptionally(Refused("offline")) }
@@ -117,7 +123,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         running = false
     }
     /** After a permission or a switch changed. */
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         if (!running) return
         val states = features.associate { it.key to app.shares(it) }
         if (states["messages"]=="on") messages.start() else messages.stop()
@@ -125,10 +131,14 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
         val now = frame("capabilities") {
             put("features",buildJsonObject {
                 states.forEach { (k,v) -> put(k,v) }
+                // Keep photos=on for older desktops, but explain an empty selection to newer ones.
+                val selected = states["photos"]=="on" && SDK_INT>=34 &&
+                    !app.granted(READ_MEDIA_IMAGES) && app.granted(READ_MEDIA_VISUAL_USER_SELECTED)
+                put("photos_selected",if (selected) "on" else "off")
                 put("ring","on")
             })
         }
-        if (now!=told && app.send(now)) told = now
+        if ((force || now!=told) && app.send(now)) told = now
         Mirror.live?.settingsChanged()
     }
     fun on(key: String) = app.shares(features.first { it.key==key })=="on"
@@ -146,6 +156,7 @@ class PhoneLink(private val app: Tandem,base: OkHttpClient) {
                     is SecurityException -> "needs_permission"
                     else -> "failed"
                 }
+                if (code=="needs_permission" || code=="not_allowed") refresh()
                 frame("result") { put("req",req); put("ok",false); put("code",code); put("message",code.replace('_',' ')) }
             }
             app.send(answer)

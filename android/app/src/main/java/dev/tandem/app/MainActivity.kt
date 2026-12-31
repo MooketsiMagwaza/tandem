@@ -41,8 +41,6 @@ import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.window.DialogProperties
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 
 const val TERMINAL = "dev.tandem.app.TERMINAL"
 const val FILES = "dev.tandem.app.FILES"
@@ -53,14 +51,6 @@ class MainActivity : FragmentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (!it) app.say("Notifications disabled")
         app.reconcile()
-    }
-    private val qr = registerForActivityResult(ScanContract()) { result ->
-        result.contents?.let {
-            val data = scan(it)
-            if (data==null) app.say("Invalid pairing QR") else app.pair(data.first,data.second)
-        }
-        if (result.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION",false)==true)
-            app.say("Allow camera access or enter the code")
     }
     /** Shown over everything else. The connection stays while it is hidden, for up to a minute after leaving the app. */
     var terminal by mutableStateOf(false)
@@ -78,7 +68,7 @@ class MainActivity : FragmentActivity() {
     }
     private val asking = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         app.revision++
-        app.link.refresh()
+        app.link.refresh(force=true)
     }
     /** Asks for what one feature needs. Android sends anything it will not ask again to its own settings page. */
     fun allow(f: Feature) {
@@ -154,6 +144,14 @@ class MainActivity : FragmentActivity() {
                 val release = if (SDK_INT>=33) observeScale { motion = it } else null
                 onDispose { release?.invoke() }
             }
+            LaunchedEffect(app.visible,app.demo) {
+                while (app.visible && !app.demo) {
+                    val before = app.vpn
+                    app.vpn = withContext(Dispatchers.IO) { app.readVpn() }
+                    if (before!=app.vpn && app.vpn==VpnStatus.TAIL) app.retryNow()
+                    delay(5000)
+                }
+            }
             LaunchedEffect(app.host) {
                 if (app.host!=null && app.stay && !app.prefs.contains("asked")) {
                     app.toggle("asked",true)
@@ -184,20 +182,18 @@ class MainActivity : FragmentActivity() {
             }
             CompositionLocalProvider(palette provides p,appState provides app,clock provides now) {
                 Box(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                    if (app.host==null && !app.demo) PairScreen {
-                        runCatching { qr.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                            .setPrompt("Scan the Tandem QR").setBeepEnabled(false).setOrientationLocked(false)) }
-                            .onFailure { app.say("Camera unavailable. Enter a code.") }
-                    } else if (!app.demo && !app.prefs.getBoolean("setup",false)) SetupScreen()
+                    if (app.host==null && !app.demo) PairScreen()
+                    else if (app.limited) NetworkPanel {}
+                    else if (!app.demo && !app.prefs.getBoolean("setup",false)) SetupScreen()
                     else Dashboard()
                     BackHandler(files) { files = false }
                     val rise by animateFloatAsState(if (files) 1f else 0f,tween(p.ms(420),easing=CubicBezierEasing(0.2f,0.9f,0.25f,1f)))
-                    if (rise>0f && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-rise) }) {
+                    if (rise>0f && !app.limited && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-rise) }) {
                         FilesScreen { files = false }
                     }
                     val slide by animateFloatAsState(if (terminal) 1f else 0f,tween(p.ms(460),easing=CubicBezierEasing(0.2f,0.9f,0.25f,1f)))
                     BackHandler(terminal) { terminal = false }
-                    if (slide>0f && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-slide) }) {
+                    if (slide>0f && !app.limited && (app.host!=null || app.demo)) Box(Modifier.fillMaxSize().graphicsLayer { translationY = size.height*(1-slide) }) {
                         TerminalScreen { terminal = false }
                     }
                     // On top of everything, so that no page can pass for a real one.
@@ -214,7 +210,7 @@ class MainActivity : FragmentActivity() {
         app.terminal.seen(true)
         app.revision++
         if (app.feed.refused) app.retryNow() else app.reconcile()
-        app.link.refresh()
+        app.link.refresh(force=true)
     }
     override fun onStop() {
         app.visible = false
@@ -227,28 +223,44 @@ class MainActivity : FragmentActivity() {
         super.onDestroy()
     }
 }
-@Composable internal fun PairScreen(scanNow: ()->Unit) {
+@Composable internal fun PairScreen() {
     val app = appState.current
     val p = palette.current
     var host by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     val owner = requireNotNull(androidx.activity.compose.LocalActivity.current as? MainActivity)
-    SideEffect { owner.protect(code.isNotEmpty() || app.busy) }
+    var scanning by remember { mutableStateOf(false) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) scanning=true else app.say("Allow camera access or enter the code.")
+    }
+    BackHandler(scanning) { scanning=false }
+    SideEffect { owner.protect(scanning || code.isNotEmpty() || app.busy) }
     Column(fill.verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=40.dp)) {
-        Column(fill.panel(p.field,40).padding(22.dp)) {
-            Orb(84,"working",p.fink)
+        if (scanning && app.visible) {
+            PairCamera(onClose={ scanning=false }) { data ->
+                scanning=false
+                val pair=scan(data)
+                if (pair==null) app.say("Invalid Tandem QR code")
+                else app.pair(pair.first,pair.second)
+            }
+        } else Column(fill.panel(p.field,40).padding(22.dp)) {
+            Orb(68,"working",p.fink)
             T("Tandem",34,p.fink,600,ls=-0.035f)
-            T("Pair your laptop over Tailscale. Open pairing on your laptop for a QR or code.",16,p.fink)
+            T("Enroll this phone with a QR or code from your PC or server.",16,p.fink)
         }
-        Section("Stay connected")
-        T("After pairing, Tandem keeps a connection open for alerts and shares phone stats in the background. Turn it off in Look to connect only while the app is open.",15,p.dim)
+        Space(12)
+        Row(fill,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            T(app.connectionStatus(host).label,14,p.dim,m=Modifier.weight(1f))
+            Chip("Open VPN") { app.openVpn() }
+        }
+        T("Full pairing shares phone stats in the background. Turn it off in Look. Messages only shares notes and links while Tandem is open.",14,p.dim)
         Space(14)
         if (app.busy) T("Pairing…") else {
-            Chip("Scan QR",true) { scanNow() }
+            if (!scanning) Chip("Scan QR",true) { camera.launch(Manifest.permission.CAMERA) }
             Space(16)
             Field(host,{ host=it },"Tailscale IP or .ts.net name",keys=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false))
             Space(8)
-            Field(code,{ owner.protect(it.isNotEmpty()); code=it },"Pairing code",hide=true,
+            Field(code,{ owner.protect(scanning || it.isNotEmpty()); code=it },"Pairing code",hide=true,
                 keys=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
             Space(14)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
