@@ -9,11 +9,17 @@
 | `tandemd away on` | Forward approval requests. Use `off` to keep them local or `auto` for graphical session detection |
 | `tandemd sharing read` | Show agents. Use `off` to hide or `reply` to allow replies |
 | `tandemd status` | Says whether the service is running |
-| `tandemd pair` | Shows a code for pairing a phone |
+| `tandemd setup` | Open the interactive enrollment, links, approval and agent settings menu |
+| `tandemd doctor` | Show local VPN, enrollment and link status |
+| `tandemd pair` | Full phone pairing. Add `--ascii` for a wide QR in a light terminal |
+| `tandemd pair --network-only` | Enroll a messages-only phone. Also accepts `--ascii` |
+| `tandemd cancel-pair` | Cancel the current phone code |
 | `tandemd network invite` | Create a one-time [PC invitation](network.md) |
 | `tandemd network cancel` | Cancel the active PC code |
-| `tandemd network settings` | List PC grants and the saved host |
-| `tandemd network forget <id>` | Remove a guest PC and disconnect it |
+| `tandemd network settings` | List full phones, guest grants, links and the saved host |
+| `tandemd network link <id> <peer>` | Allow two enrolled devices to see each other and exchange text |
+| `tandemd network unlink <id> <peer>` | Revoke this link without removing either enrollment |
+| `tandemd network forget <id>` | Disconnect and remove a guest PC or messages-only phone |
 | `tandemd devices` | Lists paired phones |
 | `tandemd forget <id>` | Removes a paired phone |
 | `tandemd send <file>` | Sends a file and waits until the phone has saved it |

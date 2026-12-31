@@ -7,7 +7,8 @@ Times are Unix ms. Percentages are 0-100 numbers. Bytes are integers. Anything u
 QR text: `tandem://pair?host=<ip-or-name>&port=8737&code=<code>&name=<laptop name>`, URL-encoded.
 Code: 12 characters from `ABCDEFGHJKMNPQRSTVWXYZ23456789`, shown as `XXXX-XXXX-XXXX`, one use, 10 minutes, voided after 5 wrong tries.
 `POST /v1/pair` `{"code","name","kind":"phone"}` → 200 `{"device_id","token","laptop_name"}`; 403 wrong or expired; 429 too many tries.
-Tokens: 256-bit random, base64url. The service stores only SHA-256 hashes, in `$XDG_STATE_HOME/tandem/devices.json` (0600).
+Local `pair_guest` reserves a messages-only phone code. The `pairing` event and successful POST response carry `network_only: true`. The host chooses the scope from the one-use code. This token works only at `/v1/network` and its hash is in `network.json`. A fresh `pair_start` or `pair_guest` replaces the previous phone code. `pair_cancel` returns `pair_cancelled`.
+Full phone tokens are 256-bit random, base64url. The service stores only SHA-256 hashes, in `$XDG_STATE_HOME/tandem/devices.json` (0600).
 The desktop uses `$XDG_STATE_HOME/tandem/local.token` (0600), valid over loopback only.
 `GET /v1/health` → `{"ok":true,"protocol":1}`, nothing more.
 
@@ -97,6 +98,8 @@ Phone: `{"at","name","model","android","version","battery":{"level","charging","
 Notification: `{"id","package","app","app_icon":Blob|null,"title","text","conversation":string|null,"messages":[{"sender","text","at","image":Blob|null}],"large_icon":Blob|null,"picture":Blob|null,"at","category","silent","progress":{"value","max","indeterminate"}|null,"actions":[{"id","label","reply":bool}],"dismissable":bool}`
 
 ## Tandem features
+The optional `photos_selected` flag is `on` when Android allows only selected images and `off` otherwise. In that case `photos` stays `on` so older clients can still open the selection. A denial returns `needs_permission` and an accessible empty list returns success. Clients discard the previous phone’s permissions on disconnect or device change.
+
 The phone lists what it can do now, on connect and on change: `{"type":"capabilities","features":{"notifications":"on|off|needs_permission|unsupported","messages":..,"calls":..,"photos":..,"clipboard":..,"files":..,"media":..,"volume":..,"dnd":..}}`.
 The service sends the phone the laptop's own in the same form (`clipboard`, `files`, `media`, `volume`, `lock`). Clients hide or explain anything not `on`.
 
@@ -169,6 +172,10 @@ The desktop caches the list in memory only. Each page must fit the existing fram
 Text fields 16 KiB, notification messages last 25, 200 live notifications. Strings are untrusted everywhere: shown as text, never markup, never put in a shell command.
 Notification, message, call and clipboard contents are never logged or saved by the service.
 
+## Listener status
+
+`welcome.vpn` and subsequent local `vpn` events report `checking`, `local_only`, `missing`, `bind_failed` or `listening`. Listening means the host bound a socket on an active Tailscale address. Other devices can still be unreachable.
+
 ## Device network
 
 This optional v1 extension uses a `network` envelope on the authenticated WebSocket. Clients opt in by sending `{"type":"network","action":"open"}`. Leave with action `leave`. A response has `type: network` and a `data` object with an `event` field.
@@ -178,11 +185,12 @@ This optional v1 extension uses a `network` envelope on the authenticated WebSoc
 | `open` | Join the local host. `roster` carries `me` and `peers`, each with a random connection `id`, a display `name` and `kind` of `pc` or `phone`. Roster updates replace the entire list. |
 | `send` | `to` is the active recipient id. `text` must contain 1–4096 UTF-8 bytes and some non-whitespace. The host constructs `message` with authenticated `from` and `text`. `result.ok` confirms acceptance into the bounded queue. Send one at a time. |
 | `leave` | Stop participation. Receive `left` and clear local messages. Disconnect has the same effect. |
-| `settings` | Local desktop only. `settings` lists `pcs` with grant ids, names and online flags, and the optional `saved` address. A `changed` event prompts a refresh. |
+| `settings` | Local desktop only. `settings` lists `phones` (full pairings), `pcs` (all guest grants, including messages-only phones), `links` (enrollment ID pairs) and optional `saved` address. Rows have `id`, `kind`, `name` and `online` (joined). A `changed` event prompts a refresh. |
+| `link`, `unlink` | Local desktop only. Send distinct enrollment IDs `id` and `peer`. Both peers receive new rosters. The host checks the same bidirectional link on every delivery. Only the host is implicitly linked. Existing settings without links start empty. |
 | `invite`, `cancel` | Local desktop only. Generate or invalidate a single-use PC code. `invite` includes `code`, `address` and `expires` in Unix milliseconds. |
 | `join` | Local desktop only. Supply a numeric Tailscale `address` with port and a `code`, or omit both to reuse a saved grant. Replaces membership for this window. |
-| `forget` | Local desktop only. Revoke the PC with grant `id`, or delete the outbound credential if omitted. |
+| `forget` | Local desktop only. Revoke the guest with grant `id`, or delete the outbound credential if omitted. |
 
 A `failed` event reports a failed connection or operation. No fallback to the selected phone occurs. A host permits up to 32 participants. An opted-in phone keeps its existing phone permissions separate from this channel.
 
-PC services connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.
+PC services and messages-only phones connect directly to `/v1/network` without a browser Origin. The first text frame within ten seconds carries either `name` and `code`, or a saved `token`. The host replies with `ok: true` and issues a random credential only at initial enrollment. A messages-only phone always uses its token. The host assigns the stored device kind. Invalid credentials close with 4401 and live removal with 4403. Later guest frames contain just `to` and `text`. The only return events are roster, message and result, without the local envelope. Neither endpoint forwards commands. The Tailscale transport protects each hop. Explicit loopback-only runs allow testing on two local ports.

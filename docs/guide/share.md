@@ -19,3 +19,14 @@ On the laptop, **+** and then **Clipboard** in Messages sends what you copied. T
 ## The phone from the laptop
 
 Open **Connect** for notifications, SMS, calls, photos, music and volume. Open **Devices** there to [message another PC or phone](network.md). What the phone shares is chosen on the phone, under **Look → What this phone shares**.
+
+### A locked tab in Connect
+
+Open the tab to see why access is unavailable. A lock marks a sharing or permission problem. You can still read the instructions.
+
+- **Permission needed on Android** means Android has withheld access. On the phone, go to **Tandem → Look → What this phone shares** and tap **Allow** under the named feature. For notifications, allow notification access. Permission to post alerts is separate. If Android no longer prompts for SMS, calls or photos, check **Settings → Apps → Tandem → Permissions**.
+- **Off on your phone** means the sharing switch in Tandem is off. **Off in Look** refers to **Look → Phone** on this PC.
+- **Selected photos only** means Android shares only the pictures you picked. Change that selection in Android’s app permissions.
+- **Unsupported** means the phone lacks the feature. A messages-only enrollment can use **Devices** and cannot grant these permissions.
+
+Return to Tandem on the phone. The laptop refreshes the open tab automatically when the phone reports the change.
